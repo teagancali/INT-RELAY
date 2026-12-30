@@ -470,7 +470,7 @@ struct PanelBoard {
         if(p.focus==Aircraft){
             const auto& list=m.cardFlights();
             auto status=m.air.status(tick);
-            d.add(wstring(status?status:L""));d.word(m.air.stamp);d.word(m.air.index);d.word(list.size());
+            d.add(wstring(status?status:L""));d.word(m.air.limitedUntil);d.word(m.air.stamp);d.word(m.air.index);d.word(list.size());
             for(const auto& f:list){d.word(f.address);d.add(f.miles);d.add(f.bearing);d.add(f.track);d.add(f.call);}
             return d.h|1;
         }

@@ -691,7 +691,9 @@ struct Painter {
         label(format(L"%d %ls",range,config.tr(L"MI")),132+moreX,36,47,10,ice,true,mono,true);
         if(status||contacts.empty()){
             if(mapped)cityLabels(map,marine);
-            label(config.tr(status?status:(config.alertsOnly?L"No matching alerts":marine?L"No recent vessels":L"No aircraft reported")),10,moreY+(marine?138.f:152.f),168+moreX,11.7f,ice,false,L"Segoe UI",true);
+            wstring note=config.tr(status?status:(config.alertsOnly?L"No matching alerts":marine?L"No recent vessels":L"No aircraft reported"));
+            if constexpr(!marine)if(status)note=grid.caption(config,GetTickCount64());
+            label(note,10,moreY+(marine?138.f:152.f),168+moreX,11.7f,ice,false,L"Segoe UI",true);
             return;
         }
         label(config.timeLabel(grid.stamp),137+moreX,moreY+(marine?119.f:130.f),42,10.4f,mint,true,mono);

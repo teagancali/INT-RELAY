@@ -199,6 +199,7 @@ constexpr Row strings[]{
     {L"Flight data rate limited",L"取得回数の上限です",L"요청 한도 초과",L"已达到请求上限",L"Límite de consultas",L"Anfragelimit erreicht",L"Limite de requêtes atteinte"},
     {L"Flight data unavailable",L"航空情報を取得できません",L"항공 정보 없음",L"无法获取航班信息",L"Datos no disponibles",L"Keine Flugdaten",L"Données indisponibles"},
     {L"Flight grid",L"航空機グリッド",L"항공기 격자",L"航班网格",L"Mapa de vuelos",L"Flugraster",L"Grille des vols"},
+    {L"Flight limit reached. Back at %ls",L"取得上限です。再開 %ls",L"조회 한도 도달. 재개 %ls",L"已达请求上限，%ls 恢复",L"Límite alcanzado. Vuelve a las %ls",L"Limit erreicht. Weiter um %ls",L"Limite atteinte. Reprise à %ls"},
     {L"Flight map",L"航空地図",L"항공 지도",L"航空地图",L"Mapa aéreo",L"Flugkarte",L"Carte aérienne"},
     {L"Flight restrictions",L"一時飛行制限",L"임시 비행 제한",L"临时飞行限制",L"Restricciones de vuelo",L"Flugbeschränkungen",L"Restrictions de vol"},
     {L"Forecast unavailable",L"予報を取得できません",L"예보를 가져올 수 없음",L"预报暂不可用",L"Pronóstico no disponible",L"Vorhersage nicht verfügbar",L"Prévisions indisponibles"},

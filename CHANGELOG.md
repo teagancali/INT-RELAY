@@ -2,6 +2,10 @@
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and add an entry here.
 
+## 0.6.1 (2026-12-29)
+
+- Air Traffic says when the daily flight limit is reached and what time planes return, instead of "Checking air traffic…"
+
 ## 0.6.0 (2026-12-29)
 
 - The screen saver now looks like your Dashboard, with world clocks along the top. It can follow your Dashboard, use any saved layout, or have its own

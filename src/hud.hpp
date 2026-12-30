@@ -570,6 +570,7 @@ struct FlightGrid {
     void refill(size_t start);
     Tick stamp=0;
     Tick refreshAt=0,blockedUntil=0,rotateAt=0;
+    Tick limitedUntil=0; // UTC. The app's own request limit is holding the next check.
     size_t index=0;
     vector<size_t> upcoming;
     std::minstd_rand rng{static_cast<unsigned>(GetTickCount64())};
@@ -579,6 +580,10 @@ struct FlightGrid {
     void accept(AircraftFeed result,const Place& request,Tick now);
     void advance(Tick now,bool entering);
     const wchar_t* status(Tick now) const;
+    // The status in the user's language, with the time flights return.
+    wstring caption(const Config& c,Tick now) const;
+    // Short waits only smooth out bursts, so they do not count as the limit.
+    void hold(Tick waitSeconds,Tick utc){limitedUntil=waitSeconds>60?utc+waitSeconds:0;}
 };
 
 enum class ShipSource : uint8_t { Aishub, Volunteer, Kystverket, BarentsWatch, Digitraffic };

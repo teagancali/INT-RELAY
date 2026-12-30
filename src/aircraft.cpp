@@ -207,9 +207,16 @@ void FlightGrid::advance(Tick now,bool entering){
 }
 const wchar_t* FlightGrid::status(Tick now)const{
     if(now<blockedUntil)return L"Flight data rate limited";
-    if(now>=refreshAt)return L"Checking air traffic…";
+    if(now>=refreshAt)return limitedUntil>utcSeconds()?L"Flight limit reached":L"Checking air traffic…";
     if(!feed.ok)return L"Flight data unavailable";
     if(feed.planes.empty())return governmentOnly?L"No government aircraft reported":L"No aircraft reported";
     return nullptr;
+}
+wstring FlightGrid::caption(const Config& c,Tick now)const{
+    auto text=status(now);
+    if(!text)return {};
+    if(now>=blockedUntil && now>=refreshAt && limitedUntil>utcSeconds())
+        return format(c.tr(L"Flight limit reached. Back at %ls"),c.timeLabel(limitedUntil).c_str());
+    return c.tr(text);
 }
 }

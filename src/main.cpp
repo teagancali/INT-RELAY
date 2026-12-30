@@ -630,6 +630,7 @@ struct App {
         if(!wideAir && !aircraftTask.valid() && now>=nextFlightRequest && (changedArea || periodicAir || boardAir || widen || air.due(now,visible,burst))){
             auto wait=flightLedger.empty()?0:flightAllowance(flightLedger,utcSeconds());
             nextFlightRequest=now+wait*1000;
+            air.hold(wait,utcSeconds());
             if(!wait){
                 // Keep the last complete feed at its original coordinates
                 // until its replacement is ready. The map reprojects it.
@@ -647,9 +648,9 @@ struct App {
         if(active.on(Aircraft)){
             auto status=air.status(now);
             auto stamp=config.displayTime(air.stamp);
-            wstring message=status?config.tr(status):format(config.tr(L"%u aircraft  ·  %02d:%02d"),
+            wstring message=status?air.caption(config,now):format(config.tr(L"%u aircraft  ·  %02d:%02d"),
                             unsigned(air.feed.planes.size()),stamp.wHour,stamp.wMinute)+(config.useUtc?L"Z":L"");
-            if(!visible && status && now>=air.refreshAt && now>=air.blockedUntil)
+            if(!visible && status && now>=air.refreshAt && now>=air.blockedUntil && air.limitedUntil<=utcSeconds())
                 message=config.tr(L"Updates when the flight grid is visible.");
             if(settings.aircraftStatus!=message){settings.aircraftStatus=message;settings.sync();}
         }

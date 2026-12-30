@@ -111,6 +111,19 @@ static int testRelay(const Config& c,Tick time){
         m.tracks[0].at={-400,900};auto pixels=before;m.paint(pixels.data(),100,80,90000);CHECK(pixels==before);
     }
     CHECK(86400000/FlightGrid::boardPoll<480);
+    {
+        // The daily limit gets its own message with the time flights return.
+        Config c;FlightGrid air;const Tick tick=GetTickCount64(),utc=utcSeconds();
+        air.select(c.place);
+        CHECK(air.caption(c,tick)==L"Checking air traffic…");
+        air.hold(19,utc);CHECK(air.caption(c,tick)==L"Checking air traffic…");
+        air.hold(7200,utc);
+        CHECK(air.caption(c,tick)==L"Flight limit reached. Back at "+c.timeLabel(utc+7200));
+        air.accept({{{L"SAMPLE",6.4,51,58,12475,318,1152}},true},c.place,tick);
+        CHECK(!air.status(tick) && air.caption(c,tick).empty());
+        CHECK(air.caption(c,tick+FlightGrid::interval).find(L"Flight limit reached")==0);
+        air.hold(0,utc);CHECK(air.caption(c,tick+FlightGrid::interval)==L"Checking air traffic…");
+    }
     CHECK(spacecraft(L"VGR1") && wstring(spacecraft(L"VGR1")->name)==L"Voyager 1" && !spacecraft(L"XYZ"));
     return 0;
 }

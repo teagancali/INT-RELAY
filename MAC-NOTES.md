@@ -104,7 +104,7 @@ Until that exists, hide the Update button and the "Check for updates when the ap
 - Old settings files without the new screen saver keys open with the Dashboard style.
 - Odds with a gap over 15 points between bid and ask are left out, because nobody is really trading them.
 - Flight lookups stay within 480 in any 24 hours. The Mac keeps its own count, so running both computers on one internet connection can reach the provider's limit sooner.
-- When that limit runs out, Air Traffic still says "Checking air traffic…". It should say the daily limit was reached. This needs fixing on Windows too.
+- When that limit runs out, Air Traffic says so and gives the time flights return (`FlightGrid::caption`).
 - The name and the white dish logo stay as they are.
 - Keep the MIT license notice, the credit to NORAD@home and Chris Toumanian, and the credit to Teagan Cali on the About page.
 

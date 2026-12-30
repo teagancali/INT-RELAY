@@ -147,7 +147,9 @@
         g.Restore(clip);
         stroke(8,129+moreY,180+moreX,129+moreY,faded(line,185));
         if(status || !n){
-            label(config.tr(status?status:(config.alertsOnly?L"No matching alerts":marine?L"No recent vessels":L"No aircraft reported")),10,moreY+140,168+moreX,11.7f,ice,false,L"Segoe UI",true);
+            wstring note=config.tr(status?status:(config.alertsOnly?L"No matching alerts":marine?L"No recent vessels":L"No aircraft reported"));
+            if constexpr(!marine)if(status)note=grid.caption(config,GetTickCount64());
+            label(note,10,moreY+140,168+moreX,11.7f,ice,false,L"Segoe UI",true);
             if constexpr(marine)label(L"Data: AISHub contributors",9,154+moreY,170+moreX,9.7f,ice,false,face,true);
             return;
         }
