@@ -1,5 +1,5 @@
-// The Dashboard a new Mac copy opens with. Four columns fill a laptop screen at
-// full size; a large monitor gets the five columns shown in images/. Both hold
+// The Dashboard a new Mac copy opens with. Three wide columns are easy to read
+// on a laptop and scroll; a large monitor gets the five columns shown in images/. Both hold
 // the same panels. Keys and units as in starter-layout.hpp, which includes this.
 inline constexpr int density=512;
 inline constexpr int readings[]{Clock,Uptime,LocalDate,Weather,Aircraft,Satellites,Temperatures,Fans,Adapter,Marine,
@@ -10,18 +10,23 @@ constexpr int strip(int kind){return 8*(1000+2*Count+kind);} // 0 launches, 2 te
 constexpr Spot bar(int kind,int x,int y){return {strip(kind),x,y,8,8,6};}
 constexpr Spot tall(Metric id,int x,int y){return {id*8,x,y,8,5,22};}  // 36 rows
 constexpr Spot card(Metric id,int x,int y){return {id*8,x,y,8,8,22};}  // 22 rows
+constexpr Spot wide(Metric id,int x,int y){return {id*8,x,y,12,8,22};} // 33 rows
 inline constexpr Spot laptop[]{
     // The first screen
-    bar(4,0,0),tall(Weather,0,6),card(AirQuality,0,42),card(EventLog,0,64),bar(5+Position,0,87),
-    bar(5+Latency,8,0),card(Dsn,8,6),card(CrewStations,8,28),card(Orbitals,8,50),card(FlightRestrictions,8,72),
-    bar(5+DiskIO,16,0),tall(Radar,16,6),card(Aircraft,16,42),card(Satellites,16,64),bar(3,16,87),
-    bar(5+Connectivity,24,0),card(LocalNews,24,6),card(WorldNews,24,28),card(ConflictNews,24,50),card(CyberNews,24,72),
+    bar(4,0,0),bar(5+Latency,8,0),bar(5+Connectivity,16,0),
+    tall(Weather,0,6),card(LocalNews,8,6),bar(5+DiskIO,8,28),bar(3,8,34),tall(Radar,16,6),
+    wide(Dsn,0,42),wide(CrewStations,12,42),
     // Below it
-    card(PollutionMap,0,95),card(TotalPlanes,8,95),card(Outages,16,95),card(GoogleNews,24,95),
-    card(Iss,0,117),card(StarChart,8,117),card(Moon,16,117),card(Planets,24,117),
+    card(WorldNews,0,75),card(ConflictNews,8,75),card(CyberNews,16,75),
+    wide(Orbitals,0,97),wide(Satellites,12,97),
+    wide(Aircraft,0,130),wide(FlightRestrictions,12,130),
+    card(AirQuality,0,163),card(EventLog,8,163),card(PollutionMap,16,163),
+    card(GoogleNews,0,185),card(TotalPlanes,8,185),card(Outages,16,185),
+    card(Iss,0,207),card(StarChart,8,207),card(Moon,16,207),
+    card(Planets,0,229),card(SpaceWx,8,229),card(Marine,16,229),
     // These need something nearby, so any gaps fall at the end.
-    card(SpaceWx,0,139),card(Marine,8,139),card(Wildfires,16,139),card(Quakes,24,139),
-    card(TrainsSky,0,161),bar(0,8,161),bar(2,16,161),bar(5+Vram,24,161)};
+    card(Wildfires,0,251),card(Quakes,8,251),card(TrainsSky,16,251),
+    bar(5+Position,0,273),bar(0,8,273),bar(2,16,273),bar(5+Vram,0,279)};
 inline constexpr Spot desktop[]{
     bar(4,0,0),tall(Weather,0,6),card(AirQuality,0,42),card(PollutionMap,0,64),card(EventLog,0,86),
     card(Dsn,8,0),card(CrewStations,8,22),card(Orbitals,8,44),card(Iss,8,66),card(Moon,8,88),
@@ -33,12 +38,12 @@ inline constexpr Spot desktop[]{
     bar(0,0,134),bar(2,8,134),bar(5+Vram,16,134)}; // Often empty. The screen saver leaves these three out.
 struct Plan {int columns;const Spot* first;const Spot* last;const Spot* begin()const{return first;}const Spot* end()const{return last;}};
 inline Plan plan(int screenPoints){
-    return screenPoints<1900?Plan{32,std::begin(laptop),std::end(laptop)}:Plan{40,std::begin(desktop),std::end(desktop)};
+    return screenPoints<1900?Plan{24,std::begin(laptop),std::end(laptop)}:Plan{40,std::begin(desktop),std::end(desktop)};
 }
 // The laptop Dashboard scrolls and a screen saver cannot, so while nobody has
 // changed it the saver shows the same panels in the shape of a whole screen.
 template<typename Slots> bool wall(Slots& slots,int& columns){
-    if(columns!=32 || slots.size()!=std::size(laptop))return false;
+    if(columns!=24 || slots.size()!=std::size(laptop))return false;
     for(size_t i=0;i<slots.size();++i)
         if(slots[i].key!=laptop[i].key || slots[i].x!=laptop[i].x || slots[i].y!=laptop[i].y || slots[i].w!=laptop[i].w)return false;
     slots.clear();columns=40;

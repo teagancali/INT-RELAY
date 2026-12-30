@@ -10,8 +10,8 @@
 #include <csignal>
 #include <fstream>
 
-int runTests();
-int runSmoke();
+// macos/build.sh --test links the tests into a copy of the app instead of this.
+__attribute__((weak)) int runTests(){fputs("Run macos/build.sh --test\n",stderr);return 2;}
 
 namespace hud {
 // The Mac updater comes last. Until it works, its button and setting stay hidden.

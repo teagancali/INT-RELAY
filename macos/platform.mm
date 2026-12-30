@@ -26,7 +26,18 @@ std::wstring decompose(const std::wstring& s){
     @autoreleasepool {return wide(ns(s).decomposedStringWithCanonicalMapping.UTF8String?:"");}
 }
 std::wstring language(const std::wstring& s){
-    @autoreleasepool {return wide([NLLanguageRecognizer dominantLanguageForString:ns(s)].UTF8String?:"");}
+    @autoreleasepool {
+        // Headlines are short and full of names. "Concert in Tokyo" looks slightly
+        // more Romanian than English, so only a confident answer counts against English.
+        auto reader=[NLLanguageRecognizer new];
+        [reader processString:ns(s)];
+        auto likely=[reader languageHypothesesWithMaximum:8];
+        auto best=reader.dominantLanguage;
+        if(!best)return {};
+        const double english=likely[NLLanguageEnglish].doubleValue,top=likely[best].doubleValue;
+        if(english>=.25 || (top<.65 && english>=.03))return L"en";
+        return wide(best.UTF8String);
+    }
 }
 std::string path(std::wstring_view name){
     auto p=utf8(name);

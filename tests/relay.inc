@@ -6,6 +6,9 @@ static string pngOf(int side,int x,int y){
     using namespace Gdiplus;
     Bitmap image(side,side,PixelFormat32bppARGB);
     {Graphics g(&image);g.Clear(Color(0,0,0,0));SolidBrush rain(Color(255,0,160,255));if(x>=0)g.FillRectangle(&rain,x-4,y-4,8,8);}
+#ifdef __APPLE__
+    return mac::testPng(image.pixels(),side,side);
+#else
     CLSID png{0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
     IStream* stream=nullptr;string out;
     if(FAILED(CreateStreamOnHGlobal(nullptr,TRUE,&stream)))return out;
@@ -17,6 +20,7 @@ static string pngOf(int side,int x,int y){
     }
     stream->Release();
     return out;
+#endif
 }
 static string recordedFeed(const wchar_t* host,const wstring& path);
 static string radarFeed(const wchar_t* host,const wstring& path){

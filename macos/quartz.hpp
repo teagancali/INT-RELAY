@@ -259,6 +259,11 @@ struct ImageAttributes {void SetWrapMode(int){}};
 struct Bitmap {
     int w,h,stride,format;
     BYTE* data;
+    std::vector<BYTE> own; // Only when no memory was handed in.
+    explicit Bitmap(int width,int height,int=0):
+        w(width),h(height),stride(width*4),format(PixelFormat32bppPARGB),own(size_t(stride)*h){data=own.data();}
+    Bitmap(const Bitmap&)=delete;
+    const uint32_t* pixels()const{return reinterpret_cast<const uint32_t*>(data);}
     Bitmap(int width,int height,int pitch,int type,BYTE* bytes):
         w(width),h(height),stride(pitch),format(type),data(bytes){}
     CGContextRef context()const{

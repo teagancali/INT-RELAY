@@ -1068,7 +1068,7 @@ bool PostMessageW(HWND w,UINT m,WPARAM a,LPARAM b){
 void PostQuitMessage(int code){S.quit=true;S.code=code;wake();}
 bool PeekMessageW(MSG* out,HWND,UINT,UINT,UINT remove){
     if(!remove){std::lock_guard<std::mutex> lock(S.gate);if(S.queue.empty())return false;*out=S.queue.front();return true;}
-    return popQueue(out);
+    return popQueue(out) || dueTimer(out);
 }
 namespace {
 struct Pump {bool was=S.pumping;Pump(){S.pumping=true;}~Pump(){S.pumping=was;}};
@@ -1441,6 +1441,16 @@ LRESULT controlProc(HWND w,UINT m,WPARAM a,LPARAM b){
         case CB_RESETCONTENT:c.items.clear();c.data.clear();c.current=-1;InvalidateRect(w,nullptr,TRUE);return 0;
         case CB_SETCURSEL:c.current=int(a)>=0 && int(a)<int(c.items.size())?int(a):-1;InvalidateRect(w,nullptr,FALSE);return c.current;
         case CB_GETCURSEL:return c.current;
+        case CB_GETCOUNT:return LRESULT(c.items.size());
+        case CB_FINDSTRING:case CB_FINDSTRINGEXACT:{
+            const std::wstring want=reinterpret_cast<LPCWSTR>(b);
+            for(size_t n=c.items.size(),i=0;i<n;++i){
+                const size_t at=(size_t(int(a)+1)+i)%n;
+                const auto item=m==CB_FINDSTRING?c.items[at].substr(0,want.size()):c.items[at];
+                if(!_wcsicmp(item.c_str(),want.c_str()))return LRESULT(at);
+            }
+            return CB_ERR;
+        }
         case CB_GETITEMDATA:return a<c.data.size()?c.data[a]:CB_ERR;
         case CB_SETITEMDATA:if(a<c.data.size())c.data[a]=b;return 0;
         case CB_SETITEMHEIGHT:if(int(a)==-1)SetWindowPos(w,nullptr,0,0,int(r.right),int(b)+px(w,8),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);return 0;
@@ -1463,6 +1473,8 @@ LRESULT controlProc(HWND w,UINT m,WPARAM a,LPARAM b){
         case TBM_SETRANGE:c.low=short(LOWORD(uintptr_t(b)));c.high=short(HIWORD(uintptr_t(b)));c.pos=std::clamp(c.pos,c.low,c.high);InvalidateRect(w,nullptr,FALSE);return 0;
         case TBM_SETPOS:c.pos=std::clamp(int(b),c.low,c.high);InvalidateRect(w,nullptr,FALSE);return 0;
         case TBM_GETPOS:return c.pos;
+        case TBM_GETRANGEMIN:return c.low;
+        case TBM_GETRANGEMAX:return c.high;
         case TBM_SETPAGESIZE:c.page=int(b);return 0;
         case TBM_GETTHUMBRECT:trackRects(w,nullptr,reinterpret_cast<RECT*>(b));return 0;
         case TBM_GETCHANNELRECT:trackRects(w,reinterpret_cast<RECT*>(b),nullptr);return 0;
