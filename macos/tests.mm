@@ -40,6 +40,7 @@ static int updater(bool restart){
     auto change=[&](const char* from,const char* to){auto s=answer("v2.0.1");s.replace(s.find(from),strlen(from),to);return s;};
     for(auto& s:{change("aaaa","aaaX"),change("false","true"),change(":123,",":999999999,"),change("-mac.zip",".zip"),std::string("{}"),std::string("[")})
         EXPECT(refused([&]{parseRelease(s);}));
+    EXPECT(!parseRelease(change("-mac.zip",".zip"),false).size);
 
     NSString* made=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     const std::string root=made.fileSystemRepresentation,q="'"+root+"'",app=root+"/INT RELAY.app",stage=root+"/stage",

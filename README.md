@@ -78,7 +78,7 @@ See what people are betting on Polymarket about conflict, politics and the econo
 
 Versions before 0.6.0 have no Update button. Quit the app, then replace `INT RELAY.exe` and `INT RELAY.scr` with the new ones, and leave your other files in place.
 
-**On a Mac?** There is no Mac version yet. The [Mac build notes](MAC-NOTES.md) cover the plan.
+**On a Mac?** There is a version for Apple silicon. Until it is part of a release, you can build it yourself with one command. See the [Mac guide](macos/README.md).
 
 ### Your privacy
 

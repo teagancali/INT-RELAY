@@ -1,6 +1,6 @@
 # Building INT RELAY on a Mac
 
-Notes for starting the Mac version, up to date with INT RELAY 0.6.0. Nothing here has been built yet. If you use Claude Code on the Mac, open the project folder and say: "Read MAC-NOTES.md and start the Mac version."
+**The Mac version is built.** The [Mac guide](macos/README.md) says how to build it, how it works and how it differs from Windows. These are the notes it was planned with. The rules on releases below still apply. One thing changed: it is for Apple silicon only.
 
 ## Set up the Mac
 
@@ -20,7 +20,7 @@ Notes for starting the Mac version, up to date with INT RELAY 0.6.0. Nothing her
 
 3. Check that `src/version.h` says 0.6.0 or later. Older versions do not have the Dashboard screen saver, its layout settings or the updater.
 
-Requirements: the macOS 15 SDK or newer. The app itself is meant to run on macOS 13 and later, on Apple silicon and Intel.
+Requirements: the macOS 15 SDK or newer. The app itself is meant to run on macOS 13 and later.
 
 ## Where things stand
 
@@ -83,7 +83,7 @@ The Windows app asks GitHub for the project's latest release and expects a file 
 - Put the old version back if the new one does not start.
 - Offer each new version once at launch. Stay quiet when offline.
 
-Until that exists, hide the Update button and the "Check for updates when the app opens" switch on the Mac.
+`macos/updater.mm` follows these rules.
 
 ## Things likely to go wrong
 

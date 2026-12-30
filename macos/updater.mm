@@ -27,6 +27,7 @@ struct Progress {
     std::atomic<bool> cancel{false},verifying{false},done{false};
     const wchar_t* error=nullptr;
 };
+constexpr auto missing=L"The latest release has no Mac download yet. Try again later.";
 void require(bool ok,const wchar_t* error){if(!ok)throw error;}
 NSString* ns(const wstring& s){return @(mac::utf8(s).c_str());}
 wstring label(const Version& v){return format(L"v%u.%u.%u",v[0],v[1],v[2]);}
@@ -111,7 +112,7 @@ Release latest(Progress& state){
     string response;
     get(state,string("https://api.github.com/repos/")+repo+"/releases/latest",1024*1024,
         [&](const char* data,size_t n){response.append(data,n);return true;});
-    return parseRelease(response);
+    return parseRelease(response,false);
 }
 
 // A private folder beside the app, so the swap is two renames on one disk.
@@ -197,7 +198,7 @@ bool run(const wstring& title,size_t total,const Config& c,Work action){
 bool validId(NSString* id){return id && [[NSUUID alloc] initWithUUIDString:id]!=nil;}
 } // namespace
 
-Release parseRelease(const string& response){
+Release parseRelease(const string& response,bool needed){
     const auto bad=L"GitHub did not return a valid stable INT RELAY release.";
     picojson::value data;
     require(picojson::parse(data,response).empty() && data.is<picojson::object>(),bad);
@@ -211,7 +212,6 @@ Release parseRelease(const string& response){
     if(release.notes.size()>700)release.notes=release.notes.substr(0,697)+L"…";
     // Rebuilt from the numbers, never taken from the answer.
     const auto package="INT-RELAY-"+digits(release.version)+"-mac.zip";
-    const auto missing=L"The latest release has no Mac download yet. Try again later.";
     require(data.get("assets").is<picojson::array>(),missing);
     for(auto& a:data.get("assets").get<picojson::array>()){
         if(!a.is<picojson::object>() || text(a.get("name"))!=package)continue;
@@ -223,7 +223,7 @@ Release parseRelease(const string& response){
                 hash.find_first_not_of("0123456789abcdef",7)==string::npos,missing);
         release.size=size_t(size);release.digest=hash.substr(7);
     }
-    require(release.size>0,missing);
+    require(!needed || release.size>0,missing);
     return release;
 }
 string sha256(const string& path){
@@ -338,7 +338,7 @@ wstring newer(){
         try{
             Progress quiet;
             auto release=latest(quiet);
-            return release.version>current()?label(release.version):L"";
+            return release.size && release.version>current()?label(release.version):L"";
         }catch(...){return {};} // Offline is not worth a message at launch.
     }
 }
@@ -352,6 +352,7 @@ void show(HWND owner,HWND host,const Config& c,bool atLaunch){
                 if(!atLaunch)alert(ns(L"INT RELAY "+currentVersion()),ns(c.tr(L"You’re up to date.")),@[@"OK"]);
                 return;
             }
+            require(release.size>0,missing);
             const auto name=L"INT RELAY "+label(release.version);
             auto text=L"You have "+currentVersion()+format(L". The download is %.1f MB. Your settings and layouts stay as they are.",release.size/1e6);
             if(!release.notes.empty())text+=L"\n\n"+release.notes;

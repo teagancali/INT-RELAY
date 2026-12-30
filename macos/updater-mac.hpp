@@ -14,7 +14,8 @@ struct Release {
     size_t size=0;
 };
 // All of these throw a message for the person when something is wrong.
-Release parseRelease(const std::string& response);
+// A release without a Mac file has size 0, or is refused when the file is needed.
+Release parseRelease(const std::string& response,bool needed=true);
 std::string sha256(const std::string& path);
 void unpack(const std::string& folder,const Release&,const std::atomic<bool>* cancel=nullptr);
 void verify(const std::string& app,const Version&);

@@ -1,60 +1,51 @@
-# NORAD@home for macOS
+# INT RELAY for Mac
 
-[Download 1.30.0](https://github.com/ChrisToumanian/norad-at-home/releases/download/mac-v1.30.0/norad-at-home-mac.zip) · [SHA-256 file](https://github.com/ChrisToumanian/norad-at-home/releases/download/mac-v1.30.0/norad-at-home-mac.zip.sha256) · [Release notes](RELEASE-NOTES.md)
+The same map, Dashboard, Newswire, widget and screen saver as on Windows, built to run natively on Apple silicon. By Teagan Cali, built on [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) by Chris Toumanian. MIT license.
 
-The universal app supports Apple silicon and Intel Macs running macOS 13 or later. The standard download is ad hoc signed. It has no Apple Developer ID or notarization, so [Gatekeeper](https://support.apple.com/en-us/102445) may block the downloaded copy. You can also [build it locally](#build-and-test).
+**Needs** a Mac with Apple silicon (M1 or later) and macOS 13 or later. There is no Intel version.
 
-## Install or upgrade
+## Install
 
-1. Download the ZIP and its checksum file into the same folder. To verify the archive before expanding it, run the following in Terminal from that folder.
+1. Extract the ZIP and move **INT RELAY.app** to Applications.
+2. Open it. The app has no paid Apple developer signature, so macOS blocks the first try. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. This is needed once.
+3. Pick your home base. A short tour shows you around.
 
-   ```sh
-   shasum -a 256 -c norad-at-home-mac.zip.sha256
-   ```
+**To update,** choose **Check for updates** in Settings. The app checks the download, replaces itself and keeps your settings and layouts. If the new version does not start, the old one comes back.
 
-   Look for `norad-at-home-mac.zip: OK`. If verification fails, discard the download.
-2. Quit any previous copy from the **N@** menu, expand the ZIP and move **NORAD@home.app** to Applications. Your saved settings and custom skins are separate from the app.
-3. Open the app. Use **N@ → Settings → General** to choose a location, language, temperature units, UTC display or login launch. **Check for updates** checks GitHub for Mac releases and offers to open the release page for a newer version. Replace the app manually to upgrade.
+## What differs from Windows
 
-## Explore the map
+- **Laptop size.** On screens less than 1,900 points wide everything is an eighth larger. The Dashboard shows three cards across, keeps every panel and scrolls, where Windows rotates panels that do not fit.
+- **Screen saver.** It runs inside the app, from the button at the bottom left. It is not listed in System Settings.
+- **Sensors.** macOS does not share temperatures, fan speeds, power use or graphics memory with apps like this one. Those panels stay empty unless another program writes the [optional files](../INSTRUMENTS.md).
+- **Audio spectrum** needs macOS 14.2 and your permission. Sound stays in memory and is thrown away after each measurement.
+- **Keys.** ⌘ takes the place of Ctrl. ⌃⌘F fills the screen.
 
-The first launch opens a 25-mile view of Tokyo. Click the city name in **Settings → General** to save a different home. Searching and panning leave the saved location intact.
+## Your files
 
-| Control | Action |
-| --- | --- |
-| Drag, scroll or pinch | Move the map or change the zoom. Scroll inside the report pane to read more. |
-| ⌘F, arrows, Return | Search local places and enabled reports, move through matches and select a result. An online lookup may add results after a short pause. |
-| Click a marker | Pin its details. Click a source link to open it in your browser. |
-| Esc | Dismiss search results, then clear the pin and layer focus. |
-| ⌘0 or the home button | Return to the saved location. |
-| Sidebar | Expand a group, toggle a reading or click its name to focus a layer. Option-click a group to toggle its readings together. Hover over a reading for its source and available refresh estimate. |
-| Time range and Density | Filter dated reports from 5 minutes to 72 hours and adjust the number of plotted items. Providers may retain reports for less time. |
+Everything is in `~/Library/Application Support/INT RELAY/`: settings, layouts, saved data, your own skins in `Skins/` and optional sensor files in `HUD-sources/`. Nothing there is touched by an update.
 
-Use **Readings** for a dashboard that fits the window. Click a reading name in the sidebar to bring it into view. Use **Settings → Readings** to find, enable or lock instruments and **Traffic** to filter aircraft, ships, satellites and launches.
+## Build
 
-## Widget and screen saver
-
-Close the map window or click the grid button to switch to a transparent, click-through widget. Hover over a linked reading to reveal its source button. **N@ → Map window** brings the window back. Use the same menu to hold or shuffle the layout, hide the widget, start the screen saver or quit.
-
-The screen saver is a full-screen view inside the app. Move the pointer or press a key to leave. The **Widget** and **Screen Saver** tabs each remember their own display and appearance. Choose from [eight skins](../Skins/README.md), including Quasar. Add [custom JSON skins](../SKINS.md) in `~/Library/Application Support/NORAD@home/Skins/` and relaunch the app.
-
-## Data and permissions
-
-- The [reading directory](../READINGS.md) and [map guide](../MAP-DETAILS.md) describe providers, coverage and expiry. Active feeds can send the selected area or search terms to providers. Google News RSS is for personal, non-commercial reading. Disable it under **News** to stop those requests.
-- Local readings include processor and memory usage, free space, disk activity, network traffic, top processes and battery data. GPU load appears when the driver exposes it. Latency uses a ping to `1.1.1.1`. Public IP lookup is controlled by **Show public IP**.
-- Now Playing uses playback announcements from Music and Spotify. On macOS 14.2 and later, enable the audio spectrum individually and confirm the prompt to sample system output. Audio stays in memory for the measurement. Disable the reading to stop sampling. Bulk presets cannot grant permission.
-- Optional local inputs live in `~/Library/Application Support/NORAD@home/HUD-sources/`. The [instrument guide](../INSTRUMENTS.md) describes the power, health, local AI and UPS CSV formats. For fan speeds and temperatures, supply `cooling.csv` with one row per sensor, such as `2026-12-20T12:00:00Z,CPU,49,C` or `2026-12-20T12:00:00Z,Fan,1850,RPM`. Use a current UTC timestamp. Samples expire after five minutes.
-- The app stores preferences in `~/Library/Application Support/NORAD@home/norad-at-home.json`. Cached feed data sits alongside the settings file.
-
-## Build and test
-
-Use a Mac with current Apple Command Line Tools or Xcode and the macOS 15 SDK or newer. From the project root, run
+Needs only Apple's command line tools (`xcode-select --install`) with the macOS 15 SDK or newer.
 
 ```sh
-bash macos/build.sh --test
-open "build/NORAD@home.app"
+bash macos/build.sh
+open "build/mac/INT RELAY.app"
 ```
 
-The script builds both architectures, verifies the app signature and writes the universal ZIP, checksum and offline renders under `build/`. To exercise the AppKit windows in a logged-in desktop session, run `build/NORAD@home.app/Contents/MacOS/NORAD --smoke` after the test build. This uses temporary preferences. The separate `--check-weather` test contacts the Tokyo forecast provider.
+`--test` also runs the tests, on temporary settings and without the network. `--zip` also makes `INT-RELAY-<version>-mac.zip` for a release. After a build with `--test`, `build/mac/tests/Contents/MacOS/tests --data <empty folder> --test --restart` tries a complete update with a copy of the app.
 
-[Mac CI](../.github/workflows/mac.yml) builds on Apple silicon and tests the same packaged app on Intel. The automated checks exercise the renderer, settings, map search, Readings, menu, widget and full-screen transitions. Physical sensors, audio permission prompts and login launch require a real-world check on your Mac.
+## How it works
+
+The shared code in `src/` calls Windows for windows, drawing and files. The files here answer those calls with the Mac's own parts, so both versions share one set of screens.
+
+| File | Part |
+| --- | --- |
+| `win32-user.mm` | Windows, mouse, keys, timers, menus and screens |
+| `win32-gdi.mm`, `text.mm`, `quartz.hpp` | Drawing and text |
+| `platform.mm` | Files, time, downloads and languages |
+| `metrics.mm`, `media.mm` | Computer readings, sound and Now Playing |
+| `updater.mm` | Update check and installation |
+| `app.mm` | Start, login item and links |
+
+Useful when testing: `--data <folder>` uses other settings, `--offline` makes no requests, and `--pictures <folder>` runs the clicks in `script.txt` and saves pictures of the windows when the app receives a USR1 signal. With `--rest`, covered windows also pause as they normally do.
