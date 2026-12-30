@@ -185,7 +185,6 @@ NSColor* tint(COLORREF c){return [NSColor colorWithSRGBRed:GetRValue(c)/255. gre
 @interface RelayApplication:NSObject <NSApplicationDelegate,NSMenuItemValidation>
 - (void)command:(NSMenuItem*)item;
 - (void)pick:(NSMenuItem*)item;
-- (void)tray:(id)sender;
 - (void)settle:(id)unused;
 @end
 static RelayApplication* helper;

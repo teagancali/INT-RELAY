@@ -29,13 +29,14 @@ std::wstring language(const std::wstring& s){
     @autoreleasepool {
         // Headlines are short and full of names. "Concert in Tokyo" looks slightly
         // more Romanian than English, so only a confident answer counts against English.
+        // macOS 15 gives that one .66. Real foreign headlines get .76 or more.
         auto reader=[NLLanguageRecognizer new];
         [reader processString:ns(s)];
         auto likely=[reader languageHypothesesWithMaximum:8];
         auto best=reader.dominantLanguage;
         if(!best)return {};
         const double english=likely[NLLanguageEnglish].doubleValue,top=likely[best].doubleValue;
-        if(english>=.25 || (top<.65 && english>=.03))return L"en";
+        if(english>=.25 || (top<.72 && english>=.03))return L"en";
         return wide(best.UTF8String);
     }
 }
