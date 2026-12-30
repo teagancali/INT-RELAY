@@ -1876,6 +1876,14 @@ static int testTranslations(){
     CHECK(readTranslations("",2)==vector<wstring>(2));
     return 0;
 }
+static int testPostcode(){
+    CHECK(israeliPostcode(L"6473921")==L"6473921" && israeliPostcode(L"64739 21, Israel")==L"6473921" && israeliPostcode(L"6473921, IL")==L"6473921");
+    CHECK(israeliPostcode(L"95338").empty() && israeliPostcode(L"6473921, US").empty() && israeliPostcode(L"Haifa").empty() && israeliPostcode(L"0123456").empty());
+    CHECK(search::cityQuery(L"6473921")==L"6473921");
+    CHECK(readPostcodeTown("{\"result\":{\"records\":[{\"\xd7\xa9\xd7\x9d \xd7\xa2\xd7\x99\xd7\xa8\":\"\xd7\x97\xd7\x99\xd7\xa4\xd7\x94\"}]}}")==L"חיפה");
+    CHECK(readPostcodeTown("{\"result\":{\"records\":[]}}").empty() && readPostcodeTown("not json").empty());
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4928,6 +4936,7 @@ int main(int argc,char** argv){
     CHECK(testTrends()==0);
     CHECK(testPictureDay()==0);
     CHECK(testTranslations()==0);
+    CHECK(testPostcode()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);

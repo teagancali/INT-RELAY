@@ -345,7 +345,7 @@ wstring cityQuery(const wstring& text){
     if(start==wstring::npos || text.size()>96)return {};
     wstring q=text.substr(start,text.find_last_not_of(L' ')-start+1);
     if(q.find_first_not_of(L"0123456789")==wstring::npos)
-        return q.size()>=4 && q.size()<=6?q:wstring{};
+        return q.size()>=4 && q.size()<=7?q:wstring{};
     unsigned letters=0;
     bool qualified=false;
     for(auto ch:q){

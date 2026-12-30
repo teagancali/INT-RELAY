@@ -1016,6 +1016,7 @@ struct App {
         credits+=config.tr(L"Weather by Open-Meteo.com");
         credits+=L"  ·  CC BY 4.0\n";
         credits+=L"Power plants · WRI et al. 2021 · reduced Global Power Plant Database · CC BY 4.0\n";
+        credits+=L"Israeli postcodes · data.gov.il company registry\n";
         credits+=config.tr(L"City data by GeoNames");
         credits+=L"  ·  geonames.org  ·  selected, ranked and tiled\n";
         credits+=L"CC BY 4.0  ·  creativecommons.org/licenses/by/4.0/\n";

@@ -597,6 +597,10 @@ struct Report {
 // codes and hamlets, but its rules allow it only for a finished question.
 Report searchPlaces(wstring city,Language language=Language::English,bool worldwide=false);
 Report parseWorldwide(const std::string& body,bool postal);
+// The seven digits of an Israeli postcode, or empty for anything else.
+wstring israeliPostcode(const wstring& text);
+// The town most registry addresses with one postcode are in, in Hebrew.
+wstring readPostcodeTown(const std::string& body);
 Report forecast(Place place);
 Report parsePlaces(const std::string& body);
 Report parseWeather(const std::string& body);

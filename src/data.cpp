@@ -1417,13 +1417,61 @@ static wstring placePath(const wstring& city,Language language,unsigned count){
     }
     return url;
 }
+static Report israeliPlaces(const wstring& code,Language language);
 search::Reply search::cities(const wstring& query,Language language){
     if(query.empty())return {};
+    if(const auto code=israeliPostcode(query);!code.empty()){
+        search::Reply found;
+        for(const auto& place:israeliPlaces(code,language).matches)found.results.push_back({place,search::City});
+        return found;
+    }
     unsigned retry=0;
     auto body=download(L"geocoding-api.open-meteo.com",placePath(query,language,40),false,&retry,262144,true);
     auto reply=decodeCities(body,query);
     reply.retry=retry;
     return reply;
+}
+static wstring encoded(const wstring& s);
+wstring israeliPostcode(const wstring& text){
+    auto code=text.substr(0,text.find(L','));
+    auto rest=code.size()<text.size()?search::fold(text.substr(code.size()+1)):wstring();
+    rest.erase(std::remove(rest.begin(),rest.end(),L' '),rest.end());
+    code.erase(std::remove(code.begin(),code.end(),L' '),code.end());
+    if(code.size()!=7 || code.find_first_not_of(L"0123456789")!=wstring::npos || code[0]==L'0')return {};
+    return rest.empty() || rest==L"IL" || rest==L"ISRAEL"?code:wstring{};
+}
+wstring readPostcodeTown(const string& body){
+    Json root;
+    if(!picojson::parse(root,body).empty() || !root.is<picojson::object>())return {};
+    const auto& result=root.get("result");
+    if(!result.is<picojson::object>() || !result.get("records").is<picojson::array>())return {};
+    std::map<wstring,int> towns;
+    wstring best;int most=0;
+    for(const auto& record:result.get("records").get<picojson::array>()){
+        if(!record.is<picojson::object>())continue;
+        const auto town=str(record,"\xd7\xa9\xd7\x9d \xd7\xa2\xd7\x99\xd7\xa8"); // "City name".
+        if(!town.empty() && ++towns[town]>most){most=towns[town];best=town;}
+    }
+    return best;
+}
+static Report foreignPlaces(const wstring& city,const wchar_t* typed,Language language);
+// Israel Post has no open lookup. The government's company registry, on
+// data.gov.il, gives the town that registered addresses with a postcode are in.
+static Report israeliPlaces(const wstring& code,Language language){
+    const auto body=download(L"data.gov.il",L"/api/3/action/datastore_search?resource_id=f004176c-b85f-4542-8901-7b3176f9a054"
+        L"&limit=100&fields="+encoded(L"שם עיר")+L"&filters="+encoded(L"{\"מיקוד\":"+code+L"}"),false,nullptr,0,true);
+    if(body.empty())return {{},{},L"Search failed. Check your internet connection."};
+    auto town=readPostcodeTown(body);
+    Report report;
+    if(!town.empty()){
+        // "Tel Aviv - Jaffa" and the like are listed under their first name.
+        town=town.substr(0,town.find(L" - "));
+        report=foreignPlaces(town,L"he",language);
+        if(report.matches.empty() && town.find(L'-')!=wstring::npos)report=foreignPlaces(town.substr(0,town.find(L'-')),L"he",language);
+    }
+    if(report.matches.empty())report.error=L"No town found for that postcode. Type the town instead.";
+    else report.matches.resize(1);
+    return report;
 }
 static wstring encoded(const wstring& s){
     wstring out;
@@ -1496,6 +1544,7 @@ Report searchPlaces(wstring city,Language language,bool worldwide){
     const auto from=city.find_first_not_of(L' ');
     if(from==wstring::npos)return {{},{},L"No match. Try a city and country code."};
     city=city.substr(from,city.find_last_not_of(L' ')-from+1);
+    if(const auto code=israeliPostcode(city);!code.empty())return israeliPlaces(code,language);
     const bool postal=std::any_of(city.begin(),city.end(),[](wchar_t ch){return ch>=L'0' && ch<=L'9';});
     // "Springfield IL" needs its comma.
     auto asked=postal?wstring():search::cityQuery(city);
