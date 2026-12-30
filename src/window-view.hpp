@@ -47,6 +47,8 @@ inline Grid fitReadings(int w,int h,int dpi,int density,const Config& source){
     // Most Macs have small screens. Give every reading its place there too:
     // the board scales a saved layout to the window and scrolls a longer one.
     while(g.capacity()<panels && g.rows<maxGrid)++g.rows;
+    while(g.capacity()<panels && g.columns<maxGrid)++g.columns; // A narrow window
+    barRows=(int(strips.count())+g.columns-1)/g.columns;
     g.dashboardHeight=8+176*g.rows+50*barRows;
 #endif
     return g;

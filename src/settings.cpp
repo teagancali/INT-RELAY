@@ -779,7 +779,12 @@ void Settings::build(){
         SendMessageW(icon,STM_SETICON,WPARAM(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(100),IMAGE_ICON,px(48),px(48),LR_SHARED)),0);
         SetWindowPos(icon,nullptr,0,0,px(48),px(48),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         auto title=[&](const wchar_t* label,int x,int y){
+#ifdef __APPLE__
+            const int end=y<100?276:440; // Clear of the update button
+            auto handle=child(L"STATIC",-1,label,x,y,end-x,22,SS_NOPREFIX);
+#else
             auto handle=child(L"STATIC",-1,label,x,y,440-x,22,SS_NOPREFIX);
+#endif
             SendMessageW(handle,WM_SETFONT,WPARAM(heading),0);
         };
         title(L"INT RELAY",64,64);

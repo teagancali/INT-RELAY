@@ -230,6 +230,7 @@ struct GraphicsPath {
     int AddString(const wchar_t*,int,const FontFamily*,int,float,PointF,const StringFormat*);
     int GetBounds(RectF* out)const{
         auto r=CGPathGetPathBoundingBox(path);
+        if(CGRectIsNull(r))r=CGRectZero; // An empty path has no size.
         *out=RectF(r.origin.x,r.origin.y,r.size.width,r.size.height);
         return Ok;
     }

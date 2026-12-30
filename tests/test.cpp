@@ -2127,7 +2127,18 @@ static int testMapWindow(){
     CHECK(largeGrid.cell>=370 && largeGrid.cell<=400 && denseGrid.cell==365);
     CHECK(denseGrid.capacity()>=largeGrid.capacity() && denseGrid.cell<largeGrid.cell);
 #ifdef __APPLE__
-    CHECK(denseGrid.width()<=1605 && denseGrid.corner==0); // It scrolls.
+    // The board scrolls and has its own columns, so this grid only has to hold
+    // every panel, however small the window is.
+    CHECK(denseGrid.rows<=maxGrid && denseGrid.columns<=maxGrid && denseGrid.corner==0);
+    int shown=0;
+    for(int i=0;i<ReadingEnd;++i){
+        auto id=Metric(i);
+        if(id!=Count && id!=EndMetric && !mapOnly(id) && source.readingOn(id) && !source.wideReading(id))++shown;
+    }
+    for(int w=300;w<=3000;w+=150)for(int h:{300,520,1077,1700})for(int density:{10,40,maxDensity}){
+        auto grid=MapWindow::fitReadings(w,h,96,density,source);
+        CHECK(grid.capacity()>=std::min(shown,maxGrid*maxGrid) && grid.rows<=maxGrid && grid.columns<=maxGrid);
+    }
 #else
     CHECK(denseGrid.width()<=1605 && denseGrid.height()<=1077 && denseGrid.corner==0);
 #endif
