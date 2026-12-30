@@ -1051,7 +1051,11 @@ void Settings::action(int id,int code){
             runAtStartup=startup.enabled();
             InvalidateRect(GetDlgItem(window,Startup),nullptr,FALSE);
             if(!changed || runAtStartup!=requested)
+#ifdef __APPLE__
+                MessageBoxW(window,L"Could not change the login item. Check System Settings, General, Login Items.",
+#else
                 MessageBoxW(window,cfg->tr(L"Could not update the startup shortcut. Check INT RELAY.lnk in shell:startup."),
+#endif
                             L"INT RELAY",MB_OK|MB_ICONWARNING);
             return;
         }

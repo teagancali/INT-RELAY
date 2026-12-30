@@ -16,6 +16,9 @@
 #include <condition_variable>
 #include <thread>
 #include <chrono>
+#ifdef __APPLE__
+#include "app.hpp"
+#endif
 
 namespace hud {
 constexpr wchar_t hostName[]=L"norad-custom.Tray.1";
@@ -1308,6 +1311,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
 
+#ifndef __APPLE__
 // Reuse the tray's live model on the same desktop only for this portable folder.
 // Windows can also run a saver on a separate desktop with no tray process.
 static bool useTray(const SaverCommand& command,const wstring& self){
@@ -1333,6 +1337,7 @@ static bool useTray(const SaverCommand& command,const wstring& self){
     CloseHandle(process);
     return ok && window;
 }
+#endif
 
 static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,const wchar_t* modulePath){
     if(command.mode==SaverCommand::Preview)return runPreview(module,command.parent);
@@ -1428,6 +1433,23 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
     return 0;
 }
 }
+#ifdef __APPLE__
+// The menu bar uses the same messages as the icon menu.
+void hud::macCommand(mac::Command what){
+    HWND host=nullptr;
+    for(auto w:mac::topWindows()){wchar_t name[64]{};GetClassNameW(w,name,64);if(!wcscmp(name,hostName))host=w;}
+    if(!host)return;
+    if(what==mac::Command::About)PostMessageW(host,menuEvent,Notice,0);
+    else if(what==mac::Command::Settings)PostMessageW(host,openSettings,SettingsItem,0);
+    else if(what==mac::Command::Map)PostMessageW(host,openSettings,OpenMap,0);
+    else if(what==mac::Command::Quit)PostMessageW(host,WM_CLOSE,0,0);
+}
+int hud::macRun(const wchar_t* args){
+    int code=run(nullptr,{},args,L"");
+    savedFonts().clear();
+    return code;
+}
+#else
 int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR args,int){
     wchar_t modulePath[32768]{};
     DWORD n=GetModuleFileNameW(nullptr,modulePath,DWORD(std::size(modulePath)));
@@ -1474,3 +1496,4 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR args,int){
     if(single)CloseHandle(single);
     return hud::update::finish(code);
 }
+#endif

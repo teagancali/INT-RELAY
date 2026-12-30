@@ -38,7 +38,9 @@ struct Item {
     wstring title,link,published,description,publisher,language;
     vector<wstring> tags;
 };
+#ifndef __APPLE__
 struct Release {void operator()(IUnknown* o)const{o->Release();}};
+#endif
 wstring plain(wstring s){
     // XmlLite already decodes XML entities. Some CDATA snippets still have
     // HTML tags and escaped punctuation. Keep plain text only.
@@ -80,6 +82,9 @@ Tick published(const wstring& date){
 }
 vector<Item> parse(const string& xml){
     if(xml.empty() || xml.size()>1024*1024)return {};
+#ifdef __APPLE__
+    auto reader=std::make_unique<IXmlReader>(xml,24);
+#else
     std::unique_ptr<IStream,Release> input(SHCreateMemStream(
         reinterpret_cast<const BYTE*>(xml.data()),UINT(xml.size())));
     IXmlReader* raw=nullptr;
@@ -88,14 +93,17 @@ vector<Item> parse(const string& xml){
     if(FAILED(reader->SetProperty(XmlReaderProperty_DtdProcessing,DtdProcessing_Prohibit)) ||
        FAILED(reader->SetProperty(XmlReaderProperty_MaxElementDepth,24)) ||
        FAILED(reader->SetInput(input.get())))return {};
+#endif
     vector<Item> items;
     Item current;wstring field,body;bool inItem=false;
     UINT level=2; // RSS items sit in a channel. Atom entries are one step up.
     XmlNodeType node;
     while(reader->Read(&node)==S_OK && items.size()<120){
         UINT depth=0;reader->GetDepth(&depth);
+#ifndef __APPLE__
         // XmlLite counts the element itself on the closing tag.
         if(node==XmlNodeType_EndElement && depth)--depth;
+#endif
         const wchar_t* value=nullptr;UINT count=0;
         if(node==XmlNodeType_Element || node==XmlNodeType_EndElement){
             if(reader->GetQualifiedName(&value,&count)!=S_OK)continue;

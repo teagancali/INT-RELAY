@@ -1,0 +1,17 @@
+#pragma once
+// The window half of the Mac layer, as the rest of the Mac code sees it.
+#include "win32-private.hpp"
+#include <functional>
+
+namespace mac {
+// What the menu bar and the Dock icon ask the app to do.
+enum class Command {About,Settings,Map,Quit,Close,Full};
+extern void (*onCommand)(Command);
+void startApplication(); // once, before the first window
+// Windows and regular Dock presence. The widget alone needs no Dock icon.
+void updatePresence();
+bool savePicture(HWND,const std::string& path);
+std::vector<HWND> topWindows();
+void script(const std::string& lines,const std::string& folder); // For the tests.
+void* nativeWindow(HWND);
+}

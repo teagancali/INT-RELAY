@@ -134,7 +134,11 @@ struct Welcome {
             text(bold,fg,L"Where is your home base?",32,108,516,22);
             text(ui,muted,L"Weather, flights, ships, satellites and local news center on it. You can change it any time in Settings.",32,130,516,42);
             text(ui,fg,note,32,402,516,22);
+#ifdef __APPLE__
+            text(ui,muted,L"Your choice is saved on this Mac. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
+#else
             text(ui,muted,L"Your choice is saved on this PC. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
+#endif
         }else{
             text(large,fg,L"A quick tour",32,24,516,34);
             constexpr const wchar_t* lines[][2]{

@@ -2,8 +2,12 @@
 #include "map-details.hpp"
 #include "instruments.hpp"
 #include "phosphor.hpp"
+#ifdef __APPLE__
+#include "quartz.hpp"
+#else
 #include <objidl.h>
 #include <gdiplus.h>
+#endif
 #include "aero.hpp"
 #include "amp.hpp"
 #include <cmath>

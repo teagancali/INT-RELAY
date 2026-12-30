@@ -1,10 +1,14 @@
 #pragma once
 #include "version.h"
+#ifdef __APPLE__
+#include "macos-platform.hpp"
+#else
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define _WIN32_WINNT 0x0A00
 #include <winsock2.h>
 #include <windows.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
