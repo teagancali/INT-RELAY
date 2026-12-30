@@ -2,6 +2,28 @@
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.8.0 (2026-12-30)
+
+**New**
+
+- Newswire: a Watch tab. Switch on ready-made alerts, write your own as a sentence, or watch a place
+- Map: a toolbox to measure, draw circles and areas, leave notes, see satellite pictures and a globe wall, and clear them again
+- Map: GPS jamming
+- Newswire: a live prediction odds card, headline cards when you rest the mouse, sideways scrolling to read cut-off headlines, and military aircraft by role
+- Optional AI on your own computer, with Ollama
+
+**Fixed**
+
+- Newswire: the clock with your city's name shows that city's own time. When it differs from your computer's, both are there and the computer's says LOCAL
+- Windows: in a small window the Newswire keeps the names in Military aircraft, Risk watch and Shipping chokepoints, instead of cutting them off
+- Newswire: the smallest window shows one column instead of two that run into each other
+- "Close the gaps" no longer uses up an Undo when there was nothing to close
+- Windows: `--quit` works from PowerShell too
+- With `widgetOff` set in the settings file, the tour describes the buttons that are there
+- Military aircraft: helicopters and fighters had each other's names, and some type codes were read wrong
+- Map: the tool instructions and the GPS jamming key are no longer hidden under map names
+- Weather alert icons no longer spread in long rows on the World and National maps
+
 ## 0.7.0 (2026-12-30)
 
 **New**

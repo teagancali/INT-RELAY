@@ -5,12 +5,15 @@
 #include <functional>
 #include <future>
 #include <map>
+#include <optional>
 #include <set>
 
 // Custom build: the News page. Dozens of public news feeds side by side,
 // with a few panels worked out from them, military aircraft and shipping.
 namespace hud {
 struct WireStory {Tick utc=0;wstring title,brief,link;};
+struct WireClock {wstring city,time;};
+vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc);
 struct WireReply {bool answered=false;vector<WireStory> stories;}; // A quiet feed still answers.
 struct WireGate {wstring name;Tick day=0;double total=0,tankers=0,mean=0;vector<double> days;};
 struct WireCraft {wstring call,type;double lat=0,lon=0;int feet=0,knots=0;bool backup=false;};
@@ -87,6 +90,7 @@ struct Wire {
     WireAgenda agenda;
     Tick craftAt=0,quotesAt=0,gatesAt=0;
     wstring latest;Tick latestAt=0;int latestCount=0;
+    std::optional<int> homeOffset; // Seconds from UTC in the home city, once its weather is known.
 
     ~Wire();
     // Once a second. True when there is something new to draw.
