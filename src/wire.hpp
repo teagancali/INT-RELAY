@@ -120,6 +120,11 @@ struct Wire {
     bool pulse(const Config& c);
     bool press(POINT p,wstring& open); // True to redraw. Fills open with an address.
     bool clear();
+    // Risk watch narrows every box to one place; -1 shows everything.
+    static bool overPlace(int place,double lat,double lon);
+    static bool namesPlace(int place,const wstring& text);
+    void focusPlace(int place);
+    int focusedPlace()const{return region;}
     bool hot() const {return hovered>=0;}
     // Three pages share this surface.
     enum View {NewsView,WatchView,AnalysisView,GlobeView};
@@ -254,6 +259,8 @@ private:
     void gatePane(const RECT& r,const Config& c);
     void header(const RECT& r,const Config& c);
     void footer();
+    bool onPlace(const wstring& text)const;
+    wstring nothing(const wchar_t* what)const; // "NO … ON <PLACE>".
     void spark(const RECT& r,const vector<double>& line,COLORREF color,bool bars)const;
     void buildTape(HDC like);
     void buildCrawl(Strip& strip,HDC like,const Config& c);

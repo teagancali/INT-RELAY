@@ -82,6 +82,12 @@ const Region regions[]{
     {L"SUDAN / SAHEL / SOMALIA",{L"SUDAN",L"SUDANESE",L"DARFUR",L"MALI",L"NIGER",L"SAHEL",L"SOMALIA",L"SOMALI",L"AL SHABAAB"}},
     {L"MEXICO / CARTELS",{L"CARTEL",L"CARTELS",L"SINALOA",L"MEXICO",L"MEXICAN"}},
 };
+// Roughly where each of those is, for what has a position instead of words.
+struct Box {double south,north,west,east;};
+constexpr Box regionBoxes[]{
+    {24,40,44,64},{29,34.7,33,37},{44,70,22,60},{18,45,105,125},{33,43,124,131},{11,30,32,50},
+    {29,38,35.5,48.5},{23,38,60,78},{19,24,-85,-74},{.5,13,-73.5,-59},{-2,23,-12,52},{14.5,33,-118,-86}};
+static_assert(std::size(regionBoxes)==std::size(regions));
 const std::initializer_list<const wchar_t*> fighting{
     L"STRIKES",L"AIRSTRIKE",L"AIRSTRIKES",L"ATTACK",L"ATTACKS",L"ATTACKED",L"MISSILE",L"MISSILES",L"DRONE",L"DRONES",L"WAR",L"KILLED",
     L"KILLS",L"TROOPS",L"MILITARY",L"BOMB",L"BOMBING",L"BOMBED",L"INVASION",L"SANCTIONS",L"BLOCKADE",L"NUCLEAR",L"WARSHIP",L"WARSHIPS",
@@ -542,7 +548,7 @@ void Wire::stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const
     scrolls[id]=std::clamp(scrolls[id],0,depth[id]);
     const auto utc=utcSeconds();
     if(list.empty()){
-        text(mono,settled?L"NOTHING IN THE LAST 36 HOURS":L"WAITING FOR THE FIRST HEADLINES…",r.left+px(11),r.top,r.right-r.left-px(20),px(26),faint);
+        text(mono,region>=0?nothing(L"HEADLINES"):wstring(settled?L"NOTHING IN THE LAST 36 HOURS":L"WAITING FOR THE FIRST HEADLINES…"),r.left+px(11),r.top,r.right-r.left-px(20),px(26),faint);
         return;
     }
     const auto today=c.displayTime(utc).wDay;
@@ -646,13 +652,16 @@ void Wire::riskPane(const RECT& all){
     text(small,L"VOLUME, CONFLICT WORDS, RISE AND NUMBER OF OUTLETS. NOT A FORECAST.",x,r.bottom-foot,w-px(16),foot,faint);
 }
 void Wire::militaryPane(const RECT& all){
-    auto r=frame(Military,all,L"Military aircraft",craft.empty()?L"":format(L"%d UP  ·  %ls AGO%ls",int(craft.size()),upperCase(ago(craftAt,utcSeconds())).c_str(),craft.front().backup?L"  ·  ADSB.FI":L""),ice);
+    int here=0;for(const auto& a:craft)here+=overPlace(region,a.lat,a.lon);
+    auto r=frame(Military,all,L"Military aircraft",craft.empty()?L"":format(L"%d UP%ls  ·  %ls AGO%ls",here,region>=0?L" THERE":L"",upperCase(ago(craftAt,utcSeconds())).c_str(),craft.front().backup?L"  ·  ADSB.FI":L""),ice);
     const int x=r.left+px(9),w=r.right-r.left-px(18);
     if(craft.empty()){text(mono,settled?L"NO ANSWER FROM ADSB.LOL OR ADSB.FI  ·  TRYING AGAIN":L"WAITING FOR ADSB.LOL…",x,r.top,w,px(24),faint);return;}
     int table[RoleCount][5]{};
     struct Pick {int rank;const WireCraft* a;Role role;int place;};
     vector<Pick> picks;
+    if(!here){text(mono,nothing(L"MILITARY AIRCRAFT REPORTING"),x,r.top,w,px(24),faint);return;}
     for(const auto& a:craft){
+        if(!overPlace(region,a.lat,a.lon))continue;
         const auto role=roleOf(a.type);const int place=placeOf(a.lat,a.lon);
         ++table[role][place];
         // Tankers, recon and bombers first, and those away from home.
@@ -837,8 +846,13 @@ void Wire::oddsPane(const RECT& all,const Config& c){
     }
     r.top+=tabHeight+px(4);
     vector<int> list;
-    for(int i=0;i<int(odds.size());++i)if(!oddsGroup || (odds[i].groups&oddsGroup))list.push_back(i);
-    if(list.empty()){text(mono,L"NOTHING OPEN IN THIS GROUP",r.left+px(9),r.top,r.right-r.left-px(18),px(24),faint);return;}
+    for(int i=0;i<int(odds.size());++i){
+        if(oddsGroup && !(odds[i].groups&oddsGroup))continue;
+        wstring words=odds[i].question;
+        for(const auto& choice:odds[i].choices)words+=L" "+choice.name;
+        if(onPlace(words))list.push_back(i);
+    }
+    if(list.empty()){text(mono,region>=0?nothing(L"PREDICTION ODDS"):wstring(L"NOTHING OPEN IN THIS GROUP"),r.left+px(9),r.top,r.right-r.left-px(18),px(24),faint);return;}
     // The big card takes turns through the busiest questions, or shows the
     // one under the pointer.
     if(r.bottom-r.top>=px(230)){
@@ -895,8 +909,9 @@ void Wire::calendarPane(const RECT& all,const Config& c){
     const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
     const auto utc=utcSeconds();
     vector<const WireEvent*> list;
-    for(const auto& e:agenda.events)if(e.utc+3600>utc)list.push_back(&e);
-    if(list.empty()){text(mono,agenda.events.empty()?L"WAITING FOR THE CALENDAR…":L"NOTHING MORE THIS WEEK",x,r.top,w,px(24),faint);return;}
+    for(const auto& e:agenda.events)
+        if(e.utc+3600>utc && (onPlace(e.name) || (region==3 && e.place==L"CNY")))list.push_back(&e);
+    if(list.empty()){text(mono,agenda.events.empty()?wstring(L"WAITING FOR THE CALENDAR…"):region>=0?nothing(L"CALENDAR ENTRIES"):wstring(L"NOTHING MORE THIS WEEK"),x,r.top,w,px(24),faint);return;}
     depth[Calendar]=std::max<int>(0,int(list.size())-std::max<int>(0,(r.bottom-r.top)/row));
     scrolls[Calendar]=std::clamp(scrolls[Calendar],0,depth[Calendar]);
     const wchar_t* days[]{L"SUN",L"MON",L"TUE",L"WED",L"THU",L"FRI",L"SAT"};
@@ -915,8 +930,9 @@ void Wire::calendarPane(const RECT& all,const Config& c){
 void Wire::noticePane(const RECT& all,const Config& c){
     auto r=frame(Notices,all,L"Official notices",L"AGENCIES, RIPE, OFAC, OONI",ice);
     const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
-    const auto& list=agenda.notices;
-    if(list.empty()){text(mono,L"WAITING FOR THE AGENCIES…",x,r.top,w,px(24),faint);return;}
+    vector<WireNotice> list;
+    for(const auto& n:agenda.notices)if(onPlace(n.name))list.push_back(n);
+    if(list.empty()){text(mono,agenda.notices.empty()?wstring(L"WAITING FOR THE AGENCIES…"):nothing(L"OFFICIAL NOTICES"),x,r.top,w,px(24),faint);return;}
     depth[Notices]=std::max<int>(0,int(list.size())-std::max<int>(0,(r.bottom-r.top)/row));
     scrolls[Notices]=std::clamp(scrolls[Notices],0,depth[Notices]);
     int y=r.top;
@@ -945,8 +961,11 @@ void Wire::gatePane(const RECT& all,const Config& c){
     for(const auto& g:gates){
         auto name=upperCase(g.name);int at=99;
         for(int i=0;i<int(std::size(first));++i)if(name.find(first[i])!=wstring::npos)at=std::min(at,i);
-        order.push_back({at,&g});
+        // The Suez Canal is the other end of the Red Sea, and the Korea Strait is Korea's.
+        if(onPlace(g.name) || (region==5 && name.find(L"SUEZ")!=wstring::npos) || (region==4 && name.find(L"KOREA")!=wstring::npos))
+            order.push_back({at,&g});
     }
+    if(order.empty()){text(mono,nothing(L"SHIPPING CHOKEPOINTS"),x,r.top,w,px(24),faint);return;}
     std::stable_sort(order.begin(),order.end(),[](auto& a,auto& b){return a.first<b.first;});
     const bool charts=w>=px(400);
     const int name=w-px(charts?250:158);
@@ -1168,14 +1187,25 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     // Draw the next lap late, so that it carries the newest headlines.
     if(crawlStrip.width && !crawlNext.width && crawlStrip.at+w*2>crawlStrip.width)buildCrawl(crawlNext,like,c);
 
-    const int y0=tape.bottom+gap,y1=crawl.top-gap,H=y1-y0;
+    const int y1=crawl.top-gap;
     // Everything, with one tab for each subject.
     vector<int> all;
     for(int i=0;i<int(items.size()) && all.size()<400;++i)
         if((filter<0 || items[i].topic==filter) && (region<0 || (items[i].regions&(1u<<region))))all.push_back(i);
+    // While one place is picked, say so across the page, with the way out.
+    int y0=tape.bottom+gap;
+    if(region>=0 && view==NewsView){
+        const RECT banner{gap,y0,w-gap,y0+px(24)};
+        fill(banner,PtInRect(&banner,cursor)?RGB(96,36,28):RGB(60,24,18));
+        text(strong,wstring(L"SHOWING ONLY ")+regions[region].name,banner.left+px(10),y0,(w-px(20))/2,px(24),bright);
+        text(strong,L"SHOW EVERYTHING  ✕   (ESC)",banner.right-px(230),y0,px(220),px(24),amber,DT_RIGHT);
+        hits.push_back({banner,Region,region});
+        y0=banner.bottom+gap;
+    }
+    const int H=y1-y0;
     auto everything=[&](const RECT& r){
         auto inside=frame(Everything,r,region>=0?wstring(L"Live wire  ·  ")+regions[region].name:L"Live wire",
-                          region>=0?L"CLICK THE PLACE AGAIN FOR ALL":format(L"%d SHOWN",int(all.size())),amber);
+                          region>=0?format(L"%d SHOWN",int(all.size())):format(L"%d SHOWN",int(all.size())),amber);
         constexpr const wchar_t* tabs[]{L"ALL",L"WORLD",L"US",L"LOCAL",L"CONFLICT",L"MARKETS",L"CYBER"};
         int x=inside.left+px(6);
         const int tabHeight=px(20);
@@ -1197,13 +1227,18 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     };
     auto subject=[&](Pane id,int topic,const RECT& r){
         auto list=choose(topic);
+        if(region>=0)list.erase(std::remove_if(list.begin(),list.end(),
+            [&](int i){return !(items[size_t(i)].regions&(1u<<region));}),list.end());
         auto name=topic==Local?wstring(L"Local  ·  ")+c.place.name:wstring(topicName(topic));
         auto inside=frame(id,r,name,std::to_wstring(list.size()),topicColor(topic));
         stories(id,inside,list,false,c);
     };
     auto leading=[&](const RECT& r){
         auto inside=frame(Top,r,L"Top stories",L"RANKED BY HOW MANY OUTLETS HAVE IT",bright);
-        stories(Top,inside,top,false,c);
+        auto list=top;
+        if(region>=0)list.erase(std::remove_if(list.begin(),list.end(),
+            [&](int i){return !(items[size_t(i)].regions&(1u<<region));}),list.end());
+        stories(Top,inside,list,false,c);
     };
     auto column=[&](int x,int wide,std::initializer_list<std::pair<int,std::function<void(const RECT&)>>> parts){
         int sum=0;for(auto& p:parts)sum+=p.first;
@@ -1353,7 +1388,7 @@ bool Wire::press(POINT p,wstring& open){
         if(hit.kind==Market){if(hit.value<int(odds.size()))open=odds[hit.value].link;return false;}
         if(hit.kind==MarketGroup){oddsGroup=hit.value;market.clear();scrolls[Odds]=0;return true;}
         if(hit.kind==Filter)filter=hit.value;
-        else region=region==hit.value?-1:hit.value;
+        else focusPlace(region==hit.value?-1:hit.value);
         scrolls[Everything]=0;
         return true;
     }
@@ -1361,7 +1396,24 @@ bool Wire::press(POINT p,wstring& open){
 }
 bool Wire::clear(){
     if(filter<0 && region<0)return false;
-    filter=region=-1;scrolls[Everything]=0;
+    filter=region=-1;scrolls.fill(0);
     return true;
+}
+void Wire::focusPlace(int place){
+    region=place>=0 && place<int(std::size(regions))?place:-1;
+    scrolls.fill(0);
+}
+bool Wire::overPlace(int place,double lat,double lon){
+    if(place<0 || place>=int(std::size(regionBoxes)))return true;
+    const auto& b=regionBoxes[place];
+    return lat>=b.south && lat<=b.north && lon>=b.west && lon<=b.east;
+}
+bool Wire::namesPlace(int place,const wstring& text){
+    if(place<0 || place>=int(std::size(regions)))return true;
+    return mentions(folded(text),regions[place].keys);
+}
+bool Wire::onPlace(const wstring& text)const{return namesPlace(region,text);}
+wstring Wire::nothing(const wchar_t* what)const{
+    return wstring(L"NO ")+what+L" ON "+regions[region].name+L" RIGHT NOW";
 }
 }

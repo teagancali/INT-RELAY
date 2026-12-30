@@ -1833,6 +1833,23 @@ static int testClocks(){
     CHECK(names({{L"UTC",L"10:00:00"}},500)==L"UTC ");
     return 0;
 }
+// Picking a place in Risk watch narrows the boxes by its words and its area.
+static int testPlaceFocus(){
+    CHECK(Wire::namesPlace(0,L"Will Iran close the Strait of Hormuz?"));
+    CHECK(!Wire::namesPlace(0,L"Ukraine asks for more air defence"));
+    CHECK(Wire::namesPlace(1,L"Israel and Hamas resume talks"));
+    CHECK(Wire::namesPlace(-1,L"anything at all"));
+    CHECK(Wire::overPlace(1,32.08,34.78) && !Wire::overPlace(1,35.7,51.4) && Wire::overPlace(0,35.7,51.4));
+    CHECK(Wire::overPlace(-1,0,0));
+    Config c;c.animate=false;
+    Wire wire;wire.focusPlace(1);CHECK(wire.focusedPlace()==1);
+    HDC screen=GetDC(nullptr);
+    wire.render(screen,1900,1000,96,c);
+    ReleaseDC(nullptr,screen);
+    CHECK(wire.clear() && wire.focusedPlace()<0 && !wire.clear());
+    wire.focusPlace(99);CHECK(wire.focusedPlace()<0);
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4881,6 +4898,7 @@ int main(int argc,char** argv){
     CHECK(testMapSearch()==0);
     CHECK(testZoomAnchor()==0);
     CHECK(testClocks()==0);
+    CHECK(testPlaceFocus()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);
