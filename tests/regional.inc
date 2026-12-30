@@ -666,7 +666,7 @@ static int testRegionalFeeds(){
     retainMapStories(expired,prior.at(WorldNews),utc+storyLifetime);
     CHECK(expired.mapExtras.empty());
     sample="{\"stories\":[";
-    for(int i=1;i<=16;++i)sample+=(i>1?",":"")+article("Port City "+std::string(i,'x'),true);
+    for(int i=1;i<=16;++i)sample+=(i>1?",":"")+article("Officials open road "+std::to_string(i)+" to residents in Port City",true);
     sample+="]}";
     auto batch=getViews(WorldNews,c,utc,read);
     CHECK(batch.at(WorldNews).points.size()==12 && batch.at(WorldNews).mapExtras.size()==4);
