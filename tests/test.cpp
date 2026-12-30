@@ -1852,9 +1852,9 @@ static int testMapSearch(){
         const string codes=R"([{"category":"place","addresstype":"postcode","lat":"43.64","lon":"-79.38","name":"M5V 3L9","address":{"postcode":"M5V 3L9","city":"Toronto","state":"Ontario","country_code":"ca"}},
             {"category":"building","addresstype":"building","lat":"1","lon":"2","name":"M5V","address":{"city":"Elsewhere","country_code":"us"}},
             {"category":"place","addresstype":"hamlet","lat":"5","lon":"6","name":"Tiny","address":{"hamlet":"Tiny","county":"Shire","country_code":"gb"}}])";
-        auto coded=parseWorldwide(codes,true).matches,small=parseWorldwide(codes,false).matches;
+        auto coded=parseWorldwide(codes,true).matches,nearby=parseWorldwide(codes,false).matches;
         CHECK(coded.size()==1 && coded[0].name==L"Toronto" && coded[0].region==L", Ontario, CA");
-        CHECK(small.size()==2 && small[1].name==L"Tiny" && small[1].region==L", Shire, GB");
+        CHECK(nearby.size()==2 && nearby[1].name==L"Tiny" && nearby[1].region==L", Shire, GB");
         CHECK(parseWorldwide("{}",true).matches.empty() && parseWorldwide("",false).matches.empty());
         const auto town=cityFeed({L"Tarkwa",5.3,-2.,L", Western Region, GH"});
         CHECK(town.home==NewsFeed::Guess && town.url.find(L"gl=GH")!=wstring::npos && reportUrl(town.url));

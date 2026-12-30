@@ -104,23 +104,23 @@ vector<NewsFeed> find(const Place& home,int (*count)(const wstring&),HomeNames (
     const wstring area=!plain.region.empty()?plain.region:plain.country;
     {
         const wstring english=L"en-"+(own?code:wstring(L"US")),place=own?code:L"US";
-        wstring near;
-        for(auto& s:{plain.district,plain.region,plain.country})if(!s.empty() && s!=home.name)near+=(near.empty()?L"":L" OR ")+phrase(s);
+        wstring around;
+        for(auto& s:{plain.district,plain.region,plain.country})if(!s.empty() && s!=home.name)around+=(around.empty()?L"":L" OR ")+phrase(s);
         // Many towns share a name, so ask for the area as well.
-        add(label(home.name,nullptr),phrase(home.name)+(near.empty()?L"":L" ("+near+L")")+L" -obituary",english,place,L"en",NewsFeed::Town,1);
+        add(label(home.name,nullptr),phrase(home.name)+(around.empty()?L"":L" ("+around+L")")+L" -obituary",english,place,L"en",NewsFeed::Town,1);
     }
     for(size_t i=0;i<local.size();++i){
         auto& e=*local[i];auto& s=spelled[i];
         const auto name=spoken(s.name.empty()?home.name:s.name);
-        wstring near;
-        for(auto& a:{s.district,s.region})if(!a.empty() && a!=s.name)near+=(near.empty()?L"":L" OR ")+phrase(spoken(a));
+        wstring around;
+        for(auto& a:{s.district,s.region})if(!a.empty() && a!=s.name)around+=(around.empty()?L"":L" OR ")+phrase(spoken(a));
         const wstring where=e.country;
         // Papers may use either name, such as München and Munich.
         const auto both=name==home.name?phrase(name):L"("+phrase(name)+L" OR "+phrase(home.name)+L")";
         // Short names in Latin letters are often ordinary words too.
         const bool distinct=name.size()>=6 || (name.size()>=2 && name.front()>=0x370);
-        if(!near.empty() && add(label(home.name,&e),both+L" ("+near+L")",e.language,where,e.edition,NewsFeed::Town,distinct?enough:1))continue;
-        if(distinct || near.empty())add(label(home.name,&e),both,e.language,where,e.edition,NewsFeed::Town,1);
+        if(!around.empty() && add(label(home.name,&e),both+L" ("+around+L")",e.language,where,e.edition,NewsFeed::Town,distinct?enough:1))continue;
+        if(distinct || around.empty())add(label(home.name,&e),both,e.language,where,e.edition,NewsFeed::Town,1);
     }
     // Too quiet: the district, then the region, then the country.
     for(int step=0;step<3 && total<enough;++step){
