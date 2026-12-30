@@ -94,7 +94,8 @@ static int updater(bool restart){
     EXPECT(access((folder+"/ready").c_str(),F_OK)==0);
     // Closes the copies in this folder, whose name is unique, and waits until they are gone.
     const std::string name="'"+std::string(made.lastPathComponent.UTF8String)+"/INT RELAY.app/Contents'";
-    auto close=[&]{return shell("pkill -f "+name+" && for i in $(seq 50); do pgrep -f "+name+" >/dev/null || exit 0; sleep .1; done; exit 1")==0;};
+    // A copy closed while its icon is still arriving leaves a dead icon in the Dock, so wait first.
+    auto close=[&]{return shell("sleep 3; pkill -f "+name+" && for i in $(seq 50); do pgrep -f "+name+" >/dev/null || { sleep 1; exit 0; }; sleep .1; done; exit 1")==0;};
     EXPECT(close());
     // The whole way: this program, inside an old copy, replaces and reopens itself.
     EXPECT(shell("cd "+q+" && rm -rf .relay-update-* 'INT RELAY.app' && cp -Rc '"+built+"' . && cp '"+NSBundle.mainBundle.executablePath.UTF8String+
