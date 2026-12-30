@@ -9,6 +9,7 @@ enum class Command {About,Settings,Map,Quit,Close,Full};
 extern void (*onCommand)(Command);
 extern UINT frameMessage;  // Held back while its window is covered.
 extern bool alwaysShown;   // For test pictures: draw even behind other windows.
+extern bool background;    // For tests: no Dock icon, never in front, never takes the keyboard.
 void startApplication(); // once, before the first window
 // Windows and regular Dock presence. The widget alone needs no Dock icon.
 void updatePresence();

@@ -174,6 +174,13 @@ private:
         vector<uint32_t> center,frame,outer;
         int outerW=0,outerH=0;
         double scale=1,milesPerPixel=0;
+        // Zooming stretches the last sharp picture at once. The map worker's
+        // redrawn frames replace it as they arrive.
+        double shown=0,goal=0; // Miles from the center to the top edge: now, and where it is going.
+        ULONGLONG tick=0;
+        bool zooming=false;
+        double drawn()const{return milesPerPixel*h/2;} // The scale of the picture itself.
+        bool step(bool animate); // One frame closer. False once it has arrived.
         RasterView streets,contours,shore;
         int corner=8;
         vector<std::pair<int,uint32_t>> legend;
@@ -210,7 +217,10 @@ private:
         void compose();
         void present(HDC dc,const RECT& plot);
     } glide;
-    static constexpr UINT_PTR GlideTimer=13,WireTimer=14,StripTimer=15;
+    static constexpr UINT_PTR GlideTimer=13,WireTimer=14,StripTimer=15,ZoomTimer=16;
+    bool redrawSoon=false;
+    void zoomMap();
+    void tickZoom();
     bool wirePressed=false;
     void spotlight(Metric id); // Again, or Count, for everything.
     void showNews(bool on);
@@ -276,6 +286,7 @@ private:
     void paintDay(HDC dc,RECT damage);
     void paintContent(HDC dc,RECT damage);
     void chrome(HDC dc);
+    void footer(HDC dc);
     void key(UINT key);
     LRESULT message(UINT msg,WPARAM wp,LPARAM lp);
     static LRESULT CALLBACK procedure(HWND,UINT,WPARAM,LPARAM);

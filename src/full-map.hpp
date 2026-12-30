@@ -191,6 +191,7 @@ struct FullMapView {
         double airHorizon=AirMotion::horizon; // Longer for the worldwide feed.
         bool projecting()const{return flight.speed>0;}
         MapKey key() const;
+        uint64_t identity() const; // The same for one report from frame to frame.
         double remaining(Tick now) const;
         void start(Tick now,Tick utc);
         void record(Tick now,Tick utc,bool active,bool watching=false);
@@ -207,6 +208,12 @@ struct FullMapView {
     bool scenesAvailable()const{return !orbitals.empty() || !jupiter.empty() || !planets.empty();}
     vector<uint32_t> priorMap;
     bool restarted=false;
+    // What the last frame drew in full: -1 for a symbol alone, or the spot
+    // its name took beside it. These keep their place in the next frame, so a
+    // plane moving by a pixel never reshuffles the names around it.
+    mutable std::map<uint64_t,int> drawn;
+    mutable double drawnRadius=0;
+    double collectedMiles=0;
     vector<vector<POINT>> cables;
     struct CableSegment {float x,y,xx,yy;};
     vector<CableSegment> routes;

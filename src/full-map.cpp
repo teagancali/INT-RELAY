@@ -336,7 +336,8 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
             break;
         }
     }
-    if(config.place.lat!=c.place.lat || config.place.lon!=c.place.lon){
+    const bool samePlace=config.place.lat==c.place.lat && config.place.lon==c.place.lon;
+    if(!samePlace){
         radius=0;
         comments.clear();cueRadius=0;
         if(windowed && config.place.valid()){
@@ -803,6 +804,12 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
         vector<size_t> chosen;
         chosen.reserve(targets.size());
         auto nearer=[&](size_t i,size_t j){return targets[i].item.miles<targets[j].item.miles;};
+        // With the camera at rest, vehicles already on the map go first. A
+        // full feed would otherwise trade them for others at every report.
+        std::set<std::pair<Metric,unsigned>> staying;
+        if(samePlace && collectedMiles>0 && std::abs(std::log(manual.miles/collectedMiles))<.05)
+            for(const auto& t:old)if(t.item.trackId && !t.orbital())staying.emplace(t.type,t.item.trackId);
+        collectedMiles=manual.miles;
         size_t selected=SIZE_MAX;
         for(size_t i=0;i<targets.size();++i){
             auto& t=targets[i];
@@ -830,7 +837,7 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
                         const auto& p=t.item;
                         unsigned key=p.trackId;
                         if(!key)for(auto ch:p.name)key=(key^unsigned(ch))*16777619u;
-                        return std::make_tuple(p.cautionUntil>utc,!t.cachedPin,p.responder || p.alertSignal,
+                        return std::make_tuple(p.cautionUntil>utc,p.responder || p.alertSignal,p.trackId && staying.count({t.type,p.trackId})>0,!t.cachedPin,
                             newsReading(t.type)?p.utc:p.utc/120,MapArea::shuffle(key));
                     };
                     std::stable_sort(order.begin(),order.end(),[&](size_t i,size_t j){return priority(i)>priority(j);});
@@ -1186,6 +1193,15 @@ const MapPicks::Mark* MapPicks::nearest(float x,float y,float tolerance) const {
 
 // Only an actual report or a scheduled event can open a bulletin.
 // Reference layers can remain visible without manufacturing activity.
+uint64_t FullMapView::Target::identity() const {
+    uint64_t hash=14695981039346656037ull;
+    auto mix=[&](uint64_t v){hash=(hash^v)*1099511628211ull;};
+    mix(uint64_t(type)+1);
+    if(item.trackId){mix(item.trackId);return hash;}
+    for(auto ch:item.name)mix(uint64_t(ch));
+    mix(uint64_t(int64_t(std::lround(item.lat*1000))));mix(uint64_t(int64_t(std::lround(item.lon*1000))));
+    return hash;
+}
 static bool eventBulletin(Metric id,const Contact& p,Tick utc){
     switch(id){
     case FlightRestrictions:return alertObject(id,p,utc);
@@ -2164,17 +2180,27 @@ struct Plot {
         return false;
     }
     // Place tags using only reservations from the current label layer.
-    bool tag(float x,float y,wstring value,Color color,int tier,float margin=0){
+    // A name that was there in the last frame gets the same spot again if it
+    // is still free, with a little slack so that it does not blink.
+    bool tag(float x,float y,wstring value,Color color,int tier,float margin=0,int* slot=nullptr){
         if(value.empty())return false;
         float size=(tier==2?12.f:tier==1?9.4f:9.1f)*u;
         if(value.size()>26)value=value.substr(0,25)+L"…";
         bool wide=std::any_of(value.begin(),value.end(),[](auto ch){return ch>0x2fff;});
         float w=std::min(width*.44f,size*(value.size()*(wide?1.05f:.58f)+1.1f));
         float h=size*1.68f,gap=margin+(tier==2?22:tier==1?9:4)*u;
-        for(float offset:{0.f,-1.f,1.f,-2.f,2.f})for(int side:{1,-1}){
+        const float offsets[]{0.f,-1.f,1.f,-2.f,2.f};
+        const int before=slot?*slot:-1;
+        for(int n=before>=0?-1:0;n<10;++n){
+            const int at=n<0?before:n;
+            const float offset=offsets[at/2];
+            const int side=at%2?-1:1;
             if(tier<2 && std::abs(offset)>1)continue;
             RectF r(x+(side>0?gap:-gap-w),y+h*(offset-.5f),w,h);
-            if(!room(r))continue;
+            RectF needs=r;
+            if(n<0)needs.Inflate(-std::min(w*.2f,5*u),-h*.22f);
+            if(!room(needs))continue;
+            if(slot)*slot=at;
             reserved.push_back(r);
             if(tier==2){
                 line(x+side*13*u,y,x+side*gap,r.Y+h*.5f,color,1.2f*u);
@@ -2369,6 +2395,11 @@ struct Plot {
                 return area.cell(points[i].plotted.east,points[i].plotted.north);
             });
         }
+        // A new scale starts over.
+        std::map<uint64_t,int> shown;
+        if(view.moving || !(view.drawnRadius>0) || std::abs(std::log(view.radius/view.drawnRadius))>.3){view.drawn.clear();view.drawnRadius=view.radius;}
+        vector<uint64_t> ids(points.size());
+        for(size_t i=0;i<points.size();++i)ids[i]=points[i].identity();
         for(int z=0;z<3;++z){
             reserved.resize(anchors);
             if(onMap && !points[selected].item.unmeasuredFire && level(points[selected].type)==z){
@@ -2399,33 +2430,52 @@ struct Plot {
                     tag(x,y,t.item.name,color,1,5*u);
                 }
             }
-            struct Mark {size_t i;float x,y;};
+            struct Mark {size_t i;float x,y;int slot=-1;bool named=false;};
             vector<Mark> marks;
             // Offer one symbol per layer before filling the remaining space.
             ReadingSet seen;
             // A picked category gets all the room it needs first.
             const auto spot=view.windowed?view.manual.spot:Count;
-            for(int pass=spot==Count?0:-1;pass<2;pass++)for(size_t pos=0;pos<points.size();++pos){
-                size_t i=paintOrder.empty()?pos:paintOrder[pos];
-                auto& t=points[i];
-                if(i==selected || t.item.unmeasuredFire || t.type==CrewStations || t.type==Fires || level(t.type)!=z || (t.type==Satellites && world>=1))continue;
-                float x=cx+float(t.plotted.east)*scale,y=cy-float(t.plotted.north)*scale;
-                if(x<5*u || x>width-5*u || y<5*u || y>height-5*u)continue;
-                if(pass<0 && t.type!=spot)continue;
-                if(pass==0 && seen[t.type])continue;
-                // Once one symbol per layer has been offered, skip unresolved
-                // clusters at world scale instead of overpainting the same pixel.
-                if(pass && (int(marks.size())>=budget || (view.moving &&
-                    std::abs(x-cx)<8*u && std::abs(y-cy)<8*u)))continue;
-                RectF r(x-spread*symbolScale,y-spread*symbolScale,2*spread*symbolScale,2*spread*symbolScale);
-                if(int(marks.size())<budget && room(r)){
-                    marks.push_back({i,x,y});reserved.push_back(r);
-                    seen.set(t.type);
-                }else if(pass==1 && !view.moving && !view.windowed){
-                    bool overlap=false;
-                    for(auto& m:marks)if(m.i==i){overlap=true;break;}
-                    if(!overlap && room({x-u,y-u,2*u,2*u}))
-                        box(x-u,y-u,2*u,2*u,layer(t.type,t.item.responder?Color(255,61,51):tint(t.type,hot),129));
+            auto ink=[&](const FullMapView::Target& t){
+                auto color=t.item.responder || t.item.cautionUntil>view.utc?Color(255,73,53):scope?hot:tint(t.type,hot);
+                return t.cachedPin?dim(color,106):color;
+            };
+            auto name=[&](Mark& mark){
+                auto& t=points[mark.i];
+                if(mark.named || (spot!=Count && t.type!=spot) || labels>=(tidy?std::max(6,budget/8):budget/3))return;
+                if(t.type==Aircraft && flightTag(mark.x,mark.y,t.item,layer(t.type,ink(t)),false))mark.named=true;
+                else mark.named=tag(mark.x,mark.y,newsReading(t.type)?t.item.subtitle:t.item.name,layer(t.type,ink(t),225),1,0,&mark.slot);
+                labels+=mark.named;
+            };
+            // First the picked category, then whatever the last frame showed.
+            for(int pass=spot==Count?1:0;pass<4;pass++){
+                if(pass==1 && view.drawn.empty())continue;
+                for(size_t pos=0;pos<points.size();++pos){
+                    size_t i=paintOrder.empty()?pos:paintOrder[pos];
+                    auto& t=points[i];
+                    if(i==selected || t.item.unmeasuredFire || t.type==CrewStations || t.type==Fires || level(t.type)!=z || (t.type==Satellites && world>=1))continue;
+                    float x=cx+float(t.plotted.east)*scale,y=cy-float(t.plotted.north)*scale;
+                    if(x<5*u || x>width-5*u || y<5*u || y>height-5*u)continue;
+                    if(pass==0 && t.type!=spot)continue;
+                    const auto kept=pass<2?view.drawn.find(ids[i]):view.drawn.end();
+                    if(pass==1 && kept==view.drawn.end())continue;
+                    if(pass==2 && seen[t.type])continue;
+                    // Once one symbol per layer has been offered, skip unresolved
+                    // clusters at world scale instead of overpainting the same pixel.
+                    if(pass!=2 && (int(marks.size())>=budget || (view.moving &&
+                        std::abs(x-cx)<8*u && std::abs(y-cy)<8*u)))continue;
+                    RectF r(x-spread*symbolScale,y-spread*symbolScale,2*spread*symbolScale,2*spread*symbolScale);
+                    RectF needs=r;
+                    if(kept!=view.drawn.end())needs.Inflate(-.3f*spread*symbolScale,-.3f*spread*symbolScale);
+                    if(int(marks.size())<budget && room(needs)){
+                        marks.push_back({i,x,y,kept!=view.drawn.end()?kept->second:-1});reserved.push_back(r);
+                        seen.set(t.type);
+                    }else if(pass==3 && !view.moving && !view.windowed){
+                        bool overlap=false;
+                        for(auto& m:marks)if(m.i==i){overlap=true;break;}
+                        if(!overlap && room({x-u,y-u,2*u,2*u}))
+                            box(x-u,y-u,2*u,2*u,layer(t.type,t.item.responder?Color(255,61,51):tint(t.type,hot),129));
+                    }
                 }
             }
             if(!z){
@@ -2474,15 +2524,11 @@ struct Plot {
             }
             for(auto& mark:marks){
                 auto& t=points[mark.i];
-                auto color=t.item.responder || t.item.cautionUntil>view.utc?Color(255,73,53):scope?hot:tint(t.type,hot);
-                if(t.cachedPin)color=dim(color,106);
-                if(!view.windowed || t.type!=Alerts)pin(t.type,mark.x,mark.y,float(t.plotted.heading),layer(t.type,color),symbolScale*(spot==t.type?1.25f:1.f),t.item.glyph);
-                if(spot!=Count && t.type!=spot)continue;
-                if(labels<(tidy?std::max(6,budget/8):budget/3)){
-                    if(t.type==Aircraft && flightTag(mark.x,mark.y,t.item,layer(t.type,color),false))++labels;
-                    else if(tag(mark.x,mark.y,newsReading(t.type)?t.item.subtitle:t.item.name,layer(t.type,color,225),1))++labels;
-                }
+                if(!view.windowed || t.type!=Alerts)pin(t.type,mark.x,mark.y,float(t.plotted.heading),layer(t.type,ink(t)),symbolScale*(spot==t.type?1.25f:1.f),t.item.glyph);
             }
+            for(auto& mark:marks)if(mark.slot>=0)name(mark);
+            for(auto& mark:marks)name(mark);
+            for(const auto& mark:marks)shown[ids[mark.i]]=mark.named?mark.slot:-1;
             if(!z && !view.moving && !tidy){
                 auto peaks=view.windowed?geography::windowSummits(width,height,u,density,view.visible):geography::SummitStyle{};
                 geography::landmarks(g,view.base,cx,cy,zoom,u,true,std::clamp(cap/19,3,9),reserved,
@@ -2490,6 +2536,7 @@ struct Plot {
                     [&](float x,float y,const wstring& s,Color color){return tag(x,y,s,color,0);},peaks);
             }
         }
+        view.drawn.swap(shown);
         if(!view.windowed){
             brackets(cx-5*u,cy-5*u,10*u,10*u,4*u,1.3f*u,signal);
             box(cx-u,cy-u,2*u,2*u,paper);

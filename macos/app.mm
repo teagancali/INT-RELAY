@@ -64,6 +64,10 @@ static void watchForPictures(){
     if(at==NSNotFound || at+1>=args.count)return;
     std::string folder=args[at+1].fileSystemRepresentation;
     mac::alwaysShown=![args containsObject:@"--rest"];
+    mac::background=[args containsObject:@"--background"];
+    // A hidden test copy keeps the timing of one in front.
+    static id<NSObject> awake;
+    if(mac::background)awake=[NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep|NSActivityLatencyCritical reason:@"Test"];
     signal(SIGUSR1,SIG_IGN);
     static dispatch_source_t source=dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL,SIGUSR1,0,dispatch_get_main_queue());
     dispatch_source_set_event_handler(source,^{

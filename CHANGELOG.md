@@ -6,6 +6,9 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 - The Default Dashboard layout stays in the title bar after you move a panel and restart
 - Aircraft that send no call sign show a dash or their registration instead of "@@@@@@@@"
+- Icons and names on the map keep their place instead of flickering, most of all on the National and World views
+- Zooming the map moves smoothly, and dragging it no longer competes with new frames
+- The Widget, Screen saver and Settings buttons are drawn on the Newswire page too
 
 ## 0.6.1 (2026-12-29)
 

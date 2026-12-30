@@ -197,7 +197,7 @@ void MapWindow::close(){
     fetching.reset();waiting.reset();expanded.reset();offset=0;wheel=0;pointer={-1,-1};
     auto bulletins=manual.bulletins;
     manual={};manual.bulletins=std::move(bulletins);
-    location={};pan={};mapPressed=panning=sliding=clockHover=false;
+    location={};pan={};mapPressed=panning=sliding=clockHover=redrawSoon=false;
 }
 void MapWindow::rememberReports(const Model& model,const Config& config,Tick utc){
     history.refresh(model,config,manual,utc);
@@ -820,7 +820,7 @@ void MapWindow::chrome(HDC dc){
         icon(glyphs[i],x+px(23),top/2,text);
     }
     if(news){
-        if(!collapsed){pages(dc);wireRail(dc);}
+        if(!collapsed){pages(dc);wireRail(dc);footer(dc);}
         return;
     }
     int center=top+px(25),right=width-px(23);
@@ -1001,6 +1001,10 @@ void MapWindow::chrome(HDC dc){
     }
     if(limit)pill(dc,thumb,px(2),dragging?muted:RGB(72,69,74));
     RestoreDC(dc,saved);
+    footer(dc);
+}
+// Widget, screen saver and Settings, on every page.
+void MapWindow::footer(HDC dc){
     for(int id:footerButtons){
         auto r=footerButton(id);
         bool hot=hover==id || cursor==id;
@@ -1118,6 +1122,8 @@ void MapWindow::Pan::begin(const SaverImage& image){
     origin={L"Map",p.lat,p.lon};
     streets=p.streets;contours=p.contours;shore=p.shore;
     milesPerPixel=2*p.miles/h;
+    if(!(shown>0))shown=goal=p.miles;
+    outer.clear();dirty=true;
     cleanPlot(image,center,legend);
     frame.resize(center.size());
     if(p.vicinity){
@@ -1136,8 +1142,8 @@ void MapWindow::Pan::project(){
     const int nx=(w+cell-1)/cell,ny=(h+cell-1)/cell;
     vector<Point> grid(size_t(nx+1)*(ny+1));
     for(int j=0;j<=ny;j++)for(int i=0;i<=nx;i++){
-        auto [lat,lon]=coordinatesAtOffset(destination,(i*cell-w/2)*milesPerPixel,
-                                                     (h/2-j*cell)*milesPerPixel);
+        const double view=shown>0?2*shown/h:milesPerPixel;
+        auto [lat,lon]=coordinatesAtOffset(destination,(i*cell-w/2)*view,(h/2-j*cell)*view);
         double d=distanceMiles(origin.lat,origin.lon,lat,lon)/milesPerPixel;
         double angle=bearingTo(origin,lat,lon)*deg;
         auto fixed=[](double v){return int(std::round(std::clamp(v,-120000.,120000.)*precision));};
@@ -1170,6 +1176,7 @@ void MapWindow::Pan::project(){
                     else if(!outer.empty()){
                         int sx=int(outerW*128+(x-w*(precision/2))*(scale/16));
                         int sy=int(outerH*128+(y0-h*(precision/2))*(scale/16));
+                        if(sx<0 || sy<0 || sx>=(outerW-1)*256 || sy>=(outerH-1)*256){row[col]=black?0:0x050f16;continue;}
                         row[col]=sample(outer.data(),outerW,std::clamp(sx,0,(outerW-1)*256-1),
                                                              std::clamp(sy,0,(outerH-1)*256-1));
                         // The center image already has these layers baked in.
@@ -1221,6 +1228,44 @@ void MapWindow::Pan::present(HDC dc,const RECT& plot){
         SetDIBitsToDevice(dc,plot.left,plot.top,w,h,0,0,0,h,frame.data(),&info,DIB_RGB_COLORS);
     else StretchDIBits(dc,plot.left,plot.top,width,height,0,0,w,h,frame.data(),&info,DIB_RGB_COLORS,SRCCOPY);
 }
+bool MapWindow::Pan::step(bool animate){
+    const auto now=GetTickCount64();
+    const double seconds=std::clamp<double>(double(now-tick),1.,100.)*.001;
+    tick=now;
+    // Cover the same share of what is left in every millisecond, whatever
+    // the frame rate, so a burst of scrolling runs into one movement.
+    const double left=std::log(goal/shown);
+    if(!animate || std::abs(left)<.002)shown=goal;
+    else shown*=std::exp(left*(1-std::exp(-seconds/.07)));
+    dirty=true;
+    return shown!=goal;
+}
+// The camera's scale changed. Move the picture on screen right away and ask
+// the worker for a sharp one at a steady pace, not only once the wheel rests.
+void MapWindow::zoomMap(){
+    if(map.image.pixels.empty())return;
+    if(pan.center.empty()){
+        pan.corner=px(8);pan.black=prefs->blackMap;
+        pan.shown=0;pan.begin(map.image);
+        pan.destination=location.valid()?location:prefs->place;
+    }
+    if(pan.center.empty())return;
+    pan.goal=manual.miles;
+    if(!pan.zooming){pan.zooming=true;pan.tick=GetTickCount64();SetTimer(window,ZoomTimer,10,nullptr);}
+    if(!redrawSoon){redrawSoon=true;SetTimer(window,2,22,nullptr);}
+}
+void MapWindow::tickZoom(){
+    if(!pan.zooming || readings || news || glide.active || pan.center.empty()){pan.zooming=false;KillTimer(window,ZoomTimer);return;}
+    if(!pan.step(prefs->animate)){
+        pan.zooming=false;KillTimer(window,ZoomTimer);
+        // The sharp picture may already be here.
+        const auto& next=map.image.picks;
+        if(!mapPressed && next.lat==pan.destination.lat && next.lon==pan.destination.lon && std::abs(next.miles/pan.goal-1)<.001)pan={};
+    }
+    auto plot=plotRect();
+    InvalidateRect(window,&plot,FALSE);
+    UpdateWindow(window);
+}
 void MapWindow::panTo(POINT pt){
     if(worldView())return; // Everything is already in view.
     if(glide.active){glide={};KillTimer(window,GlideTimer);}
@@ -1230,9 +1275,10 @@ void MapWindow::panTo(POINT pt){
     if(plot.bottom<=plot.top)return;
     if(!panning){
         if(pan.center.empty()){pan.corner=px(8);pan.black=prefs->blackMap;pan.begin(map.image);}
+        if(pan.zooming){pan.shown=pan.goal;pan.zooming=false;KillTimer(window,ZoomTimer);}
         panning=true;
     }
-    const double miles=pan.milesPerPixel*pan.h/(plot.bottom-plot.top);
+    const double miles=2*pan.shown/(plot.bottom-plot.top);
     pan.destination=offsetPlace(location.valid()?location:prefs->place,-dragDelta.x*miles,dragDelta.y*miles);
     pan.dirty=true;
     SetCursor(LoadCursorW(nullptr,IDC_SIZEALL));
@@ -1637,6 +1683,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         }
         if(wp==CityTimer){checkCity();return 0;}
         if(wp==GlideTimer){tickGlide();return 0;}
+        if(wp==ZoomTimer){tickZoom();return 0;}
         if(wp==WireTimer){tickWire();return 0;}
         if(wp==StripTimer){tickStrips();return 0;}
         if(wp==ReplayTimer){tickReplay();return 0;}
@@ -1653,7 +1700,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             }
             return 0;
         }
-        if(wp==2){KillTimer(window,2);PostMessageW(host,mapEvent,RedrawMap,0);return 0;}
+        if(wp==2){redrawSoon=false;KillTimer(window,2);PostMessageW(host,mapEvent,RedrawMap,0);return 0;}
         if(wp==1){KillTimer(window,1);PostMessageW(host,mapEvent,RefreshMap,0);}
         return 0;
     case WM_SYSKEYDOWN:
@@ -1698,7 +1745,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             manual.zoom(GET_WHEEL_DELTA_WPARAM(wp)/double(WHEEL_DELTA),ManualMap::limit(r.right-r.left,r.bottom-r.top));
             RECT header{side,top,width,top+px(50)};
             InvalidateRect(window,&header,FALSE);
-            SetTimer(window,2,22,nullptr);
+            zoomMap();
         }else if(!collapsed && pt.x<side){
             wheel+=GET_WHEEL_DELTA_WPARAM(wp);
             scroll(offset-(wheel/WHEEL_DELTA)*px(93));wheel%=WHEEL_DELTA;
@@ -1856,6 +1903,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             panTo(pt);
             bool moved=panning;
             mapPressed=panning=false;
+            if(moved)map.take(); // The worker held its last frame for the drag.
             ReleaseCapture();
             if(!moved){select(pt);return 0;}
             if(pan.destination.valid()){
@@ -1897,11 +1945,21 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
     case widgetMapReady:
         if(readings)return 0;
         if(!wp){details.stop(window,manual);pan={};map.reset();}
+        else if(panning)return 0; // The drag has its own picture. Let the worker rest until it ends.
         else if(map.take()){
             glideFrame();
             const auto& next=map.image.picks;
-            if(!panning && pan.destination.valid() && next.lat==pan.destination.lat &&
-               next.lon==pan.destination.lon)pan={};
+            if(!mapPressed && pan.destination.valid() && next.lat==pan.destination.lat &&
+               next.lon==pan.destination.lon){
+                // Any frame at this place is sharper than the stretched one.
+                // The last one takes over when the zoom has come to rest.
+                const double target=pan.zooming?pan.goal:manual.miles;
+                if(!pan.zooming && std::abs(next.miles/target-1)<.001)pan={};
+                else if(std::abs(std::log(next.miles/pan.shown))<std::abs(std::log(pan.drawn()/pan.shown))){
+                    const auto keep=pan.shown;
+                    pan.center.clear();pan.begin(map.image);pan.shown=keep;
+                }
+            }
             const auto& r=next.plot;
             auto limit=ManualMap::limit(r.right-r.left,r.bottom-r.top);
             if(!worldView() && manual.miles>limit){

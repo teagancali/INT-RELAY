@@ -412,6 +412,7 @@ void makeHosts(HWND w){
         view.layer.contentsGravity=kCAGravityTopLeft;
         view.layer.opaque=!glass;
         view.layer.contentsScale=d.scale;
+        if(background){win.level=NSNormalWindowLevel-2;win.ignoresMouseEvents=YES;win.collectionBehavior=NSWindowCollectionBehaviorIgnoresCycle;}
         win.contentView=view;
         h.window=win;h.view=view;
         w->hosts.push_back(std::move(h));
@@ -425,7 +426,7 @@ void syncFrame(HWND w){ // our rectangle changed, move the native window to it
         const bool was=w->visible;
         for(auto& h:w->hosts){dropPool(h);[h.window orderOut:nil];static_cast<RelayWindow*>(h.window)->hwnd=nullptr;h.view->hwnd=nullptr;}
         w->hosts.clear();makeHosts(w);
-        if(was)for(auto& h:w->hosts)[h.window orderFrontRegardless];
+        if(was)for(auto& h:w->hosts){if(background)[h.window orderBack:nil];else [h.window orderFrontRegardless];}
         return;
     }
     auto list=displays();if(list.empty())return;
@@ -707,12 +708,15 @@ namespace mac {
 void (*onCommand)(Command)=nullptr;
 UINT frameMessage=0;
 bool alwaysShown=false;
+bool background=false;
 void markDirty(HWND w,const RECT& r){add(root(w)->dirty,r);}
 std::vector<HWND> topWindows(){return S.tops;}
 void* nativeWindow(HWND w){w=root(w);return w && !w->hosts.empty()?(__bridge void*)w->hosts[0].window:nullptr;}
 void updatePresence(){
+    if(background)return;
     bool any=false;
-    for(auto t:S.tops)any|=t->visible && !(t->ex&(WS_EX_NOACTIVATE|WS_EX_TOPMOST));
+    // The desktop widget counts too: a click on the Dock icon is the way back to the main window.
+    for(auto t:S.tops)any|=t->visible && (t->ex&WS_EX_LAYERED || !(t->ex&(WS_EX_NOACTIVATE|WS_EX_TOPMOST)));
     const auto want=any?NSApplicationActivationPolicyRegular:NSApplicationActivationPolicyAccessory;
     if(NSApp.activationPolicy!=want)[NSApp setActivationPolicy:want];
 }
@@ -1691,7 +1695,7 @@ bool SetWindowPos(HWND w,HWND after,int x,int y,int width,int height,UINT f){
     if(f&SWP_SHOWWINDOW)ShowWindow(w,f&SWP_NOACTIVATE?SW_SHOWNA:SW_SHOW);
     else if(f&SWP_HIDEWINDOW)ShowWindow(w,SW_HIDE);
     else if(!(f&SWP_NOZORDER) && w->visible && !w->hosts.empty()){
-        if(after==HWND_BOTTOM)[w->hosts[0].window orderBack:nil];
+        if(after==HWND_BOTTOM || background)[w->hosts[0].window orderBack:nil];
         else if(f&SWP_NOACTIVATE)[w->hosts[0].window orderFrontRegardless];
         else SetForegroundWindow(w);
     }
@@ -1706,7 +1710,8 @@ static void orderIn(HWND w,bool activateIt){
     if(w->hosts.empty())makeHosts(w);
     updatePresence();
     for(auto& h:w->hosts){
-        if(activateIt && [h.window canBecomeKeyWindow]){[NSApp activateIgnoringOtherApps:YES];[h.window makeKeyAndOrderFront:nil];}
+        if(background)[h.window orderBack:nil];
+        else if(activateIt && [h.window canBecomeKeyWindow]){[NSApp activateIgnoringOtherApps:YES];[h.window makeKeyAndOrderFront:nil];}
         else [h.window orderFrontRegardless];
     }
     if(w->owner && !w->owner->hosts.empty() && (w->ex&WS_EX_NOACTIVATE) && !w->hosts.empty())
@@ -1884,7 +1889,7 @@ HWND GetCapture(){return S.capture;}
 bool ReleaseCapture(){auto old=std::exchange(S.capture,nullptr);if(old && alive(old))SendMessageW(old,WM_CAPTURECHANGED,0,0);return true;}
 bool TrackMouseEvent(TRACKMOUSEEVENT* t){S.tracked=t->hwndTrack;return true;}
 HWND GetForegroundWindow(){
-    if(NSApp.active)return S.active;
+    if(NSApp.active || mac::background)return S.active;
     return &S.foreign;
 }
 bool SetForegroundWindow(HWND w){
@@ -1926,6 +1931,7 @@ static NSCursor* cursorNamed(NSString* name,NSCursor* other){
 }
 HCURSOR SetCursor(HCURSOR c){
     auto old=S.cursor;S.cursor=c;
+    if(background)return old;
     if(!c){if(!S.pointerHidden){[NSCursor hide];S.pointerHidden=true;}return old;}
     if(S.pointerHidden){[NSCursor unhide];S.pointerHidden=false;}
     NSCursor* n=NSCursor.arrowCursor;
@@ -2176,7 +2182,7 @@ HANDLE LoadImageW(HINSTANCE,LPCWSTR name,UINT,int,int,UINT){return LoadIconW(nul
 
 // ---- Questions, colors, menus and the menu bar icon ----
 long mac::runAlert(void* alert){
-    [NSApp activateIgnoringOtherApps:YES];
+    if(!background)[NSApp activateIgnoringOtherApps:YES];
     Modal modal;
     return [(__bridge NSAlert*)alert runModal];
 }
