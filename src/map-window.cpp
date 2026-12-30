@@ -540,7 +540,7 @@ wstring MapWindow::linkTarget(int id,POINT p) const{
 }
 // Share the same DPI-scaled bounds for painting and pointer input.
 RECT MapWindow::footerButton(int id) const{
-    int x=px(8+40*(id-WidgetButton)),y=last+px(8);
+    int x=px(8+40*(id-WidgetButton-(prefs && prefs->widgetOff))),y=last+px(8);
     return {x,y,id==SettingsButton?side-px(10):x+px(36),y+px(36)};
 }
 int MapWindow::hit(POINT p) const {
@@ -606,6 +606,7 @@ int MapWindow::hit(POINT p) const {
     if(p.x<0 || p.x>=side || full)return -1;
     if(p.y>=last){
         for(int id:footerButtons){
+            if(id==WidgetButton && prefs && prefs->widgetOff)continue;
             auto r=footerButton(id);
             if(PtInRect(&r,p))return id;
         }
@@ -814,7 +815,7 @@ void MapWindow::popup(int id){
             add(ResetPanels,L"Reset panel layout");
         }
         add(MapSettings,tr(L"&Settings…"),L"Ctrl+,");
-        add(MapWidget,tr(L"Widget mode"));
+        if(!prefs->widgetOff)add(MapWidget,tr(L"Widget mode"));
         add(MapSaver,tr(L"Screensaver"));
         add(MapTour,L"Quick tour");
         add(MapAbout,tr(L"About INT RELAY"));
@@ -1252,6 +1253,7 @@ void MapWindow::finishSizing(){
 // Widget, screen saver and Settings, on every page.
 void MapWindow::footer(HDC dc){
     for(int id:footerButtons){
+        if(id==WidgetButton && prefs->widgetOff)continue;
         auto r=footerButton(id);
         bool hot=hover==id || cursor==id;
         if(hot)pill(dc,r,px(7),pressed==id?selected:over);
@@ -1753,7 +1755,7 @@ void MapWindow::key(UINT k){
     if(!news)stops.push_back(AllButton);
     for(auto r:rows)stops.push_back(r.overlay?r.overlay:r.id==Count?GroupButton+r.group:RowButton+r.id);
     int lastReading=int(stops.size())-1;
-    for(int id:footerButtons)stops.push_back(id);
+    for(int id:footerButtons)if(id!=WidgetButton || !prefs->widgetOff)stops.push_back(id);
     int i=int(std::find(stops.begin(),stops.end(),cursor)-stops.begin());
     int count=int(stops.size());
     bool back=k==VK_UP || (k==VK_TAB && (GetKeyState(VK_SHIFT)&0x8000));

@@ -1237,6 +1237,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         case MapQuit:DestroyWindow(hwnd);break;
         case CloseMap:a.closeMap();break;
         case MapWidget:
+            if(a.config.widgetOff)break;
             if(a.config.windowed){
                 a.config.windowed=false;
                 a.change();

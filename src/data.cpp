@@ -286,7 +286,7 @@ bool loadConfig(const wstring& path, Config& c){
     c.columns=integer("columns",1,1,maxGrid);
     c.rows=integer("rows",1,1,maxGrid);
     c.windowed=true;c.windowMaximized=false;
-    flag("windowed",c.windowed);flag("windowMaximized",c.windowMaximized);
+    flag("windowed",c.windowed);flag("widgetOff",c.widgetOff);if(c.widgetOff)c.windowed=true;flag("windowMaximized",c.windowMaximized);
     c.windowDensity=integer("windowDensity",defaultDensity,10,maxDensity);
     c.panelDensity=integer("panelDensity",0,0,maxDensity);if(c.panelDensity<10)c.panelDensity=0;
     int minutes=integer("windowMinutes",defaultReportMinutes,5,maxReportMinutes);
@@ -483,7 +483,7 @@ bool saveConfig(const wstring& path,const Config& c){
     obj["readings"]=Json(double(c.mask));obj["readingCount"]=Json(double(Count));
     obj["corner"]=Json(double(c.corner));obj["margin"]=Json(double(c.margin));
     obj["columns"]=Json(double(c.columns));obj["rows"]=Json(double(c.rows));
-    obj["windowed"]=Json(c.windowed);obj["windowMaximized"]=Json(c.windowMaximized);
+    obj["windowed"]=Json(c.windowed);obj["widgetOff"]=Json(c.widgetOff);obj["windowMaximized"]=Json(c.windowMaximized);
     obj["windowDensity"]=Json(double(c.windowDensity));
     obj["panelDensity"]=Json(double(c.panelDensity));
     obj["windowMinutes"]=Json(double(c.windowMinutes));

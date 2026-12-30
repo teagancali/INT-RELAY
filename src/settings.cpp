@@ -1077,7 +1077,7 @@ void Settings::action(int id,int code){
         }
         case Shuffle:display().shuffle=!display().shuffle;break;
         case Animate:display().animate=!display().animate;break;
-        case WidgetMode:cfg->windowed=!cfg->windowed;break;
+        case WidgetMode:cfg->windowed=!cfg->windowed;if(!cfg->windowed)cfg->widgetOff=false;break;
         case FullMap:display().fullMap=!display().fullMap;break;
         case AutoUpdate:cfg->checkUpdates=!cfg->checkUpdates;break;
         case Clocks:cfg->screenSaver.clocks=!cfg->screenSaver.clocks;break;

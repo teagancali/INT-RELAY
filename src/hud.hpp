@@ -483,6 +483,7 @@ struct Config : DisplayOptions {
     bool openNews=false; // The News page was the last one open.
     wstring wireOff; // Its feeds that are switched off, one address on each line.
     bool nightMode=false,nightAuto=false,nightRed=false;
+    bool widgetOff=false; // No way into the widget but the switch in Settings.
     bool checkUpdates=true; // Look for a newer release when the app opens.
     wstring updateAsked; // The version already offered at launch. Settings still has it.
     wstring panelLayout; // Name of the layout last opened.
