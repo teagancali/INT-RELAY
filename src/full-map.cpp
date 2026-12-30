@@ -2456,13 +2456,13 @@ struct Plot {
         circle(at[0].X,at[0].Y,3.5f*u,ink,1.6f*u);
         if(points.size()<2 && !view.manual.reaching)return;
         const Place from=points[0],to=points.size()>1?points[1]:view.manual.reach;
-        const double miles=distanceMiles(from.lat,from.lon,to.lat,to.lon),far=miles/3958.761;
+        const double miles=distanceMiles(from.lat,from.lon,to.lat,to.lon),arc=miles/3958.761;
         if(miles<=0)return;
         PointF last,edge;
         for(int i=0;i<=90;++i){
             const double turn=i*4*deg,lat=from.lat*deg;
-            const double y=asin(sin(lat)*cos(far)+cos(lat)*sin(far)*cos(turn));
-            const double x=from.lon*deg+atan2(sin(turn)*sin(far)*cos(lat),cos(far)-sin(lat)*sin(y));
+            const double y=asin(sin(lat)*cos(arc)+cos(lat)*sin(arc)*cos(turn));
+            const double x=from.lon*deg+atan2(sin(turn)*sin(arc)*cos(lat),cos(arc)-sin(lat)*sin(y));
             Place rim=from;rim.lat=y/deg;rim.lon=x/deg;
             const double d=distanceMiles(c.place.lat,c.place.lon,rim.lat,rim.lon),a=bearingTo(c.place,rim.lat,rim.lon)*deg;
             const PointF next(cx+float(d*sin(a))*scale,cy-float(d*cos(a))*scale);

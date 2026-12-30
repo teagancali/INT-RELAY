@@ -143,7 +143,7 @@ std::shared_ptr<const SkyPicture> worldPicture(Tick utc){
     return follow(world,utc,-180,-90,180,90,2048,1024);
 }
 std::shared_ptr<const SkyPicture> nearPicture(Tick utc,double lat,double lon,double miles){
-    static Held near;
+    static Held local;
     // Sizes step by half again, and the centre snaps to a grid, so that moving
     // the map a little does not ask for a new picture.
     double half=2;
@@ -154,6 +154,6 @@ std::shared_ptr<const SkyPicture> nearPicture(Tick utc,double lat,double lon,dou
     if(half>40 || x-wide<-180 || x+wide>180)return worldPicture(utc);
     const double south=std::max(-90.,y-half),north=std::min(90.,y+half);
     const int width=1280,height=std::clamp(int(width*(north-south)/(2*wide)),256,1280);
-    return follow(near,utc,x-wide,south,x+wide,north,width,height);
+    return follow(local,utc,x-wide,south,x+wide,north,width,height);
 }
 }
