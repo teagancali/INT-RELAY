@@ -1,4 +1,5 @@
 #pragma once
+#include "saved-font.hpp"
 // Include after GDI+. Both map sizes place these last so a landmark can
 // never displace a city, traffic marker, selection or instrument legend.
 namespace hud {
@@ -74,7 +75,7 @@ void regions(Graphics& g,const MapLayer& map,float cx,float cy,float zoom,float 
              float pixelsPerRadian,int limit,vector<RectF>& busy,Clear clear,bool globe=false){
     if(map.regions.empty() || limit<=0 || pixelsPerRadian<=0)return;
     float level=std::log2(pixelsPerRadian*(6.2831853f/256)/unit);
-    Font face(L"Bahnschrift",9.2f*unit,FontStyleRegular,UnitPixel);
+    const auto held=savedFont(L"Bahnschrift",9.2f*unit);const auto& face=*held;
     StringFormat fmt(StringFormat::GenericTypographic());
     fmt.SetAlignment(StringAlignmentCenter);
     fmt.SetLineAlignment(StringAlignmentCenter);

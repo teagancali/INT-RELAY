@@ -1,0 +1,178 @@
+#pragma once
+// Custom build: layout rules for the Readings panels, without any drawing.
+// A column is 40 HUD units and a row is 8. Every panel starts on a line of
+// this grid, so edges always meet and no two panels can overlap.
+#include <algorithm>
+#include <cstdlib>
+#include <vector>
+
+namespace hud::panelGrid {
+constexpr int columnUnits=40,rowsPerColumn=5;
+struct Slot {
+    int key=0;
+    int x=0,y=0,w=8,h=22;
+    int unitW=8,unitH=22; // Size at 100%.
+};
+using Slots=std::vector<Slot>;
+
+inline int heightFor(const Slot& s,int w){return (s.unitH*w+s.unitW-1)/s.unitW;}
+inline void resize(Slot& s,int w){s.w=w;s.h=heightFor(s,w);}
+inline int minimumWidth(const Slot& s){return std::max(3,(s.unitW*5+7)/8);}
+inline bool hits(const Slot& a,const Slot& b){
+    return a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
+}
+inline const Slot* blocker(const Slots& placed,const Slot& s){
+    for(const auto& other:placed)if(other.key!=s.key && hits(other,s))return &other;
+    return nullptr;
+}
+inline Slot* find(Slots& list,int key){
+    for(auto& s:list)if(s.key==key)return &s;
+    return nullptr;
+}
+inline int bottom(const Slots& list){
+    int end=0;
+    for(const auto& s:list)end=std::max(end,s.y+s.h);
+    return end;
+}
+// Straight down until clear.
+inline void sink(Slot& s,const Slots& placed){
+    while(auto other=blocker(placed,s))s.y=other->y+other->h;
+}
+// Straight up until something is in the way.
+inline void rise(Slot& s,const Slots& placed){
+    while(s.y>0){
+        --s.y;
+        if(blocker(placed,s)){++s.y;return;}
+    }
+}
+// The closest gap in the first `rows` rows.
+inline bool nearest(Slot& s,const Slots& placed,int columns,int rows){
+    if(!blocker(placed,s) && s.x>=0 && s.x+s.w<=columns && s.y>=0 && s.y+s.h<=rows)return true;
+    Slot best=s,spot=s;
+    long long least=-1;
+    for(spot.y=0;spot.y+s.h<=rows;++spot.y)for(spot.x=0;spot.x+s.w<=columns;++spot.x){
+        long long dx=(spot.x-s.x)*rowsPerColumn,dy=spot.y-s.y,distance=dx*dx+dy*dy;
+        if((least>=0 && distance>=least) || blocker(placed,spot))continue;
+        least=distance;best=spot;
+    }
+    if(least<0)return false;
+    s=best;
+    return true;
+}
+inline void readingOrder(Slots& list){
+    std::stable_sort(list.begin(),list.end(),[](const Slot& a,const Slot& b){return a.y!=b.y?a.y<b.y:a.x<b.x;});
+}
+inline void keepInside(Slot& s,int columns){
+    if(s.w>columns)resize(s,columns);
+    s.x=std::clamp(s.x,0,columns-s.w);
+    s.y=std::max(0,s.y);
+}
+
+// Line the panel being dragged up with a neighbor's edge when it is close.
+inline void magnet(Slot& s,const Slots& others,int columns){
+    int bestX=2,bestY=5,x=s.x,y=s.y;
+    auto tryX=[&](int at){if(int d=std::abs(at-s.x);d<bestX){bestX=d;x=at;}};
+    auto tryY=[&](int at){if(int d=std::abs(at-s.y);d<bestY){bestY=d;y=at;}};
+    tryX(0);tryX(columns-s.w);tryY(0);
+    for(const auto& o:others){
+        if(o.key==s.key)continue;
+        tryX(o.x);tryX(o.x+o.w);tryX(o.x-s.w);tryX(o.x+o.w-s.w);
+        if(o.x<s.x+s.w && s.x<o.x+o.w){tryY(o.y);tryY(o.y+o.h);tryY(o.y-s.h);}
+        else tryY(o.y);
+    }
+    s.x=x;s.y=y;
+    keepInside(s,columns);
+}
+
+// Where everything goes while `active` is moved or resized. This depends only
+// on the arrangement when the drag began and the current target, so passing
+// over a panel and backing off always restores it.
+inline Slots arrange(const Slots& before,Slot active,int columns,int rows,bool moving){
+    keepInside(active,columns);
+    Slots others;
+    Slot origin=active;
+    for(const auto& s:before){
+        if(s.key==active.key)origin=s;
+        else others.push_back(s);
+    }
+    if(moving){
+        // Dropping on a panel that fits the vacated spot trades places.
+        Slot* swap=nullptr;
+        int most=0;
+        for(auto& o:others){
+            int w=std::min(o.x+o.w,active.x+active.w)-std::max(o.x,active.x);
+            int h=std::min(o.y+o.h,active.y+active.h)-std::max(o.y,active.y);
+            if(w<=0 || h<=0 || 2*w*h<=std::min(o.w*o.h,active.w*active.h))continue;
+            if(o.w>origin.w || o.h>origin.h || w*h<=most)continue;
+            most=w*h;swap=&o;
+        }
+        if(swap){
+            Slot target=active;
+            target.x=swap->x;target.y=swap->y;
+            keepInside(target,columns);
+            Slot moved=*swap;
+            moved.x=origin.x;moved.y=origin.y;
+            if(!hits(moved,target)){active=target;*swap=moved;}
+        }
+    }
+    readingOrder(others);
+    Slots placed{active};
+    const int middle=2*active.y+active.h;
+    for(auto s:others){
+        if(hits(s,active) && 2*s.y+s.h<middle && active.y>=s.h){
+            Slot above=s;
+            above.y=active.y-s.h;
+            if(!blocker(placed,above))s=above;
+        }
+        sink(s,placed);
+        rise(s,placed);
+        placed.push_back(s);
+    }
+    // Let the active panel settle too, then close what it left behind.
+    rise(placed.front(),placed);
+    readingOrder(placed);
+    Slots settled;
+    for(auto s:placed){
+        // Everything above is final; panels still to come are below or beside.
+        rise(s,settled);
+        if(blocker(settled,s))sink(s,settled);
+        settled.push_back(s);
+    }
+    // Pushed past the bottom of the window? Use a gap elsewhere if there is one.
+    for(size_t i=0;i<settled.size();++i){
+        auto s=settled[i];
+        if(s.key==active.key || s.y+s.h<=rows)continue;
+        if(nearest(s,settled,columns,rows))settled[i]=s;
+    }
+    return settled;
+}
+
+// Fit a saved arrangement to the panels that exist now. Saved panels keep
+// their place; new ones take the nearest gap, inside the window if possible.
+inline Slots restore(const Slots& saved,Slots present,int columns,int rows){
+    Slots known,fresh,placed;
+    for(auto s:present){
+        const Slot* old=nullptr;
+        for(const auto& item:saved)if(item.key==s.key)old=&item;
+        if(!old){fresh.push_back(s);continue;}
+        // Keep the same scale if the panel gained or lost its side column.
+        int w=old->unitW==s.unitW?old->w:std::max(1,(old->w*s.unitW+old->unitW/2)/old->unitW);
+        s.x=old->x;s.y=old->y;
+        resize(s,w);
+        keepInside(s,columns);
+        known.push_back(s);
+    }
+    readingOrder(known);
+    for(auto s:known){sink(s,placed);placed.push_back(s);}
+    readingOrder(fresh);
+    for(auto s:fresh){
+        keepInside(s,columns);
+        if(!nearest(s,placed,columns,rows)){
+            s.y=std::max(s.y,0);
+            sink(s,placed);
+        }
+        placed.push_back(s);
+    }
+    return placed;
+}
+}

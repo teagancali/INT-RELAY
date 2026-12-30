@@ -100,6 +100,17 @@ bool storyPlace(Contact& p,const J& s,bool local){
     }
     return false;
 }
+// A story about a whole country gets a pin in the middle of it.
+bool countryPlace(Contact& p,const J& s){
+    if(str(s,"primary_granularity")!=L"country")return false;
+    double lat=num(s,"primary_lat",999),lon=num(s,"primary_lng",999);
+    if(!(std::abs(lat)<=90 && std::abs(lon)<=180) || (!lat && !lon))return false;
+    p.subtitle=clean(str(s,"primary_location_text"),85);
+    // Nobody lives at the center of the map of the United States.
+    if(lat>35 && lat<48 && lon>-105 && lon<-90){lat=38.8951;lon=-77.0364;}
+    p.lat=lat;p.lon=lon;p.hasPin=true;
+    return true;
+}
 #include "news-language.inc"
 #include "local-news.inc"
 // Keep the current edition first. Older stories can fill a short list,
@@ -114,6 +125,80 @@ void trimEdition(Instrument& v,const Config& c,Tick now,size_t limit){
     v.points.resize(keep);
 }
 #include "city-news.inc"
+#include "national-news.inc"
+// Feeds from Settings, read as RSS beside the index. Every story they publish
+// is taken as on topic, so no headline keyword test applies to them.
+void topicNews(Instrument& v,Load get,const Config& c,Tick utc,std::set<wstring>& seen,int topic){
+    for(const auto& outlet:c.feeds){
+        if(!outlet.on || outlet.topic!=topic)continue;
+        int each=0;
+        for(auto& item:localRss::parse(localRss::readFeed(get,outlet.url))){
+            auto stamp=localRss::published(item.published);
+            if(!stamp || stamp>utc+300 || stamp+newsHorizon(c)<=utc || item.title.empty() ||
+               !reportUrl(item.link))continue;
+            if(!newsLanguage::english(item.title) || !seen.insert(words(item.title)).second)continue;
+            Contact p;p.utc=stamp;p.name=item.title;p.incidentId=item.link;
+            if(newsLanguage::english(item.description))p.brief=item.description;
+            p.subtitle=outlet.name;
+            p.strength=1;
+            p.sources.push_back({outlet.name,item.link});
+            putTime(p,L"PUBLISHED",stamp,true);
+            p.more(L"Publisher",outlet.name);
+            p.more(L"Headline",p.name);
+            p.more(L"Feed excerpt",p.brief);
+            v.points.push_back(std::move(p));
+            if(++each>=30)break;
+        }
+    }
+    // Reports of the same story become one card that names every outlet. The
+    // newest report leads, and wide coverage ranks it higher.
+    std::stable_sort(v.points.begin(),v.points.end(),[](auto& a,auto& b){return a.utc>b.utc;});
+    vector<Contact> stories;
+    vector<std::set<wstring>> keys;
+    for(auto& p:v.points){
+        std::set<wstring> key;
+        const auto head=words(p.name);
+        for(size_t at=0;at<head.size();){
+            auto end=std::min(head.find(L' ',at),head.size());
+            if(end-at>=4)key.insert(head.substr(at,std::min<size_t>(6,end-at)));
+            at=end+1;
+        }
+        size_t match=stories.size();
+        for(size_t i=0;i<stories.size() && match==stories.size();++i){
+            size_t same=0;
+            for(auto& w:key)same+=keys[i].count(w);
+            if(same>=3 && same*2>=std::min(key.size(),keys[i].size()))match=i;
+        }
+        if(match==stories.size()){stories.push_back(std::move(p));keys.push_back(std::move(key));continue;}
+        auto& lead=stories[match];
+        bool known=false;
+        for(auto& s:lead.sources)known|=s.title==p.sources[0].title;
+        if(known)stories.push_back(std::move(p)),keys.push_back(std::move(key));
+        else{lead.sources.push_back(p.sources[0]);lead.strength+=1;}
+    }
+    // Pin world and conflict stories on the first country they name.
+    std::map<wstring,int> busy;
+    for(auto& p:stories){
+        if(p.strength>1)p.more(L"Outlets",digits(p.strength));
+        const auto head=words(p.name);
+        if(p.strength>=2){
+            auto why=urgentHeadline(head);
+            if(!why.empty() && recent(p.utc,utc,10800))reason(p,why+L" · news report, unverified",p.utc+10800);
+        }
+        if(topic!=NewsFeed::World && topic!=NewsFeed::Conflict)continue;
+        const auto* spot=nationalNews::country(head);
+        if(!spot)spot=nationalNews::country(words(p.brief));
+        if(!spot)continue;
+        p.subtitle=spot->label;
+        const int n=busy[spot->label]++;
+        if(n>=3)continue;
+        p.hasPin=true;p.lat=spot->lat+(n==1?1.6:n==2?-1.6:0);p.lon=spot->lon+(n?1.4:0);
+        p.miles=distanceMiles(c.place.lat,c.place.lon,p.lat,p.lon);
+        p.bearing=bearingTo(c.place,p.lat,p.lon);
+        p.more(L"Location quality",L"Country only · placed near the capital");
+    }
+    v.points=std::move(stories);
+}
 void stories(Series& out,Load get,Metric id,const Config& c,Tick utc){
     bool local=id==LocalNews;
     int miles=localNewsMiles(c);
@@ -131,13 +216,20 @@ void stories(Series& out,Load get,Metric id,const Config& c,Tick utc){
     }
     wstring q=local?format(L"within%%3A%dmi%%28%.2f%%2C%.2f%%29",queryMiles,origin.lat,origin.lon):
         id==WorldNews?L"sources%3E%3D3":id==CyberNews?L"topic%3Acybersecurity":L"topic%3Aconflict";
-    auto root=json(get(L"api.fairgazette.com",L"/v1/stories?q="+q+L"&limit=40"));
-    if(!at(root,"stories").is<Arr>() && !local)return;
-    Instrument v;v.kind=Instrument::Table;v.caption=L"FairGazette";
+    // Named outlets only, unless the old story index is asked for.
+    J root;
+    if(c.storyIndex)root=json(get(L"api.fairgazette.com",L"/v1/stories?q="+q+(id==WorldNews?L"&limit=100":L"&limit=40")));
+    const wchar_t* index=c.storyIndex?L" / FairGazette":L"";
+    Instrument v;v.kind=Instrument::Table;v.caption=c.storyIndex?L"FairGazette":L"News RSS";
     std::set<wstring> seen;
     if(local){
         localRss::append(v,get,c,miles,utc,seen,origin);
-        if(!v.points.empty() || !v.mapExtras.empty())v.caption=L"Local RSS / FairGazette";
+        if(!v.points.empty() || !v.mapExtras.empty())v.caption=wstring(L"Local RSS")+index;
+        else if(!at(root,"stories").is<Arr>())return;
+    }
+    if(!local){
+        topicNews(v,get,c,utc,seen,id==CyberNews?NewsFeed::Cyber:id==WorldNews?NewsFeed::World:NewsFeed::Conflict);
+        if(!v.points.empty())v.caption=wstring(id==CyberNews?L"Security RSS":L"News RSS")+index;
         else if(!at(root,"stories").is<Arr>())return;
     }
     for(auto& s:arr(at(root,"stories"))){
@@ -166,6 +258,8 @@ void stories(Series& out,Load get,Metric id,const Config& c,Tick utc){
         }
         if(p.sources.size()<2 || (id==WorldNews && publishers.size()<3))continue;
         bool located=storyPlace(p,s,local);
+        const bool wholeCountry=id==WorldNews && !p.hasPin && countryPlace(p,s);
+        located|=wholeCountry;
         if(located){
             p.miles=distanceMiles(c.place.lat,c.place.lon,p.lat,p.lon);
             p.bearing=bearingTo(c.place,p.lat,p.lon);
@@ -183,7 +277,7 @@ void stories(Series& out,Load get,Metric id,const Config& c,Tick utc){
         p.more(L"Headline",p.name);
         p.more(L"FairGazette · automated summary",p.brief);
         p.more(L"Reported area",p.subtitle);
-        p.more(L"Location quality",p.hasPin?L"Approximate · spread around the reported city for display":L"Uncertain · list only");
+        p.more(L"Location quality",wholeCountry?L"Country only · pinned near its center":p.hasPin?L"Approximate · spread around the reported city for display":L"Uncertain · list only");
         wstring tags;
         for(auto& tag:arr(at(s,"topics")))if(tag.is<string>() && tags.size()<100){
             if(!tags.empty())tags+=L" · ";
@@ -201,6 +295,7 @@ void stories(Series& out,Load get,Metric id,const Config& c,Tick utc){
         return a.utc>b.utc;
     });
     trimEdition(v,c,utc,id==WorldNews?12:v.points.size());
+    if(id==WorldNews)nationalNews::append(v,get,utc);
     if(v.points.empty())v.headline=L"No recent reports";
     prioritize(v,utc);out[id]=std::move(v);
 }

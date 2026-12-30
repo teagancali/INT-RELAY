@@ -14,6 +14,7 @@
 using namespace hud;
 #define CHECK(test) do{if(!(test)){std::cerr<<"Failed at line "<<__LINE__<<": "<<#test<<std::endl;return 1;}}while(false)
 
+#include "relay.inc"
 #include "instruments.inc"
 #include "regional.inc"
 
@@ -217,7 +218,7 @@ static int testSaverSetup(){
     auto folder=settingsPath(false)+format(L".saver setup %lu",GetCurrentProcessId());
     CHECK(CreateDirectoryW(folder.c_str(),nullptr));
     auto setup=SaverSetup::beside(folder+L"\\widget.exe");
-    CHECK(setup.saver==folder+L"\\NORAD@home.scr");
+    CHECK(setup.saver==folder+L"\\INT RELAY.scr");
     static wstring requested;
     auto shell=+[](SHELLEXECUTEINFOW* info)->BOOL{
         requested=info->lpFile;
@@ -1084,6 +1085,10 @@ static int testFullMap(){
             if(x*x+y*y<half*half/4 && clean[i]!=weather[i])++lit;
         }
         CHECK(lit>half*half/3);
+        // A 512-pixel tile covers the same ground as a 256-pixel one.
+        vector<uint32_t> finer;
+        v.radar.assign(512*512,0xff00aaff);v.paint(finer,1200);
+        CHECK(finer==weather);
         v.radar.clear();v.radarRange=0;
         v.home=v.radius=12;
         v.paint(weather,1300);v.clouds.reset();v.paint(clean,1400);
@@ -1610,7 +1615,8 @@ static int testObjectDetails(){
     CHECK(std::all_of(card.pixels.begin(),card.pixels.end(),[](auto p){return !p;}));
     CHECK(drawCard(CrewStations) && card.pixels!=sea);
     auto coast=card.pixels;
-    CHECK(drawCard(Radar) && card.pixels==coast);
+    // Rain is easier to place with the highways under it.
+    CHECK(drawCard(Radar) && card.pixels!=coast && !card.cities.empty());
     CHECK(drawCard(Rail) && card.pixels!=coast && card.pixels!=sea);
     CHECK(drawCard(Road) && card.pixels!=coast && card.pixels!=sea);
     CHECK(drawCard(Aircraft) && !card.airports.empty() && card.pixels==coast);
@@ -2421,8 +2427,8 @@ static int testHiddenSettings(){
         auto button=[&](const wchar_t* name){return FindWindowExW(dialog.window,nullptr,L"BUTTON",name);};
         CHECK(button(L"Run at startup") && button(L"°C") && !button(L"Windowed mode") && !button(L"Widget mode"));
         CHECK(!button(L"Reset") && !button(L"Full size map"));
-        CHECK(button(L"Check for updates") && !button(L"Automatically check for updates"));
-        CHECK(Settings::PageCount==4 && button(L"Screen Saver") && button(L"General") && button(L"Readings") && button(L"Widget"));
+        CHECK(!button(L"Check for updates") && !button(L"Automatically check for updates"));
+        CHECK(Settings::PageCount==5 && button(L"About") && button(L"Screen Saver") && button(L"General") && button(L"Readings") && button(L"Widget"));
         CHECK(!button(L"Location") && !button(L"Launches") && !button(L"Aircraft") && !button(L"Marine") && !button(L"Satellites"));
         CHECK(button(L"Search") && FindWindowExW(dialog.window,nullptr,L"EDIT",nullptr));
         auto utc=FindWindowExW(dialog.window,nullptr,L"BUTTON",L"Use UTC (Zulu)");
@@ -2584,6 +2590,7 @@ static int testHiddenSettings(){
             auto fahrenheit=FindWindowExW(dialog.window,nullptr,L"BUTTON",L"°F");
             CHECK(bool(button(L"Widget mode"))==(tab==Settings::WidgetPage));
             CHECK(bool(button(L"Test"))==(tab==Settings::SaverPage));
+            CHECK(bool(button(L"Credits and licenses"))==(tab==Settings::AboutPage));
             CHECK(!button(L"Windowed mode"));
             if(tab!=Settings::GeneralPage){CHECK(!celsius && !fahrenheit);continue;}
             CHECK(celsius && fahrenheit);
@@ -4834,9 +4841,34 @@ int main(int argc,char** argv){
     c.windowMaximized=true;c.windowWidth=997;c.windowHeight=701;c.windowDensity=320;c.windowMinutes=180;
     c.windowDisplay=L"Display 2";c.windowLeft=152;c.windowTop=54;
     c.windowGroups=(1u<<TrafficMode)|(1u<<InfrastructureMode);
+    c.openReadings=c.panelsLocked=c.blackMap=c.tidyMap=true;c.panelLayout=L"Wall";c.panelDensity=300;
+    c.places.push_back({{L"Austin",30.27,-97.74,L", TX"},45});
+    c.feeds={{L"My feed",L"https://news.example.com/rss?x=1",NewsFeed::Local,false,{L"Reno",39.53,-119.81,L", NV"}},
+             {L"World",L"https://world.example.com/feed",NewsFeed::World}};
     CHECK(saveConfig(path,c));
     Config read;
     CHECK(loadConfig(path,read));
+    CHECK(read.openReadings && read.panelsLocked && read.blackMap && read.tidyMap && read.panelLayout==L"Wall" && read.panelDensity==300);
+    CHECK(Config{}.places.empty() && read.places.size()==1 && read.places[0].place.name==L"Austin");
+    CHECK(read.places[0].place.region==L", TX" && read.places[0].miles==45);
+    CHECK(read.feeds.size()==2 && !read.feeds[0].on && read.feeds[0].area.name==L"Reno" && read.feeds[0].url==c.feeds[0].url);
+    CHECK(read.feeds[1].on && read.feeds[1].topic==NewsFeed::World);
+    {
+        // A new copy has no city of its own. The first start fills it in.
+        for(auto& f:NewsFeed::defaults())CHECK(f.topic!=NewsFeed::Local && !f.area.valid());
+        Config fresh;
+        settleHome(fresh,{L"São Paulo",-23.55,-46.63,L", BR"});
+        CHECK(!fresh.fahrenheit && fresh.places.size()==1 && fresh.place.name==L"São Paulo" && reportUrl(fresh.feeds[0].url));
+        CHECK(fresh.feeds[0].url.find(L"S%C3%A3o%20Paulo")!=wstring::npos && fresh.feeds[0].area.name==L"São Paulo");
+        fresh=Config{};settleHome(fresh,{L"Denver",39.74,-104.98,L", Colorado, US"});
+        fresh.wireOff=wstring(700,L'x');
+        CHECK(fresh.fahrenheit && fresh.feeds[0].url.find(L"Colorado")!=wstring::npos);
+        CHECK(saveConfig(path,fresh) && loadConfig(path,read) && read.feeds[0].url==fresh.feeds[0].url && read.wireOff==fresh.wireOff);
+        Config none;restorePreferences(path+L".missing",{},none);CHECK(none.firstRun);
+        CHECK(!read.firstRun);
+    }
+    c.feeds.clear();
+    CHECK(saveConfig(path,c) && loadConfig(path,read) && read.feeds.empty()); // Removing every feed is remembered.
     CHECK(read.columns==10 && read.rows==3 && read.windowed);
     CHECK(read.windowMaximized && read.windowWidth==997 && read.windowHeight==701 && read.windowDensity==320 && read.windowMinutes==180);
     CHECK(read.windowDisplay==c.windowDisplay && read.windowLeft==152 && read.windowTop==54);
@@ -5103,6 +5135,7 @@ int main(int argc,char** argv){
             }
         }
     }
+    hud::savedFonts().clear();
     Gdiplus::GdiplusShutdown(token);
     if(argc>1 && std::string(argv[1])=="--network"){
         auto adapter=activeAdapter();
@@ -5117,7 +5150,7 @@ int main(int argc,char** argv){
         std::cout<<"Development schedule parsed "<<feed.items.size()<<" dated launches."<<std::endl;
     }
     if(argc>1 && std::string(argv[1])=="--marine"){
-        auto live=fetchMarine({L"Long Beach",33.767,-118.193});
+        auto live=fetchMapMarine({L"Long Beach",33.767,-118.193},mapFeedLimit);
         CHECK(live.ok && live.nearest.size()<=MarineGrid::limit && live.moving.size()<=MarineGrid::limit);
         unsigned speeds=0,types=0,lengths=0;
         for(auto& v:live.moving){
@@ -5127,7 +5160,7 @@ int main(int argc,char** argv){
                  <<" moving. Moving reports with speed/type/length: "<<speeds<<"/"<<types<<"/"<<lengths<<std::endl;
     }
     if(argc>1 && std::string(argv[1])=="--aircraft"){
-        auto live=fetchAircraft(Place{L"Tokyo",35.6895,139.6917});
+        auto live=fetchMapAircraft(Place{L"Tokyo",35.6895,139.6917},false,0);
         CHECK(live.ok && live.planes.size()<=FlightGrid::limit);
         std::cout<<"Tokyo aircraft endpoint returned "<<live.planes.size()<<" qualifying flights."<<std::endl;
     }

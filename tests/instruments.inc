@@ -799,6 +799,7 @@ $$EOE)";
     CHECK(light.size()==1 && light.at(Lightning).points.size()==1 && light.at(Lightning).warning);
     CHECK(getViews(Lightning,c,time+1801,recordedFeed).empty());
     CHECK(getViews(Radar,c,time,recordedFeed).empty());
+    if(testRelay(c,time))return 1;
     CHECK(getViews(Rail,c,time,recordedFeed).at(Rail).points.size()==1);
     CHECK(getViews(TotalPlanes,c,time,recordedFeed).at(TotalPlanes).headline==L"12400");
     auto grid=getViews(PowerGrid,c,time,recordedFeed);

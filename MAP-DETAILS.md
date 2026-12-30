@@ -18,8 +18,6 @@ Fields depend on the report. For point objects the panel also shows position, di
 | Traffic cams | California highway camera location and an **Open camera** link to the latest public image. |
 | Flight restrictions | US notice identifier, altitude limits and active or scheduled times. Consult the [FAA](https://tfr.faa.gov/) for flight planning. |
 
-![Traffic symbols enlarged and at normal scale](docs/traffic-symbols.png)
-
 When the type is unknown the generic symbol stays in use. Trails connect recent reports. Long gaps and implausible jumps break the trail. A straight segment between train reports can cut across bends in the track.
 
 ### Transport coverage

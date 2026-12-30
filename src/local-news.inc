@@ -2,11 +2,13 @@
 // and publisher-supplied teasers. No article requests, remote HTML or scripts.
 namespace localRss {
 struct Source {
-    const wchar_t *publisher,*host,*path;
+    wstring publisher,host,path;
     double lat,lon,coverage;
     bool japan=false,ny=false;
+    // Feeds from Settings. Stories may link to another host than the feed.
+    wstring region{},url{};
 };
-constexpr Source outlets[]{
+const Source outlets[]{
     {L"ABC7 NY",L"abc7ny.com",L"/feed/",40.71,-74.01,55,false,true},
     {L"PIX11",L"pix11.com",L"/news/local-news/feed/",40.71,-74.01,55,false,true},
     {L"ABC7",L"abc7.com",L"/feed/",34.05,-118.24,110},
@@ -20,13 +22,23 @@ constexpr Source outlets[]{
     {L"The Japan Times",L"www.japantimes.co.jp",L"/feed/",35.68,139.69,120,true},
     {L"Tokyo Reporter",L"www.tokyoreporter.com",L"/feed/",35.68,139.69,75,true}
 };
+wstring feedHost(const wstring& url){return url.substr(8,url.find_first_of(L"/?#",8)-8);}
+wstring feedPath(const wstring& url){
+    auto at=url.find_first_of(L"/?#",8);
+    if(at==wstring::npos || url[at]==L'#')return L"/";
+    auto path=url.substr(at,url.find(L'#',at)-at);
+    return path.front()==L'?'?L"/"+path:path;
+}
+// Addresses typed into Settings. Tests pass their own reader.
+string readFeed(Load get,const wstring& url){
+    if(!reportUrl(url))return {};
+    return get==downloadFeed?downloadUserFeed(feedHost(url),feedPath(url)):get(feedHost(url).c_str(),feedPath(url));
+}
 struct Item {
     wstring title,link,published,description,publisher,language;
     vector<wstring> tags;
 };
-#ifndef __APPLE__
 struct Release {void operator()(IUnknown* o)const{o->Release();}};
-#endif
 wstring plain(wstring s){
     // XmlLite already decodes XML entities. Some CDATA snippets still have
     // HTML tags and escaped punctuation. Keep plain text only.
@@ -47,13 +59,18 @@ wstring plain(wstring s){
     return s;
 }
 Tick published(const wstring& date){
+    // Atom uses ISO dates.
+    if(date.size()>=19 && date[4]==L'-' && date[10]==L'T')return iso(date);
     // RFC 822. Respect explicit offsets including Japan Standard Time.
     auto d=date.find(L',');
     if(d==wstring::npos)return 0;
     int day,year,h,m,s;wchar_t month[4]{},zone[8]{};
     if(swscanf(date.c_str()+d+1,L"%d %3ls %d %d:%d:%d %7ls",&day,month,&year,&h,&m,&s,zone)!=7)return 0;
     wstring suffix=L"Z";
-    if(wcscmp(zone,L"GMT") && wcscmp(zone,L"UTC")){
+    for(auto [name,offset]:{std::pair{L"EST",L"-0500"},{L"EDT",L"-0400"},{L"CST",L"-0600"},{L"CDT",L"-0500"},
+                            {L"MST",L"-0700"},{L"MDT",L"-0600"},{L"PST",L"-0800"},{L"PDT",L"-0700"}})
+        if(!wcscmp(zone,name)){wcscpy_s(zone,offset);break;}
+    if(wcscmp(zone,L"GMT") && wcscmp(zone,L"UTC") && wcscmp(zone,L"Z")){
         if(wcslen(zone)!=5 || (*zone!=L'+' && *zone!=L'-') || wcsspn(zone+1,L"0123456789")!=4)return 0;
         suffix=wstring(zone,3)+L":"+wstring(zone+3);
     }
@@ -63,9 +80,6 @@ Tick published(const wstring& date){
 }
 vector<Item> parse(const string& xml){
     if(xml.empty() || xml.size()>1024*1024)return {};
-#ifdef __APPLE__
-    auto reader=std::make_unique<IXmlReader>(xml,24);
-#else
     std::unique_ptr<IStream,Release> input(SHCreateMemStream(
         reinterpret_cast<const BYTE*>(xml.data()),UINT(xml.size())));
     IXmlReader* raw=nullptr;
@@ -74,45 +88,60 @@ vector<Item> parse(const string& xml){
     if(FAILED(reader->SetProperty(XmlReaderProperty_DtdProcessing,DtdProcessing_Prohibit)) ||
        FAILED(reader->SetProperty(XmlReaderProperty_MaxElementDepth,24)) ||
        FAILED(reader->SetInput(input.get())))return {};
-#endif
     vector<Item> items;
     Item current;wstring field,body;bool inItem=false;
+    UINT level=2; // RSS items sit in a channel. Atom entries are one step up.
     XmlNodeType node;
     while(reader->Read(&node)==S_OK && items.size()<120){
         UINT depth=0;reader->GetDepth(&depth);
-#ifndef __APPLE__
         // XmlLite counts the element itself on the closing tag.
         if(node==XmlNodeType_EndElement && depth)--depth;
-#endif
         const wchar_t* value=nullptr;UINT count=0;
         if(node==XmlNodeType_Element || node==XmlNodeType_EndElement){
             if(reader->GetQualifiedName(&value,&count)!=S_OK)continue;
             std::wstring_view key(value,count);
-            if(depth==2 && key==L"item"){
+            if((depth==2 && key==L"item") || (depth==1 && (key==L"entry" || key==L"item"))){
+                level=depth;
                 if(node==XmlNodeType_Element){current={};inItem=!reader->IsEmptyElement();}
                 else if(inItem){
                     if(newsLanguage::tag(current.language)!=newsLanguage::Match::Other)
                         items.push_back(std::move(current));
                     inItem=false;
                 }
-            }else if(inItem && depth==3){
+            }else if(inItem && depth==level+1){
                 if(node==XmlNodeType_Element){
                     field.clear();body.clear();
                     if(!reader->IsEmptyElement() && (key==L"title" || key==L"link" || key==L"pubDate" ||
-                       key==L"description" || key==L"source" || key==L"category" || key==L"language"))field=key;
+                       key==L"description" || key==L"source" || key==L"category" || key==L"language" ||
+                       key==L"published" || key==L"updated" || key==L"summary"))field=key;
+                    if(key==L"link"){
+                        wstring href,rel;
+                        for(auto hr=reader->MoveToFirstAttribute();hr==S_OK;hr=reader->MoveToNextAttribute()){
+                            const wchar_t *name=nullptr,*text=nullptr;
+                            if(reader->GetLocalName(&name,nullptr)!=S_OK || reader->GetValue(&text,nullptr)!=S_OK)break;
+                            if(!wcscmp(name,L"href"))href=text;
+                            else if(!wcscmp(name,L"rel"))rel=text;
+                        }
+                        reader->MoveToElement();
+                        if(!href.empty()){
+                            if(current.link.empty() && (rel.empty() || rel==L"alternate"))current.link=href;
+                            field.clear();
+                        }
+                    }
                 }else if(!field.empty()){
                     auto s=plain(std::move(body));
                     if(field==L"title")current.title=clean(s,220);
                     else if(field==L"link")current.link=s;
-                    else if(field==L"pubDate")current.published=s;
+                    else if(field==L"pubDate" || field==L"published")current.published=s;
+                    else if(field==L"updated"){if(current.published.empty())current.published=s;}
                     else if(field==L"source")current.publisher=clean(s,90);
                     else if(field==L"language")current.language=s;
-                    else if(field==L"description")current.description=clean(s,220);
+                    else if(field==L"description" || field==L"summary")current.description=clean(s,220);
                     else if(current.tags.size()<24)current.tags.push_back(words(s));
                     field.clear();
                 }
             }
-        }else if(!field.empty() && depth==4 && (node==XmlNodeType_Text || node==XmlNodeType_CDATA) &&
+        }else if(!field.empty() && depth==level+2 && (node==XmlNodeType_Text || node==XmlNodeType_CDATA) &&
                  reader->GetValue(&value,&count)==S_OK && body.size()<4096){
             body.append(value,std::min<size_t>(count,4096-body.size()));
         }
@@ -135,7 +164,7 @@ vector<City> coverage(const Source& source){
     }
     for(auto& label:catalog){
         auto& p=label.place;
-        if(p.name.size()<4 || (!source.japan && !source.ny && (p.lat<32.54 || p.lon> -114.6)))continue;
+        if(p.name.size()<4 || (!source.japan && !source.ny && source.url.empty() && (p.lat<32.54 || p.lon> -114.6)))continue;
         // A Tokyo neighborhood can share the name of a distant city.
         // National and regional headlines don't reliably disambiguate it.
         if(source.japan && (label.rank<135 || best[p.name]>label.rank))continue;
@@ -163,7 +192,7 @@ const Place* match(const Item& item,const vector<City>& cities){
             if(k==L" VISTA " && (s.find(L" CHULA VISTA ")!=wstring::npos ||
                s.find(L" BELLA VISTA ")!=wstring::npos))return false;
             // Avoid painting a city's namesake sports team at home.
-            for(auto team:{L"LAKERS ",L"DODGERS ",L"CHARGERS ",L"PADRES ",L"RAMS ",L"DUCKS ",L"NETS ",L"YANKEES ",L"METS "})
+            for(auto team:{L"LAKERS ",L"DODGERS ",L"CHARGERS ",L"PADRES ",L"RAMS ",L"DUCKS ",L"NETS ",L"YANKEES ",L"METS ",L"COWBOYS ",L"MAVERICKS ",L"STARS ",L"WINGS "})
                 if(s.find(k+team)==pos)return false;
             if(k==L" ORANGE " || k==L" COMMERCE " || k==L" INDUSTRY " || k==L" BELL " ||
                k==L" CORONA " || k==L" VISTA " || k==L" HIGHLAND ")
@@ -186,14 +215,14 @@ vector<Contact> reports(const Source& source,const string& xml,Tick utc){
     for(auto& item:items){
         auto stamp=published(item.published);
         if(!stamp || stamp>utc+300 || stamp+storyLifetime<=utc || item.title.empty() ||
-           item.link.rfind(wstring(L"https://")+source.host+L"/",0)!=0 || !reportUrl(item.link))continue;
+           (source.url.empty() && item.link.rfind(L"https://"+source.host+L"/",0)!=0) || !reportUrl(item.link))continue;
         if(!newsLanguage::english(item.title))continue;
         if(!newsLanguage::english(item.description))item.description.clear();
         auto place=match(item,cities);
         if(!place)continue;
         Contact p;p.utc=stamp;p.name=item.title;p.brief=item.description;
         p.lat=place->lat;p.lon=place->lon;p.hasPin=true;
-        p.subtitle=place->name+(source.japan?L", JP":source.ny?L", US":L", CA");
+        p.subtitle=place->name+(source.japan?L", JP":source.ny?L", US":!source.url.empty()?source.region.c_str():L", CA");
         p.incidentId=item.link;
         p.sources.push_back({source.publisher,item.link});
         putTime(p,L"PUBLISHED",stamp,true);
@@ -209,10 +238,17 @@ void append(Instrument& v,Load get,const Config& c,int miles,Tick utc,std::set<w
     // Cache only parsed local reports. A pan can reuse the same metro
     // feeds without sending any coordinates or downloading another copy.
     struct Cache {Tick retry=0;vector<Contact> reports;};
-    static Cache cache[std::size(outlets)];
+    static std::map<wstring,Cache> caches;
     static std::mutex gate;
-    for(size_t i=0;i<std::size(outlets);++i){
-        const auto& source=outlets[i];
+    vector<Source> sources(std::begin(outlets),std::end(outlets));
+    for(const auto& f:c.feeds)if(f.on && f.topic==NewsFeed::Local && f.area.valid() && reportUrl(f.url)){
+        Source s{f.name,feedHost(f.url),feedPath(f.url),f.area.lat,f.area.lon,60};
+        s.region=f.area.region;s.url=f.url;
+        sources.push_back(std::move(s));
+    }
+    for(const auto& source:sources){
+        const auto key=source.host+source.path+format(L"#%.2f,%.2f",source.lat,source.lon);
+        auto cached=[&]()->Cache&{return caches[key];};
         if(distanceMiles(origin.lat,origin.lon,source.lat,source.lon)>source.coverage+std::min(source.coverage<50?40:300,miles))continue;
         auto add=[&](const vector<Contact>& stories){
             for(auto& story:stories){
@@ -227,17 +263,17 @@ void append(Instrument& v,Load get,const Config& c,int miles,Tick utc,std::set<w
         };
         if(get==downloadFeed){
             std::lock_guard<std::mutex> lock(gate);
-            if(cache[i].retry>utc){add(cache[i].reports);continue;}
-            cache[i].retry=utc+900;
+            if(cached().retry>utc){add(cached().reports);continue;}
+            cached().retry=utc+900;
         }
-        auto xml=get(source.host,source.path);
+        auto xml=source.url.empty()?get(source.host.c_str(),source.path):readFeed(get,source.url);
         auto stories=reports(source,xml,utc);
         if(get!=downloadFeed){add(stories);continue;}
         std::lock_guard<std::mutex> lock(gate);
         // A missed poll must not blank the last good edition.
-        if(xml.empty())cache[i].retry=utc+300;
-        else if(!stories.empty())cache[i].reports=std::move(stories);
-        add(cache[i].reports);
+        if(xml.empty())cached().retry=utc+300;
+        else if(!stories.empty())cached().reports=std::move(stories);
+        add(cached().reports);
     }
 }
 }

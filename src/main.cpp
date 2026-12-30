@@ -1,5 +1,5 @@
 #include "instruments.hpp"
-#include "updater.hpp"
+#include "saved-font.hpp"
 #include "desktop.hpp"
 #include "desktop-links.hpp"
 #include "screensaver.hpp"
@@ -17,7 +17,7 @@
 #include <chrono>
 
 namespace hud {
-constexpr wchar_t hostName[]=L"norad-at-home.Tray.1";
+constexpr wchar_t hostName[]=L"norad-custom.Tray.1";
 enum : UINT { trayEvent=WM_APP+1, sampled, openSettings, menuEvent, saverRequest };
 enum : UINT { OneSecond=1,SaveSoon,Fade,Reveal,Marquee };
 enum : UINT { SettingsItem=1,Hold,Next,Hide,Quit,Notice,StartSaver,InstallSaver,OpenMap,CornerFirst=20,ModeFirst=40,AprsFirst=300 };
@@ -112,7 +112,9 @@ struct App {
     PublicAddress publicAddress;
     bool discardAddress=false;
     std::future<AircraftFeed> aircraftTask;
-    MapSweep flightSweep,vesselSweep;
+    MapSweep flightSweep,vesselSweep,skyView;
+    bool skyMilitary=false;
+    Tick skyRefresh=0,skyRetry=0; // The worldwide flight feed.
     Place aircraftRequest;
     bool regionalRequest=false,mapAirEnabled=false,mapAirCheck=false;
     wstring flightLedger;
@@ -146,11 +148,11 @@ struct App {
         if(saveConfig(path,config)){dirty=false;return;}
         if(!saveFailed){
             saveFailed=true;
-            MessageBoxW(settings.window,config.tr(L"Could not save settings. Changes will last until Quit."),L"NORAD@home",MB_OK|MB_ICONWARNING);
+            MessageBoxW(settings.window,config.tr(L"Could not save settings. Changes will last until Quit."),L"INT RELAY",MB_OK|MB_ICONWARNING);
         }
     }
     void tip(){
-        auto text=config.tr(L"NORAD@home  ·  Right-click for Settings");
+        auto text=config.tr(L"INT RELAY  ·  Right-click for Settings");
         if(!wcscmp(tray.szTip,text))return;
         wcscpy_s(tray.szTip,text);
         if(icon)Shell_NotifyIconW(NIM_MODIFY,&tray);
@@ -457,6 +459,10 @@ struct App {
                     flight=flight-FlightGrid::interval+(moved?FlightGrid::areaPoll:FlightGrid::windowPoll);
             }
             times[AirEmergency]=times[Aircraft]=at(std::max({flight,nextFlightRequest,air.blockedUntil}));
+            if(skyView.origin.valid() && air.feed.wide){
+                waiting.reset(Aircraft);
+                times[AirEmergency]=times[Aircraft]=at(skyRefresh);
+            }
             if(view.on(AirEmergency))waiting.set(AirEmergency,waiting[Aircraft]);
             Tick vessel=sea.refreshAt;
             if(vessel>=MarineGrid::interval){
@@ -539,7 +545,8 @@ struct App {
     }
     WeatherCache& weatherFor(const Place& place){
         auto [entry,added]=forecasts.try_emplace({place.lat,place.lon});
-        if(added)entry->second.load(weatherPath,place,utcSeconds());
+        if(added && entry->second.load(weatherPath,place,utcSeconds()) && entry->second.data.fetched && entry->second.data.hours.empty())
+            entry->second.attempted=0;
         return entry->second;
     }
     void weatherStatus(const WeatherCache& cache){
@@ -562,7 +569,12 @@ struct App {
         else air.select(air.center,active.governmentAircraftOnly);
         if(ready(aircraftTask)){
             auto result=aircraftTask.get();
-            if(result.retrySeconds && !flightLedger.empty())
+            if(result.wide){
+                // This provider keeps its own count, apart from the local feed.
+                skyRefresh=now+Tick(result.nextSeconds)*1000;
+                if(!result.ok)skyRetry=now+std::max<Tick>(60,result.retrySeconds)*1000;
+                result.retrySeconds=0;
+            }else if(result.retrySeconds && !flightLedger.empty())
                 flightAllowance(flightLedger,utcSeconds(),result.retrySeconds);
             if(active.browsingMap && !result.ok && air.feed.ok && air.stamp+600>utcSeconds()){
                 air.refreshAt=now+FlightGrid::interval;
@@ -590,7 +602,21 @@ struct App {
         bool periodicAir=manualAir && air.feed.ok && !flightLedger.empty() && now>=air.blockedUntil &&
                          now+FlightGrid::interval>=air.refreshAt+FlightGrid::windowPoll;
         mapAirEnabled=manualAir;
-        if(!aircraftTask.valid() && now>=nextFlightRequest && (changedArea || periodicAir || widen || air.due(now,visible,burst))){
+        const bool boardAir=!manualAir && visible && board.demand[Aircraft] && air.feed.ok && !flightLedger.empty() &&
+                            now>=air.blockedUntil && now+FlightGrid::interval>=air.refreshAt+FlightGrid::boardPoll;
+        // The National and World views use one feed for the whole planet.
+        const bool wideAir=manualAir && active.windowRadius>300 && now>=skyRetry && !flightLedger.empty();
+        if(wideAir){
+            flightSweep={};
+            if(!aircraftTask.valid() && (now>=skyRefresh || !skyView.matches(active) || skyMilitary!=active.governmentAircraftOnly)){
+                skyMilitary=active.governmentAircraftOnly;
+                skyView.origin=center;skyView.radius=active.windowRadius;skyView.aspect=active.windowAspect;
+                skyRefresh=now+60000;
+                aircraftRequest=center;regionalRequest=true;
+                aircraftTask=std::async(std::launch::async,fetchWideAircraft,center,active.extraCapacity(),flightLedger+L"-world",active.governmentAircraftOnly);
+            }
+        }else skyView={};
+        if(!wideAir && !aircraftTask.valid() && now>=nextFlightRequest && (changedArea || periodicAir || boardAir || widen || air.due(now,visible,burst))){
             auto wait=flightLedger.empty()?0:flightAllowance(flightLedger,utcSeconds());
             nextFlightRequest=now+wait*1000;
             if(!wait){
@@ -626,6 +652,33 @@ struct App {
                 sea.refreshAt=now+MarineGrid::interval;
                 sea.blockedUntil=now+std::max(MarineGrid::mapInterval,Tick(result.retrySeconds)*1000);
             }else{
+                if(active.browsingMap && active.windowRadius>300 && result.ok && sea.feed.ok){
+                    // Ship reports come one region at a time. Let a wide view fill in.
+                    const auto from=sea.center;
+                    vector<Vessel> kept;
+                    for(auto* list:{&sea.feed.mapMoving,&sea.feed.mapShips})for(auto ship:*list){
+                        if(ship.seen+marineLifetime<utcSeconds())continue;
+                        relocateReport(from,marineRequest,ship.miles,ship.bearing);
+                        kept.push_back(std::move(ship));
+                    }
+                    std::sort(kept.begin(),kept.end(),[](const Vessel& a,const Vessel& b){
+                        return MapArea::shuffle(a.mmsi)<MapArea::shuffle(b.mmsi);
+                    });
+                    // Leave the new region its share, then add what was there.
+                    if(result.mapShips.size()>maxDensity/4)result.mapShips.resize(maxDensity/4);
+                    if(result.mapMoving.size()>maxDensity/4)result.mapMoving.resize(maxDensity/4);
+                    std::set<unsigned> seen,going;
+                    for(auto& v:result.mapShips)seen.insert(v.mmsi);
+                    for(auto& v:result.mapMoving)going.insert(v.mmsi);
+                    for(auto& v:kept){
+                        if(result.mapShips.size()<maxDensity && seen.insert(v.mmsi).second)result.mapShips.push_back(v);
+                        if(!v.stationary && v.speed>=1 && result.mapMoving.size()<maxDensity && going.insert(v.mmsi).second)
+                            result.mapMoving.push_back(v);
+                    }
+                    auto nearer=[](const Vessel& a,const Vessel& b){return a.miles<b.miles;};
+                    std::sort(result.mapShips.begin(),result.mapShips.end(),nearer);
+                    std::sort(result.mapMoving.begin(),result.mapMoving.end(),nearer);
+                }
                 if(active.browsingMap)sea.select(marineRequest,active.hideStationary);
                 sea.accept(std::move(result),marineRequest,now);
                 if(sea.center.lat==marineRequest.lat && sea.center.lon==marineRequest.lon){
@@ -860,6 +913,42 @@ struct App {
         place();
         if(!hidden)update();
     }
+    void showCredits(){
+        auto module=GetModuleHandleW(nullptr);
+        auto res=FindResourceW(module,MAKEINTRESOURCEW(2),RT_RCDATA);
+        wstring credits=L"INT RELAY " APP_VERSION "\n";
+        credits+=L"Built on NORAD@home 1.30.0 by Chris Toumanian (ZIPFX). Both are under the MIT license.\n";
+        credits+=L"Independent project. No affiliation with or endorsement by NORAD.\n";
+        credits+=L"github.com/ChrisToumanian/norad-at-home\n\n";
+        credits+=L"News outlets by RSS · GDACS · NASA EONET · Caltrans · DriveBC · IMF PortWatch · World Bank\n";
+        credits+=config.tr(L"Weather by Open-Meteo.com");
+        credits+=L"  ·  CC BY 4.0\n";
+        credits+=L"Power plants · WRI et al. 2021 · reduced Global Power Plant Database · CC BY 4.0\n";
+        credits+=config.tr(L"City data by GeoNames");
+        credits+=L"  ·  geonames.org  ·  selected, ranked and tiled\n";
+        credits+=L"CC BY 4.0  ·  creativecommons.org/licenses/by/4.0/\n";
+        credits+=L"Coastlines  ·  Natural Earth  ·  naturalearthdata.com";
+        credits+=L"\nLaunch Library 2  ·  The Space Devs  ·  thespacedevs.com\n";
+        credits+=L"CelesTrak  ·  celestrak.org  ·  SGP4  ·  github.com/aholinch/sgp4\n";
+        credits+=config.tr(L"Public IP");credits+=L"  ·  ipify.org\n";
+        credits+=L"Astronomy Engine  ·  Don Cross  ·  github.com/cosinekitty/astronomy\n";
+        credits+=L"Sky catalog  ·  D3-Celestial  ·  © 2015 Olaf Frohn  ·  BSD-3-Clause\n";
+        credits+=L"HearHam  ·  OurAirports  ·  GeoNames CC BY 4.0  ·  Natural Earth\n";
+        credits+=L"NOAA  ·  NASA  ·  USGS  ·  NIFC WFIGS  ·  RainViewer  ·  CAMS / Open-Meteo\n";
+        credits+=L"TeleGeography  ·  submarinecablemap.com  ·  IODA  ·  CAISO\n";
+        credits+=L"FAA TFR  ·  tfr.faa.gov  ·  APRS World  ·  aprs.world  ·  Wikidata CC0\n";
+        credits+=L"OpenFreeMap  ·  © OpenMapTiles  ·  © OpenStreetMap contributors  ·  openstreetmap.org/copyright\n";
+        credits+=L"Terrain  ·  Mapzen  ·  SRTM, GMTED, NED and ETOPO1  ·  registry.opendata.aws/terrain-tiles/\n";
+        credits+=L"Sea routes  ·  Eurostat / ORNL  ·  EUPL 1.2  ·  github.com/eurostat/searoute\n";
+        credits+=L"Additional sources and licenses in INSTRUMENTS.md\n";
+        credits+=L"Open Waters AIS  ·  openwaters.io/ais/  ·  Data: AISHub contributors  ·  www.aishub.net\n";
+        credits+=L"adsb.lol  ·  ODbL 1.0  ·  opendatacommons.org/licenses/odbl/1-0/\n\n";
+        if(res){
+            auto p=static_cast<const char*>(LockResource(LoadResource(module,res)));
+            if(p)for(DWORD i=0;i<SizeofResource(module,res);i++)credits.push_back(p[i]);
+        }
+        MessageBoxW(settings.window,credits.c_str(),config.tr(L"About INT RELAY"),MB_OK);
+    }
     void menu(){
         HMENU m=CreatePopupMenu(),corner=CreatePopupMenu();
         for(unsigned i=0;i<4;i++)AppendMenuW(corner,MF_STRING|(int(i)==config.corner?MF_CHECKED:0),CornerFirst+i,config.tr(corners[i]));
@@ -927,53 +1016,19 @@ struct App {
         UINT cmd=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,pt.x,pt.y,0,host,nullptr);
         PostMessageW(host,WM_NULL,0,0);DestroyMenu(m);
         // Open after the tray menu has released focus and its message loop has unwound.
-        if(cmd==SettingsItem || cmd==StartSaver || cmd==OpenMap)PostMessageW(host,menuEvent,cmd,0);
+        if(cmd==SettingsItem || cmd==Notice || cmd==StartSaver || cmd==OpenMap)PostMessageW(host,menuEvent,cmd,0);
         else if(cmd==InstallSaver){
-            wstring question=config.tr(L"Use NORAD@home as your Windows screen saver? Keep this folder in place.");
+            wstring question=config.tr(L"Use INT RELAY as your Windows screen saver? Keep this folder in place.");
             question+=L"\n\n"+setup.saver;
-            if(MessageBoxW(host,question.c_str(),L"NORAD@home",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES &&
+            if(MessageBoxW(host,question.c_str(),L"INT RELAY",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES &&
                !setup.install(host))
-                MessageBoxW(host,config.tr(L"Could not open screen saver setup. Extract both programs from the same ZIP and try again."),L"NORAD@home",MB_OK|MB_ICONWARNING);
+                MessageBoxW(host,config.tr(L"Could not open screen saver setup. Extract both programs from the same ZIP and try again."),L"INT RELAY",MB_OK|MB_ICONWARNING);
         }
         else if(cmd>=10000 && cmd-10000<articles.size())openReport(host,articles[cmd-10000]);
         else if(cmd==Quit)DestroyWindow(host);
         else if(cmd>=AprsFirst && cmd-AprsFirst<stations.size())showPackets(stations[cmd-AprsFirst]);
         else if(cmd>=ModeFirst && cmd<ModeFirst+ModeCount){config.selectMode(Mode(cmd-ModeFirst));change();if(settings.window)settings.build();}
-        else if(cmd==Notice){
-            auto module=GetModuleHandleW(nullptr);
-            auto res=FindResourceW(module,MAKEINTRESOURCEW(2),RT_RCDATA);
-            wstring credits=L"NORAD@home   /   1.30.0   /   ZIPFX\n";
-            credits+=L"Independent project. No affiliation with or endorsement by NORAD.\n";
-            credits+=L"github.com/ChrisToumanian/norad-at-home\n\n";
-            credits+=L"FairGazette · GDACS · NASA EONET · Caltrans · DriveBC · IMF PortWatch · World Bank\n";
-            credits+=config.tr(L"Weather by Open-Meteo.com");
-            credits+=L"  ·  CC BY 4.0\n";
-            credits+=L"Power plants · WRI et al. 2021 · reduced Global Power Plant Database · CC BY 4.0\n";
-            credits+=config.tr(L"City data by GeoNames");
-            credits+=L"  ·  geonames.org  ·  selected, ranked and tiled\n";
-            credits+=L"CC BY 4.0  ·  creativecommons.org/licenses/by/4.0/\n";
-            credits+=L"Coastlines  ·  Natural Earth  ·  naturalearthdata.com";
-            credits+=L"\nLaunch Library 2  ·  The Space Devs  ·  thespacedevs.com\n";
-            credits+=L"CelesTrak  ·  celestrak.org  ·  SGP4  ·  github.com/aholinch/sgp4\n";
-            credits+=config.tr(L"Public IP");credits+=L"  ·  ipify.org\n";
-            credits+=L"Astronomy Engine  ·  Don Cross  ·  github.com/cosinekitty/astronomy\n";
-            credits+=L"Sky catalog  ·  D3-Celestial  ·  © 2015 Olaf Frohn  ·  BSD-3-Clause\n";
-            credits+=L"HearHam  ·  OurAirports  ·  GeoNames CC BY 4.0  ·  Natural Earth\n";
-            credits+=L"NOAA  ·  NASA  ·  USGS  ·  NIFC WFIGS  ·  RainViewer  ·  CAMS / Open-Meteo\n";
-            credits+=L"TeleGeography  ·  submarinecablemap.com  ·  IODA  ·  CAISO\n";
-            credits+=L"FAA TFR  ·  tfr.faa.gov  ·  APRS World  ·  aprs.world  ·  Wikidata CC0\n";
-            credits+=L"OpenFreeMap  ·  © OpenMapTiles  ·  © OpenStreetMap contributors  ·  openstreetmap.org/copyright\n";
-            credits+=L"Terrain  ·  Mapzen  ·  SRTM, GMTED, NED and ETOPO1  ·  registry.opendata.aws/terrain-tiles/\n";
-            credits+=L"Sea routes  ·  Eurostat / ORNL  ·  EUPL 1.2  ·  github.com/eurostat/searoute\n";
-            credits+=L"Additional sources and licenses in INSTRUMENTS.md\n";
-            credits+=L"Open Waters AIS  ·  openwaters.io/ais/  ·  Data: AISHub contributors  ·  www.aishub.net\n";
-            credits+=L"adsb.lol  ·  ODbL 1.0  ·  opendatacommons.org/licenses/odbl/1-0/\n\n";
-            if(res){
-                auto p=static_cast<const char*>(LockResource(LoadResource(module,res)));
-                if(p)for(DWORD i=0;i<SizeofResource(module,res);i++)credits.push_back(p[i]);
-            }
-            MessageBoxW(settings.window,credits.c_str(),config.tr(L"About NORAD@home"),MB_OK);
-        }else if(cmd==Hide){
+        else if(cmd==Hide){
             if(hidden)showHud();
             else {hidden=true;citation.watch(hud,false);widget.reset();KillTimer(host,Marquee);cancelReveal();if(hud)ShowWindow(hud,SW_HIDE);}
         }else if(cmd==Hold){
@@ -1107,7 +1162,17 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             break;
         case MapSaver:a.startSaver();break;
         case MapSettings:a.settings.open(hwnd,a.config);break;
+        case MapAbout:a.settings.about(hwnd,a.config);break;
+        case MapTour:showWelcome(a.monitor.window,a.config,false);break;
         case SaveWindow:a.rememberMapSize();break;
+        case RetryFeed:
+            if(lp>=0 && lp<EndMetric){a.board.retry(Metric(lp));a.update();}
+            break;
+        case EditConfig:
+            a.monitor.applyEdit(a.config);
+            a.dirty=true;SetTimer(hwnd,SaveSoon,400,nullptr);
+            if(lp)a.change();
+            break;
         case RefreshMap:
             a.rememberMapSize();
             if(a.readingWindow())a.worker.request(a.activeView(),a.displayId);
@@ -1123,7 +1188,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             if(a.mapping())a.draw();
             break;
         case ChangeDensity:
-            a.config.windowDensity=std::clamp(int(lp),10,maxDensity);
+            (a.readingWindow()?a.config.panelDensity:a.config.windowDensity)=std::clamp(int(lp),10,maxDensity);
             a.dirty=true;SetTimer(hwnd,SaveSoon,400,nullptr);
             if(a.readingWindow())a.update();
             else if(a.mapping())a.draw();
@@ -1162,6 +1227,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==OpenMap)a.openMap();
         else if(wp==StartSaver)a.startSaver();
         else if(wp==SettingsItem)a.settings.open(hwnd,a.config);
+        else if(wp==Notice)a.settings.about(hwnd,a.config);
         return 0;
     case openSettings:
         a.endSaver();
@@ -1177,6 +1243,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         else a.change();
         if(a.config.tones)sound(0);
         return 0;
+    case creditsMsg:a.showCredits();return 0;
     case testSaverMsg:a.startSaver();return 0;
     case previewMsg:if(a.mode==SaverCommand::Tray)a.preview(Metric(wp));return 0;
     case shuffleMsg:a.model.shuffleOnce(a.config.active());a.draw(true);return 0;
@@ -1236,6 +1303,14 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
     if(!local.empty())a.flightLedger=local.substr(0,local.find_last_of(L"\\/")+1)+L"norad-at-home.flight-budget";
     a.monitor.flightLedger=a.flightLedger;
     a.path=restorePreferences(settingsPath(false),local,a.config);
+    if(a.config.firstRun){
+        // Nothing is fetched until a home base is chosen. Closing the window
+        // saves nothing, so the next start asks again.
+        if(!tray)return configure?1:0;
+        if(!showWelcome(nullptr,a.config,true))return 0;
+        a.config.firstRun=false;
+        saveConfig(a.path,a.config);
+    }
     if(!local.empty()){
         auto prefix=local.substr(0,local.find_last_of(L'.'));
         a.weatherPath=prefix+L".weather.json";
@@ -1285,7 +1360,6 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
         if(tray && (wcsstr(args,L"--settings")||!a.icon))a.settings.open(a.host,a.config);
     }
     SetTimer(a.host,OneSecond,1000,nullptr);
-    if(tray)update::restarted(args);
     MSG msg{};
     while((!configure || a.settings.window) && GetMessageW(&msg,nullptr,0,0)>0){
         if(msg.message==WM_KEYDOWN && a.settings.readingList && IsChild(a.settings.readingList,msg.hwnd)){
@@ -1297,6 +1371,7 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
             }
         }
         if(a.packetWindow && IsDialogMessageW(a.packetWindow,&msg))continue;
+        if(HWND w=feedWindow();w && IsDialogMessageW(w,&msg))continue;
         if(a.settings.window&&IsDialogMessageW(a.settings.window,&msg))continue;
         TranslateMessage(&msg);DispatchMessageW(&msg);
     }
@@ -1330,7 +1405,7 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR args,int){
         CloseHandle(process);
         return ok?0:1;
     }
-    HANDLE single=tray?CreateMutexW(nullptr,FALSE,L"Local\\norad-at-home.Windshield.v1"):nullptr;
+    HANDLE single=tray?CreateMutexW(nullptr,FALSE,L"Local\\norad-custom.Windshield.v1"):nullptr;
     if(single&&GetLastError()==ERROR_ALREADY_EXISTS){
         if(HWND other=FindWindowW(hud::hostName,nullptr);other && !wcsstr(args,L"--startup")){
             DWORD pid=0;GetWindowThreadProcessId(other,&pid);AllowSetForegroundWindow(pid);
@@ -1345,7 +1420,8 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR args,int){
     ULONG_PTR token{};
     if(Gdiplus::GdiplusStartup(&token,&in,nullptr)!=Gdiplus::Ok)return 1;
     int code=hud::run(module,command,args,modulePath);
+    hud::savedFonts().clear();
     Gdiplus::GdiplusShutdown(token);
     if(single)CloseHandle(single);
-    return hud::update::finish(code);
+    return code;
 }

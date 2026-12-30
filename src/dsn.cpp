@@ -1,18 +1,13 @@
 #include "instruments.hpp"
-#ifdef __APPLE__
-#include "xml.hpp"
-#else
+#include <atomic>
 #include <shlwapi.h>
 #include <xmllite.h>
-#endif
 
 namespace hud {
 namespace {
-#ifndef __APPLE__
 struct Release {
     void operator()(IUnknown* p) const {p->Release();}
 };
-#endif
 wstring value(IXmlReader* reader){
     const wchar_t* s=nullptr;
     UINT n=0;
@@ -26,10 +21,6 @@ double number(const wstring& s){
 }
 Instrument readDsn(const string& xml,Tick utc){
     if(xml.empty() || xml.size()>256*1024)return {};
-#ifdef __APPLE__
-    auto reader=std::make_unique<IXmlReader>(xml,8);
-    auto raw=reader.get();
-#else
     std::unique_ptr<IStream,Release> input(SHCreateMemStream(
         reinterpret_cast<const BYTE*>(xml.data()),UINT(xml.size())));
     IXmlReader* raw=nullptr;
@@ -38,7 +29,6 @@ Instrument readDsn(const string& xml,Tick utc){
     if(FAILED(reader->SetProperty(XmlReaderProperty_DtdProcessing,DtdProcessing_Prohibit)) ||
        FAILED(reader->SetProperty(XmlReaderProperty_MaxElementDepth,8)) ||
        FAILED(reader->SetInput(input.get())))return {};
-#endif
     auto attribute=[&](const wchar_t* key){
         if(reader->MoveToAttributeByName(key,nullptr)!=S_OK)return wstring();
         auto text=value(raw);
@@ -114,6 +104,32 @@ Instrument readDsn(const string& xml,Tick utc){
     }
     card.links=std::move(links);
     return card;
+}
+// Names for the codes in NASA's feed. Codes that are not here show as they are.
+const Spacecraft* spacecraft(const wstring& code){
+    static const Spacecraft list[]={
+        {L"ACE",L"ACE",L"Sun-Earth L1"},{L"BEPI",L"BepiColombo",L"Mercury mission"},{L"CHDR",L"Chandra",L"Earth orbit"},
+        {L"DSCO",L"DSCOVR",L"Sun-Earth L1"},{L"EMM",L"Hope",L"Mars orbit"},{L"EUCL",L"Euclid",L"Sun-Earth L2"},
+        {L"EURC",L"Europa Clipper",L"Jupiter mission"},{L"HERA",L"Hera",L"Asteroid mission"},{L"HYB2",L"Hayabusa2",L"Asteroid mission"},
+        {L"IMAP",L"IMAP",L"Sun-Earth L1"},{L"JNO",L"Juno",L"Jupiter orbit"},{L"JUICE",L"JUICE",L"Jupiter mission"},
+        {L"JWST",L"James Webb",L"Sun-Earth L2"},{L"KPLO",L"Danuri",L"Moon orbit"},{L"LRO",L"Lunar Recon",L"Moon orbit"},
+        {L"LUCY",L"Lucy",L"Asteroid mission"},{L"M01O",L"Mars Odyssey",L"Mars orbit"},{L"M20",L"Perseverance",L"Mars surface"},
+        {L"MEX",L"Mars Express",L"Mars orbit"},{L"MMS1",L"MMS 1",L"Earth orbit"},{L"MMS2",L"MMS 2",L"Earth orbit"},
+        {L"MMS3",L"MMS 3",L"Earth orbit"},{L"MMS4",L"MMS 4",L"Earth orbit"},{L"MRO",L"Mars Recon",L"Mars orbit"},
+        {L"MSL",L"Curiosity",L"Mars surface"},{L"MVN",L"MAVEN",L"Mars orbit"},{L"NHPC",L"New Horizons",L"Kuiper Belt"},
+        {L"ORX",L"OSIRIS-APEX",L"Asteroid mission"},{L"PSYC",L"Psyche",L"Asteroid mission"},{L"RST",L"Roman",L"Space telescope"},
+        {L"SOHO",L"SOHO",L"Sun-Earth L1"},{L"SPP",L"Parker Probe",L"Sun orbit"},{L"STA",L"STEREO-A",L"Sun orbit"},
+        {L"TESS",L"TESS",L"Earth orbit"},{L"TGO",L"ExoMars TGO",L"Mars orbit"},{L"THB",L"ARTEMIS P1",L"Moon orbit"},
+        {L"THC",L"ARTEMIS P2",L"Moon orbit"},{L"VGR1",L"Voyager 1",L"Interstellar space"},{L"VGR2",L"Voyager 2",L"Interstellar space"},
+        {L"WIND",L"Wind",L"Sun-Earth L1"},
+    };
+    for(auto& item:list)if(code==item.code)return &item;
+    return nullptr;
+}
+void RadarFrame::keep(vector<uint32_t>&& pixels){
+    static std::atomic<unsigned> serial{0};
+    blank=std::all_of(pixels.begin(),pixels.end(),[](uint32_t p){return !(p>>24);});
+    image=std::make_shared<const vector<uint32_t>>(std::move(pixels));id=++serial;
 }
 void appendDsnHistory(Instrument& current,const Instrument& previous){
     if(current.stamp<previous.stamp || current.stamp-previous.stamp>600)return;

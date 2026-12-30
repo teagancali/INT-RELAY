@@ -4,7 +4,7 @@
 namespace hud {
 namespace {
 constexpr wchar_t argument[]=L"--startup";
-constexpr wchar_t description[]=L"NORAD@home";
+constexpr wchar_t description[]=L"INT RELAY";
 enum class State { Missing, Current, Moved, Conflict };
 
 // Resolve the shortcut itself rather than storing a second flag in the
@@ -47,7 +47,7 @@ StartupShortcut StartupShortcut::currentUser(){
     if(!n || n>=MAX_PATH)return {};
     PWSTR folder=nullptr;
     if(FAILED(SHGetKnownFolderPath(FOLDERID_Startup,KF_FLAG_DEFAULT,nullptr,&folder)))return {};
-    StartupShortcut result{wstring(folder)+L"\\NORAD@home.lnk",exe};
+    StartupShortcut result{wstring(folder)+L"\\INT RELAY.lnk",exe};
     StartupShortcut old{wstring(folder)+L"\\Evangelion HUD.lnk",wstring(exe)};
     CoTaskMemFree(folder);
     old.executable=old.executable.substr(0,old.executable.find_last_of(L"\\/")+1)+L"EvangelionHUD.exe";

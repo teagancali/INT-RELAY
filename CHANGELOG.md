@@ -1,0 +1,16 @@
+# INT RELAY versions
+
+How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and add an entry here.
+
+## 0.5.0 (2026-12-29)
+
+First numbered version. Built on NORAD@home 1.30.0, with these changes:
+
+- Dashboard: panels you can move and resize, saved layouts, a lock, undo, and redrawn weather, radar, Deep Space Network, news and traffic panels with smooth motion
+- Map: Local, National and World views, worldwide flights, a military filter, category highlights, saved places, replay and event history
+- Newswire page, prediction market odds, economic calendar and travel advisories
+- Local, world, conflict and cyber news from known outlets, with a feed editor
+- Lightning, night mode, full view and a true black background
+- A welcome screen that asks for your home base, and a quick tour (File menu)
+- Lower processor use, and the Mac version and old updater removed
+- INT RELAY name and icon, its own version number and an About page

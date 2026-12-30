@@ -50,6 +50,14 @@ struct LastFix {
     std::shared_ptr<const Contact> item;
 };
 using RecentFixes=std::shared_ptr<const vector<LastFix>>;
+// Custom build: where a vehicle was at the replayed moment. The last point
+// is that position, the ones before it are its trail.
+struct PastTrack {
+    struct Point {Tick stamp;float lat,lon,heading;};
+    Metric type;
+    std::shared_ptr<const Contact> item;
+    vector<Point> path;
+};
 // Full-size maps share immutable coverage masks with the tile workers.
 struct StreetRaster {
     int width=0,height=0;
@@ -65,6 +73,7 @@ struct StreetRaster {
 };
 // The view shares the original pixels. Only a change of center needs a
 // projection mesh, reused by the map worker and the mouse-drag preview.
+unsigned blackGround(unsigned rgb); // The color a map pixel gets with True black on.
 struct RasterView {
     struct Point {float x,y;};
     std::shared_ptr<const StreetRaster> source;
@@ -92,10 +101,13 @@ struct ManualMap {
     std::shared_ptr<BulletinHistory> bulletins=std::make_shared<BulletinHistory>();
     std::shared_ptr<const StreetRaster> streets,contours;
     RecentFixes recent{};
+    Tick replayAt=0; // Zero while the map is live.
+    std::shared_ptr<const vector<PastTrack>> past{};
     static constexpr double homeRadius=homeMapMiles;
     double miles=homeRadius;
     float dpi=1;
     Metric layer=Count;
+    Metric spot=Count; // The category picked out in the side list. The rest fades.
     Place startingCity; // Stays at its geographic position while the camera moves.
     MapKey selected;
     Place namedPin;
@@ -126,9 +138,7 @@ struct MapPicks {
         MapKey key;
         bool responder=false,unmeasuredFire=false;
         Glyph glyph=Glyph::Generic;
-#ifndef __APPLE__
         void highlight(HDC dc,float x,float y,float size,bool scope) const;
-#endif
     };
     vector<Mark> marks;
     vector<std::pair<RECT,Mark>> callouts;
@@ -147,6 +157,9 @@ struct MapPicks {
     double lat=0,lon=0,miles=0;
     float unit=1;
     int band=0;
+    // The event history box, and the map underneath it.
+    RECT logBox{};
+    vector<uint32_t> logUnder;
     void drawNeighbors(vector<uint32_t>& pixels,double scale) const;
     RECT plot{};
     const Mark* nearest(float x,float y,float tolerance) const;
@@ -175,6 +188,7 @@ struct FullMapView {
             double speed=0,age=0,blend=0;
             static constexpr double horizon=2*FlightGrid::windowPoll/1000.+5.;
         } flight{};
+        double airHorizon=AirMotion::horizon; // Longer for the worldwide feed.
         bool projecting()const{return flight.speed>0;}
         MapKey key() const;
         double remaining(Tick now) const;
@@ -197,13 +211,20 @@ struct FullMapView {
     struct CableSegment {float x,y,xx,yy;};
     vector<CableSegment> routes;
     void prepareRoutes();
-    vector<uint32_t> radar;
+    RadarFrame radar;
     double radarRange=0;
     std::shared_ptr<const AirField> pollution,clouds;
     std::shared_ptr<const RegionalLayers::Boundaries> boundaries;
     Tick pollutionAt=0;
     std::array<Metric,3> upcoming{Count,Count,Count},priorQueue{Count,Count,Count};
     MapLayer base;
+    // Finished terrain, weather and streets for a camera that stands still.
+    struct Ground {
+        vector<double> key;
+        std::shared_ptr<const void> held[5]; // Keeps the addresses in the key unique.
+        vector<uint32_t> pixels;
+    } ground;
+    vector<double> groundKey() const;
     std::shared_ptr<const MapLayer> vicinity;
     void prepareVicinity(MapPicks& picks);
     // One camera for the entire station stop, independent of live marker updates.
@@ -243,6 +264,7 @@ struct FullMapView {
     std::map<wstring,Cue> played;
     Tick nextCue=0,nextNews=0;
     bool animatingCard=false;
+    int trackInterval=33333; // Microseconds until something has visibly moved.
     double cueRadius=0;
     std::minstd_rand cueRandom{unsigned(GetTickCount64())};
     vector<CommentCard> comments;
@@ -278,6 +300,11 @@ struct FullMapView {
     bool selectContact(Tick now);
     bool beginLayer(Metric id,Tick now);
     void zoomTo(double goal,Tick now);
+    std::shared_ptr<const SessionLog> log;
+    bool wideAir=false;
+    static constexpr int logWidth=352,logRow=15;
+    int logRows()const{return !log || log->entries.empty() || mapWidth<760*unit || mapHeight<400*unit?0:mapHeight<620*unit?5:8;}
+    int logHeight()const{return logRows()?27+logRows()*logRow:0;}
     void collect(const Model& model,const Config& c,Tick utc,Tick now,bool forSearch=false);
     void resize(int w,int h,int stripCount,int cell=0,bool multipleRows=false);
     void advance(Tick now);

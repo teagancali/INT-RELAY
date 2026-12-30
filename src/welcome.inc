@@ -1,0 +1,230 @@
+// The first start: pick a home base, then a one-page tour. Included by
+// settings.cpp. File > Quick tour opens the tour alone.
+NewsFeed cityFeed(const Place& home){
+    // A search feed for the chosen city, so local news works anywhere. It can
+    // be switched off or removed like any other feed.
+    auto state=home.region.substr(std::min(home.region.size(),size_t(2)));
+    state=state.substr(0,state.find(L','));
+    std::string bytes;
+    const auto text=L"\""+home.name+L"\" "+(state.size()>2?state+L" ":L"")+L"-obituary when:2d";
+    bytes.resize(WideCharToMultiByte(CP_UTF8,0,text.c_str(),int(text.size()),nullptr,0,nullptr,nullptr));
+    WideCharToMultiByte(CP_UTF8,0,text.c_str(),int(text.size()),bytes.data(),int(bytes.size()),nullptr,nullptr);
+    wstring query;
+    for(unsigned char ch:bytes)
+        if(ch<128 && isalnum(ch))query+=wchar_t(ch);
+        else query+=format(L"%%%02X",unsigned(ch));
+    return {home.name.substr(0,40)+L" news",L"https://news.google.com/rss/search?q="+query+L"&hl=en-US&gl=US&ceid=US%3Aen",NewsFeed::Local,true,home};
+}
+void settleHome(Config& c,const Place& home){
+    c.place=home;
+    c.places={{home,60}};
+    const auto& r=home.region;
+    c.fahrenheit=r.size()>=4 && r.compare(r.size()-4,4,L", US")==0;
+    c.feeds.insert(c.feeds.begin(),cityFeed(home));
+}
+namespace {
+constexpr wchar_t welcomeClass[]=L"norad-custom.Welcome";
+struct Welcome {
+    enum {Query=10,Find,Cities,Next,Back};
+    HWND window=nullptr;
+    Config* cfg=nullptr;
+    int dpi=96;
+    bool tour=false,first=true,done=false,open=false;
+    HFONT ui=nullptr,bold=nullptr,large=nullptr;
+    HBRUSH back=nullptr,field=nullptr;
+    vector<Place> found;
+    std::future<Report> search;
+    wstring note;
+    int px(int v)const{return MulDiv(v,dpi,96);}
+    HWND item(int id)const{return GetDlgItem(window,id);}
+    void say(wstring s){note=std::move(s);InvalidateRect(window,nullptr,FALSE);}
+    void show(){
+        for(int id:{Query,Find,Cities})ShowWindow(item(id),tour?SW_HIDE:SW_SHOW);
+        ShowWindow(item(Back),tour && first?SW_SHOW:SW_HIDE);
+        ShowWindow(item(Next),SW_SHOW);
+        SetWindowTextW(item(Next),!tour?L"Next":first?L"Start":L"Done");
+        EnableWindow(item(Next),tour || picked()>=0);
+        SetFocus(item(tour?Next:Query));
+        InvalidateRect(window,nullptr,TRUE);
+    }
+    int picked()const{
+        int i=int(SendMessageW(item(Cities),LB_GETCURSEL,0,0));
+        return i>=0 && i<int(found.size())?i:-1;
+    }
+    void look(){
+        if(search.valid())return;
+        wchar_t text[101]{};GetWindowTextW(item(Query),text,101);
+        if(!wcspbrk(text,L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") && *text<128){say(L"Type a city or postal code first.");return;}
+        search=std::async(std::launch::async,searchPlaces,wstring(text),cfg->language);
+        SetTimer(window,1,100,nullptr);
+        say(L"Searching…");
+    }
+    void results(){
+        if(!search.valid() || search.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+        KillTimer(window,1);
+        Report reply;try{reply=search.get();}catch(...){reply.error=L"Search failed. Check your internet connection.";}
+        found=std::move(reply.matches);
+        SendMessageW(item(Cities),LB_RESETCONTENT,0,0);
+        for(auto& p:found)SendMessageW(item(Cities),LB_ADDSTRING,0,LPARAM((p.name+p.region).c_str()));
+        if(!found.empty()){SendMessageW(item(Cities),LB_SETCURSEL,0,0);SetFocus(item(Cities));}
+        EnableWindow(item(Next),!found.empty());
+        say(found.empty()?reply.error:L"Choose your city in the list, then Next.");
+    }
+    void next(){
+        if(tour){done=true;DestroyWindow(window);return;}
+        if(picked()<0)return;
+        tour=true;show();
+    }
+    void build(){
+        LOGFONTW font{};font.lfHeight=-px(14);font.lfWeight=FW_NORMAL;font.lfQuality=CLEARTYPE_QUALITY;
+        wcscpy_s(font.lfFaceName,L"Segoe UI");
+        ui=CreateFontIndirectW(&font);font.lfWeight=FW_SEMIBOLD;bold=CreateFontIndirectW(&font);
+        font.lfHeight=-px(24);large=CreateFontIndirectW(&font);
+        back=CreateSolidBrush(bg);field=CreateSolidBrush(panel);
+        auto make=[&](const wchar_t* cls,int id,const wchar_t* s,int x,int y,int w,int h,DWORD style){
+            auto c=CreateWindowExW(0,cls,s,WS_CHILD|WS_TABSTOP|style,px(x),px(y),px(w),px(h),window,HMENU(INT_PTR(id)),GetModuleHandleW(nullptr),nullptr);
+            SendMessageW(c,WM_SETFONT,WPARAM(ui),FALSE);
+            return c;
+        };
+        auto query=make(L"EDIT",Query,L"",32,178,386,30,WS_BORDER|ES_AUTOHSCROLL);
+        SendMessageW(query,EM_SETLIMITTEXT,100,0);
+        SendMessageW(query,EM_SETCUEBANNER,TRUE,LPARAM(L"City or postal code"));
+        make(L"BUTTON",Find,L"Search",430,176,118,34,BS_OWNERDRAW);
+        auto list=make(L"LISTBOX",Cities,L"",32,222,516,170,WS_VSCROLL|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|LBS_HASSTRINGS);
+        SetWindowTheme(list,L"DarkMode_Explorer",nullptr);
+        SendMessageW(list,LB_SETITEMHEIGHT,0,px(26));
+        make(L"BUTTON",Back,L"Back",32,478,100,36,BS_OWNERDRAW);
+        make(L"BUTTON",Next,L"Next",430,478,118,36,BS_OWNERDRAW);
+        show();
+    }
+    void paintButton(const DRAWITEMSTRUCT& d){
+        RECT r=d.rcItem;
+        fill(d.hDC,r,bg);
+        const bool off=d.itemState&ODS_DISABLED,main=d.CtlID==Next && !off;
+        {
+            ControlPaint paint(d.hDC);
+            paint.rounded(0,0,float(r.right),float(r.bottom),float(px(6)),off?panel:main?RGB(38,112,140):d.itemState&ODS_SELECTED?RGB(46,48,52):buttonFace);
+        }
+        wchar_t s[60]{};GetWindowTextW(d.hwndItem,s,60);
+        SetBkMode(d.hDC,TRANSPARENT);SetTextColor(d.hDC,off?RGB(110,115,124):fg);
+        auto old=SelectObject(d.hDC,bold);
+        DrawTextW(d.hDC,s,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_CENTER);
+        if(d.itemState&ODS_FOCUS && !(d.itemState&ODS_NOFOCUSRECT)){InflateRect(&r,-3,-3);DrawFocusRect(d.hDC,&r);}
+        SelectObject(d.hDC,old);
+    }
+    void paint(HDC dc){
+        RECT all{};GetClientRect(window,&all);fill(dc,all,bg);
+        SetBkMode(dc,TRANSPARENT);
+        auto old=SelectObject(dc,ui);
+        auto text=[&](HFONT font,COLORREF color,const wstring& s,int x,int y,int w,int h){
+            SelectObject(dc,font);SetTextColor(dc,color);
+            RECT r{px(x),px(y),px(x+w),px(y+h)};
+            DrawTextW(dc,s.c_str(),-1,&r,DT_WORDBREAK|DT_NOPREFIX);
+        };
+        if(!tour){
+            auto icon=HICON(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(100),IMAGE_ICON,px(56),px(56),LR_SHARED));
+            DrawIconEx(dc,px(32),px(26),icon,px(56),px(56),0,nullptr,DI_NORMAL);
+            text(large,fg,L"Welcome to INT RELAY",104,26,444,34);
+            text(ui,muted,L"Live public data on a map, a dashboard and a newswire.",104,60,444,24);
+            text(bold,fg,L"Where is your home base?",32,108,516,22);
+            text(ui,muted,L"Weather, flights, ships, satellites and local news center on it. You can change it any time in Settings.",32,130,516,42);
+            text(ui,fg,note,32,402,516,22);
+            text(ui,muted,L"Your choice is saved on this PC. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
+        }else{
+            text(large,fg,L"A quick tour",32,24,516,34);
+            constexpr const wchar_t* lines[][2]{
+                {L"Map",L"Planes, ships, fires, quakes and news around you. Switch between Local, National and World at the top, and click anything for details."},
+                {L"Dashboard",L"Live panels. Drag a panel to move it and drag its edge to resize it. Lock keeps everything where you put it."},
+                {L"Newswire",L"Headlines, prediction market odds, the economic calendar and travel advisories. Click a feed on the left to switch it off."},
+                {L"Save your views",L"The + at the top saves a place on the map or a layout on the Dashboard."},
+                {L"Make it yours",L"Settings has the readings, news feeds, units, colors and screen saver. Night dims the screen, and F11 fills it."}};
+            int y=74;
+            for(auto& line:lines){
+                RECT mark{px(32),px(y+3),px(35),px(y+58)};fill(dc,mark,RGB(86,210,245));
+                text(bold,fg,line[0],48,y,500,22);
+                text(ui,muted,line[1],48,y+21,500,42);
+                y+=78;
+            }
+        }
+        SelectObject(dc,old);
+    }
+    static LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+        auto* self=reinterpret_cast<Welcome*>(GetWindowLongPtrW(w,GWLP_USERDATA));
+        if(msg==WM_NCCREATE){
+            self=static_cast<Welcome*>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);
+            self->window=w;SetWindowLongPtrW(w,GWLP_USERDATA,LONG_PTR(self));
+        }
+        if(!self)return DefWindowProcW(w,msg,wp,lp);
+        switch(msg){
+        case WM_CREATE:self->build();return 0;
+        case WM_TIMER:self->results();return 0;
+        case WM_ERASEBKGND:return 1;
+        case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:
+            SetTextColor(HDC(wp),fg);SetBkColor(HDC(wp),panel);return LRESULT(self->field);
+        case WM_CTLCOLORBTN:return LRESULT(self->back);
+        case WM_DRAWITEM:self->paintButton(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));return TRUE;
+        case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(w,&ps);self->paint(dc);EndPaint(w,&ps);return 0;}
+        case WM_COMMAND:
+            switch(LOWORD(wp)){
+            case Find:self->look();break;
+            case Next:self->next();break;
+            case Back:self->tour=false;self->show();break;
+            case Cities:
+                if(HIWORD(wp)==LBN_SELCHANGE)EnableWindow(self->item(Next),self->picked()>=0);
+                else if(HIWORD(wp)==LBN_DBLCLK)self->next();
+                break;
+            case IDOK:
+                if(GetFocus()==self->item(Query) || GetFocus()==self->item(Find))self->look();
+                else if(GetFocus()==self->item(Back)){self->tour=false;self->show();}
+                else self->next();
+                break;
+            case IDCANCEL:DestroyWindow(w);break;
+            }
+            return 0;
+        case WM_CLOSE:DestroyWindow(w);return 0;
+        case WM_DESTROY:
+            for(HGDIOBJ o:{HGDIOBJ(self->ui),HGDIOBJ(self->bold),HGDIOBJ(self->large),HGDIOBJ(self->back),HGDIOBJ(self->field)})DeleteObject(o);
+            self->open=false;return 0;
+        case WM_NCDESTROY:self->window=nullptr;break;
+        }
+        return DefWindowProcW(w,msg,wp,lp);
+    }
+    bool run(HWND parent,Config& c,bool setup){
+        if(window){SetForegroundWindow(window);return false;}
+        cfg=&c;first=setup;tour=!setup;done=false;found.clear();note.clear();
+        auto instance=GetModuleHandleW(nullptr);
+        WNDCLASSW wc{};
+        wc.hInstance=instance;wc.lpszClassName=welcomeClass;wc.lpfnWndProc=procedure;
+        wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(100));
+        RegisterClassW(&wc);
+        const auto list=screens();
+        if(list.empty())return false;
+        auto area=list.front().work;dpi=int(list.front().dpi);
+        if(parent){dpi=int(GetDpiForWindow(parent));GetWindowRect(parent,&area);}
+        DWORD style=WS_CAPTION|WS_SYSMENU|WS_CLIPCHILDREN;
+        RECT size{0,0,px(580),px(530)};
+        AdjustWindowRectExForDpi(&size,style,FALSE,0,dpi);
+        int w=size.right-size.left,h=size.bottom-size.top;
+        CreateWindowExW(0,welcomeClass,L"INT RELAY",style,(area.left+area.right-w)/2,(area.top+area.bottom-h)/2,w,h,parent,nullptr,instance,this);
+        if(!window)return false;
+        BOOL dark=TRUE;DwmSetWindowAttribute(window,20,&dark,sizeof dark);
+        open=true;
+        SetWindowPos(window,HWND_TOP,0,0,0,0,SWP_SHOWWINDOW|SWP_NOMOVE|SWP_NOSIZE);
+        SetForegroundWindow(window);
+        SetFocus(item(tour?Next:Query));
+        const auto home=[&]{return found.empty()?Place{}:found[size_t(std::max(0,choice))];};
+        MSG msg{};
+        while(open){
+            const int got=GetMessageW(&msg,nullptr,0,0);
+            if(got<=0){PostQuitMessage(int(msg.wParam));if(window)DestroyWindow(window);return false;}
+            if(window && !tour)choice=picked();
+            if(!IsDialogMessageW(window,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
+        }
+        if(setup && done)settleHome(c,home());
+        return done;
+    }
+    int choice=-1;
+};
+Welcome welcome;
+}
+bool showWelcome(HWND parent,Config& c,bool setup){return welcome.run(parent,c,setup);}

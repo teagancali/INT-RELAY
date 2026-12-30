@@ -1,7 +1,5 @@
 #include "instruments.hpp"
-#ifndef __APPLE__
 #include <mmsystem.h>
-#endif
 #include <mutex>
 #include <set>
 
@@ -173,6 +171,10 @@ Place offsetPlace(const Place& origin,double east,double north){
     return {format(L"%.3f°%lc  %.3f°%lc",std::abs(lat),lat<0?L'S':L'N',
                    std::abs(lon),lon<0?L'W':L'E'),lat,lon};
 }
+unsigned MapArea::worldCell(double miles,double bearing)const{
+    auto [lat,lon]=coordinatesAtOffset({L"",WorldMap::lat,WorldMap::lon},miles*std::sin(bearing*deg),miles*std::cos(bearing*deg));
+    return cell(WorldMap::east(lon),WorldMap::north(lat));
+}
 void relocateReport(const Place& from,const Place& to,double& miles,double& bearing){
     double angle=bearing*deg;
     auto [lat,lon]=coordinatesAtOffset(from,miles*std::sin(angle),miles*std::cos(angle));
@@ -315,11 +317,7 @@ void sound(int kind){
         }
         return out;
     }();
-#ifdef __APPLE__
-    mac::play(&tones[kind],sizeof(Wave));
-#else
     PlaySoundW(reinterpret_cast<LPCWSTR>(&tones[kind]),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT|SND_NOSTOP);
-#endif
 }
 #include "receipts.inc"
 void Instruments::show(Model& m,Metric id,Tick tick){
@@ -482,6 +480,56 @@ static unsigned mapPoll(Metric id){
 
 // Reconsider feeds affected by a move or a new switch. Track failed
 // attempts too, so toggling cannot bypass a provider cooldown.
+bool Instruments::network(Metric feed){
+    return !hardware(feed) && feed!=Zulu && feed!=EventLog && feed!=Parks && feed!=CrewStations && feed!=AirEmergency &&
+           feed!=Moon && feed!=StarChart && feed!=Repeater && feed!=RadioWx && feed!=Plants && feed!=Iss;
+}
+// The Readings page shows the last good answer, marked as old, while its
+// provider cannot be reached. A valid empty answer still clears a panel.
+bool Instruments::keepLate(const Config& c,Metric id,Tick utc) const{
+    Metric feed=channel(id).feed;
+    if(!c.keepOld || !network(feed) || !received[id] || utc>=received[id]+86400)return false;
+    return failedRequests[feed] || due[feed]<=utc || std::any_of(tasks.begin(),tasks.end(),[&](const Task& t){
+        return t.feed==feed && t.work.valid();});
+}
+void Instruments::markLate(Model& m,const Config& c,Tick utc){
+    m.late.clear();
+    if(!c.keepOld)return;
+    for(const auto& spec:channels){
+        auto it=m.instruments.find(spec.id);
+        if(!c.on(spec.id) || it==m.instruments.end() || it->second.offline || !network(spec.feed))continue;
+        Tick since=received[spec.id];
+        if(!since || !failedRequests[spec.feed] || utc<since+std::max<Tick>(600,spec.seconds*2))continue;
+        bool busy=std::any_of(tasks.begin(),tasks.end(),[&](const Task& t){return t.feed==spec.feed && t.work.valid();});
+        m.late[spec.id]={since,busy || manualChecks[spec.feed]};
+    }
+}
+void Instruments::retry(Metric id){
+    if(!extra(id))return;
+    due[channel(id).feed]=0;manualChecks.set(channel(id).feed);
+}
+void Instruments::park(const Series& views){
+    if(!place.valid())return;
+    auto& p=parked[wasBrowsing];
+    p.place=place;p.filter=filters;p.range=shownRange;p.views=views;
+    p.due=due;p.expires=expires;p.received=received;p.coverage=newsCoverage;p.notices=notices;
+}
+void Instruments::unpark(Series& views,const Config& c,Tick utc){
+    auto p=std::move(parked[c.browsingMap]);
+    parked[c.browsingMap]={};
+    if(!p.place.valid() || p.place.lat!=place.lat || p.place.lon!=place.lon || p.filter!=filters ||
+       (c.browsingMap && std::abs(p.range-c.windowRadius)>.5))return;
+    for(auto& [id,v]:p.views){
+        if(v.offline || v.empty() || utc>=p.expires[id])continue;
+        auto now=views.find(id);
+        if(now!=views.end() && (areaNews(id)?!now->second.points.empty():!now->second.empty()))continue;
+        const auto feed=channel(id).feed;
+        due[feed]=p.due[feed];
+        expires[id]=p.expires[id];received[id]=p.received[id];notices[id]=std::move(p.notices[id]);
+        if(areaNews(id))newsCoverage[id]=p.coverage[id];
+        views[id]=std::move(v);
+    }
+}
 void Instruments::refreshMapFeeds(const Config& c,Tick utc,bool moved){
     ReadingSet enabled;
     if(moved || !c.browsingMap)waitingForArea.reset();
@@ -567,6 +615,8 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
         }
         due[id]=0;notices[id].clear();
     };
+    const bool switched=c.browsingMap!=wasBrowsing;
+    if(switched)park(views);
     const bool moved=place.valid() && (place.lat!=c.place.lat || place.lon!=c.place.lon);
     const unsigned filter=c.radioModes+32*c.radioBands+unsigned(c.fahrenheit)*512;
     if(c.place.lat!=place.lat || c.place.lon!=place.lon || !place.valid()){
@@ -611,6 +661,17 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
         // A widget cannot borrow a wider viewport's local results.
         for(auto id:{LocalNews,GoogleNews})if(localNewsMiles(c)!=newsCoverage[id])resetLocalNews(id);
         if(!c.browsingMap)views.erase(RoadCameras);
+        unpark(views,c,utc);
+    }
+    shownRange=c.windowRadius;
+    // A change to the news feeds in Settings shows at once.
+    wstring feedNow;
+    for(const auto& f:c.feeds)if(f.on)feedNow+=f.name+L"|"+f.url+format(L"|%d|%.3f,%.3f\n",f.topic,f.area.lat,f.area.lon);
+    if(feedNow!=feedList){
+        if(!feedList.empty())for(auto id:{LocalNews,WorldNews,CyberNews,ConflictNews}){
+            views.erase(id);due[id]=0;notices[id]=c.tr(L"Updating…");
+        }
+        feedList=feedNow;
     }
     panned=c.mapPanned;
     refreshMapFeeds(c,utc,moved);
@@ -627,6 +688,7 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             if(found!=result.end() && found->second.offline){
                 notices[id]=c.tr(found->second.headline);
                 if(newsReading(id) && views.count(id) && utc<expires[id])continue;
+                if(c.keepOld && network(feed) && received[id] && utc<received[id]+86400 && views.count(id))continue;
                 if(!c.browsingMap || !mapSource(id) || !views.count(id) || utc>=expires[id])views.erase(id);
                 continue;
             }
@@ -681,13 +743,15 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             expires[id]=newsReading(id)?utc+storyLifetime:
                 ((id==Dsn || id==PollutionMap)?v.stamp:utc)+std::max<unsigned>(8,spec.seconds*2);
             notices[id]=c.timeLabel(v.stamp==1?utc:v.stamp)+L"  "+spec.source;
+            received[id]=utc;
             views[id]=std::move(v);
         }
     };
     for(auto& task:tasks)if(ready(task.work)){
         Series result;
         try{result=task.work.get();}catch(...){}
-        if(areaNews(task.feed) && !c.browsingMap && newsCoverage[task.feed]!=50){due[task.feed]=0;continue;}
+        // An answer for the map's wide area must not replace the local list.
+        if(areaNews(task.feed) && !c.browsingMap && (newsCoverage[task.feed]!=50 || task.browsing)){due[task.feed]=0;continue;}
         if(task.browsing!=c.browsingMap && (sampleReach(task.feed) || task.feed==Repeater ||
            task.feed==RadioWx || task.feed==Plants || task.feed==FlightRestrictions)){
             due[task.feed]=0;continue;
@@ -697,6 +761,13 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             if(!areaNews(task.feed) || newsCoverage[task.feed]==localNewsMiles(c))waitingForArea.reset(task.feed);
             auto item=result.find(task.feed);
             failedRequests.set(task.feed,item!=result.end() && item->second.offline);
+            // Try a failed source again soon, then less often. The normal
+            // interval of a slow feed could leave a gap of hours.
+            if(!failedRequests[task.feed])failures[task.feed]=0;
+            else if(c.keepOld){
+                due[task.feed]=std::min(due[task.feed],utc+std::min<Tick>(900,Tick(60)<<std::min<int>(4,failures[task.feed])));
+                if(failures[task.feed]<250)++failures[task.feed];
+            }
             publish(std::move(result),task.feed);
         }else if(c.browsingMap && task.origin.valid() &&
                  (task.origin.lat!=place.lat || task.origin.lon!=place.lon)){
@@ -805,15 +876,16 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
                              L"Updating orbits…":L"Orbits unavailable");
         }
     }
+    if(!m.session || logChanged)m.session=std::make_shared<const SessionLog>(events);
     if(c.on(EventLog)){
         auto& log=views[EventLog];
         if(logChanged || !log.session){
             log.kind=Instrument::Table;
-            log.session=std::make_shared<const SessionLog>(events);
+            log.session=m.session;
             log.stamp=events.entries.front().utc;
-            logChanged=false;
         }
     }
+    logChanged=false;
     for(auto it=views.begin();it!=views.end();){
         auto id=it->first;auto& v=it->second;
         // Modes only change visibility. Retain fresh samples across mode changes
@@ -823,7 +895,7 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
         bool refreshing=c.browsingMap && mapSource(id) && c.on(id) && expires[id] &&
             utc>=expires[id] && utc<expires[id]+30 && std::any_of(tasks.begin(),tasks.end(),
                 [&](const auto& task){return task.feed==channel(id).feed && task.work.valid();});
-        if((v.offline && id!=requested && !c.locks[id]) || (expires[id] && utc>=expires[id] && !v.offline && !refreshing)){
+        if((v.offline && id!=requested && !c.locks[id]) || (expires[id] && utc>=expires[id] && !v.offline && !refreshing && !keepLate(c,id,utc))){
             it=views.erase(it);continue;
         }
         if(v.alertUntil && utc>v.alertUntil)v.warning=false;
@@ -853,6 +925,7 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
         }
         ++it;
     }
+    markLate(m,c,utc);
     if(auto it=views.find(Iss);c.on(Iss) && it!=views.end()){
         auto t=it->second.deadline;
         if(t>utc && t-utc<=300 && seen[Iss]!=std::to_wstring(t)){
@@ -945,13 +1018,8 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             sweeps[target].next(c,target,12450); // Remember the local catalog footprint for zoom changes.
         if(c.browsingMap && sampleReach(target)>0){
             bool privateRadio=target==Aprs &&
-#ifdef __APPLE__
-                (std::filesystem::exists(mac::path(telemetryPath()+L"aprs-call.txt")) ||
-                 std::filesystem::exists(mac::path(telemetryPath()+L"aprs.csv")));
-#else
                 (GetFileAttributesW((telemetryPath()+L"aprs-call.txt").c_str())!=INVALID_FILE_ATTRIBUTES ||
                  GetFileAttributesW((telemetryPath()+L"aprs.csv").c_str())!=INVALID_FILE_ATTRIBUTES);
-#endif
             if(!privateRadio)request.place=sweeps[target].next(c,target,sampleReach(target));
         }
         request.newsSweep=sweep;

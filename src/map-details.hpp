@@ -2,12 +2,7 @@
 #include "full-map.hpp"
 
 namespace hud {
-#ifdef __APPLE__
-// AppKit schedules frames on the render queue, including tile completions.
-using MapHost=void*;
-#else
 using MapHost=HWND;
-#endif
 struct StreetLoader;
 struct ContourLoader;
 
@@ -20,12 +15,10 @@ struct MapDetails {
     void stop(MapHost window,ManualMap& map);
 private:
     static void timer(MapHost window,int id,int ms=0){
-#ifndef __APPLE__
         if(window){
             if(ms)SetTimer(window,id,ms,nullptr);
             else KillTimer(window,id);
         }
-#endif
     }
     void stopStreets(MapHost window,ManualMap& map);
     void stopContours(MapHost window,ManualMap& map);

@@ -52,7 +52,7 @@ inline wstring sources(Metric id){
     case Satellites:case CrewStations:return L"CelesTrak / SGP4";
     case LaunchBar:return L"Launch Library 2";
     case Radar:return L"RainViewer / Open-Meteo";
-    case LocalNews:return L"FairGazette / regional RSS";
+    case LocalNews:return L"Regional RSS";
     case GoogleNews:return L"Google News RSS · personal use";
     default:return extra(id)?channel(id).source:L"";
     }

@@ -12,11 +12,9 @@
         const bool air=id==PollutionMap && view.pollution;
         auto note=active && id==Aprs?active->item.aprs.get():nullptr;
         auto face=c.language==Language::English?L"Segoe UI Variable Text":c.locale().font;
-        Font normal(face,14.f,FontStyleRegular,UnitPixel);
-        Font small(face,12.6f,FontStyleRegular,UnitPixel);
-        Font heading(face,14.f,FontStyleBold,UnitPixel);
-        Font nameFont(face,18.f,FontStyleBold,UnitPixel);
-        auto text=[&](const wstring& value,Font& font,Color color,float x,float y,float width,
+        const SavedFont held[]{savedFont(face,14.f),savedFont(face,12.6f),savedFont(face,14.f,FontStyleBold),savedFont(face,18.f,FontStyleBold)};
+        const Font &normal=*held[0],&small=*held[1],&heading=*held[2],&nameFont=*held[3];
+        auto text=[&](const wstring& value,const Font& font,Color color,float x,float y,float width,
                       bool right=false,float height=21.f){
             if(value.empty() || width<=0)return;
             StringFormat fmt;
@@ -61,7 +59,7 @@
             description=c.tr(local.airCategory());
         }
         float y=38;
-        auto paragraph=[&](const wstring& value,Font& font,Color color,float maxHeight){
+        auto paragraph=[&](const wstring& value,const Font& font,Color color,float maxHeight){
             StringFormat fmt;
             fmt.SetTrimming(StringTrimmingEllipsisCharacter);
             fmt.SetFormatFlags(StringFormatFlagsLineLimit);
@@ -148,7 +146,7 @@
                 total+=pitch;
             }
         }
-        auto measure=[&](const wstring& value,Font& font,float width){
+        auto measure=[&](const wstring& value,const Font& font,float width){
             RectF bounds;
             g.MeasureString(value.c_str(),-1,&font,RectF(0,0,width,32000),nullptr,&bounds);
             return bounds;
@@ -187,9 +185,16 @@
             if(top+row.height<=begin)continue;
             if(top>=bottom)break;
             if(row.icon!=Count){
-                symbol(row.icon,11,mid,-1,muted,.92f);
-                text(row.key,normal,body,26,mid,usable-53);
-                text(row.value,normal,ink,pad+usable-33,mid,33,true);
+                const bool chosen=manual.spot==row.icon,quiet=manual.spot!=Count && !chosen;
+                if(chosen){
+                    SolidBrush pick(Color(66,54,40));g.FillRectangle(&pick,RectF(pad-2,top+1,usable+4,row.height-2));
+                    SolidBrush mark(Color(255,176,64));g.FillRectangle(&mark,RectF(pad-2,top+1,2.5f,row.height-2));
+                }
+                symbol(row.icon,13,mid,-1,chosen?Color(255,176,64):quiet?Color(96,97,101):muted,.92f);
+                text(row.key,chosen?heading:normal,chosen?ink:quiet?Color(120,121,125):body,28,mid,usable-55);
+                text(row.value,normal,quiet?Color(120,121,125):ink,pad+usable-33,mid,31,true);
+                if(picks)picks->links.push_back({RECT{left,view.top+int(std::max(top,begin)*pixel),
+                    left+int((pad+usable)*pixel),view.top+int(std::min(bottom,top+row.height)*pixel)},L"layer:"+std::to_wstring(int(row.icon))});
             }else if(!row.url.empty()){
                 text(row.value,normal,Color(153,211,231),pad,mid,usable);
                 if(picks)picks->links.push_back({RECT{left,view.top+int(std::max(top,begin)*pixel),

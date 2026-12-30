@@ -30,7 +30,6 @@
 | Audio spectrum | Frequency levels calculated from the default playback device. | [Windows audio loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/audclnt-streamflags-xxx-constants) |
 | Local inference | Loaded models, video memory, job queue or token rate from local AI services. | [Ollama](https://docs.ollama.com/api/ps) · [ComfyUI](https://docs.comfy.org/development/comfyui-server/comms_routes) · [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) · [Optional `ai.csv`](INSTRUMENTS.md#privacy-and-optional-inputs) |
 
-
 ## Network
 
 | Reading | What it shows | Sources |

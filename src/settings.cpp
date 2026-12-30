@@ -1,25 +1,26 @@
 #include "hud.hpp"
-#include "updater.hpp"
 #include <commdlg.h>
 #include <shellapi.h>
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
+#include <uxtheme.h>
+#include <future>
 
 namespace hud {
 namespace {
 constexpr COLORREF bg=RGB(22,23,27),panel=RGB(39,41,47),fg=RGB(237,238,241),muted=RGB(176,182,191);
 enum Control {
-    GeneralTab=100, Readings, WidgetTab, SaverTab, Done, ColorPick, Bright, Level, Corner, Monitor, Scale, Margin,
+    GeneralTab=100, Readings, WidgetTab, SaverTab, AboutTab, Done, ColorPick, Bright, Level, Corner, Monitor, Scale, Margin,
     Shuffle, Animate, Meter, Graph, UnitC, UnitF, City, Search, Matches, Selected, Status, DefaultColor,
     Warning, SwitchInterval, TrackLaunches, SpaceXOnly, HideEmpty, Radius, LanguagePick, Startup, NowPlaying,
     GridWidth, GridHeight, WidthValue, HeightValue, HideStarlink, HideNorad, PublicIp, AirMap,
     GovernmentOnly, SatelliteMap, MarineMap, HideStationary, MarineCredit, ReadingList, ModePick,
     Priority, Sounds, ToggleReadings, UseUtc, ShuffleNow, SkinPick, FullMap, MapHighlights, WidgetMode, AlertsOnly,
-    CheckUpdates, TabRule, TestSaver, LocationHeading, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600
+    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600
 };
-static_assert(LocationHeading<CategoryFirst);
+static_assert(OriginalProject<CategoryFirst);
 constexpr UINT refreshLanguage=WM_APP+22,refreshStartup=WM_APP+23;
 constexpr wchar_t settingsClass[]=L"norad-at-home.Settings";
 // The control coordinates below use this compact layout as their reference.
@@ -311,6 +312,8 @@ void presentSettings(HWND window){
     RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_FRAME|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
 }
 }
+#include "feed-editor.inc"
+#include "welcome.inc"
 void Settings::open(HWND parent,Config& settings,bool show,HWND dialogOwner){
     if(window){
         if(show)presentSettings(window);
@@ -338,11 +341,17 @@ void Settings::open(HWND parent,Config& settings,bool show,HWND dialogOwner){
     int h=borderY+std::clamp<int>(a.bottom-a.top-borderY,px(layoutHeight),px(674));
     int x=a.left+std::max(0L,(a.right-a.left-w)/2);
     int y=a.top+std::max(0L,(a.bottom-a.top-h)/2);
-    CreateWindowExW(0,settingsClass,L"NORAD@home",style,x,y,w,h,dialogOwner,nullptr,instance,this);
+    CreateWindowExW(0,settingsClass,L"INT RELAY",style,x,y,w,h,dialogOwner,nullptr,instance,this);
     if(window&&show){
         presentSettings(window);
         SetFocus(GetDlgItem(window,GeneralTab));
     }
+}
+void Settings::about(HWND parent,Config& settings){
+    open(parent,settings);
+    if(!window)return;
+    tab=AboutPage;build();
+    SetFocus(GetDlgItem(window,AboutTab));
 }
 void Settings::scrollReadings(int position){
     if(!readingList || categoryOffsets.empty())return;
@@ -515,7 +524,7 @@ void Settings::build(){
     // suspend and restore painting for an already visible settings window.
     const bool visible=IsWindowVisible(window);
     if(visible)SendMessageW(window,WM_SETREDRAW,FALSE,0);
-    SetWindowTextW(window,(wstring(L"NORAD@home   /   ")+cfg->tr(L"Settings")).c_str());
+    SetWindowTextW(window,(wstring(L"INT RELAY   /   ")+cfg->tr(L"Settings")).c_str());
     readingList=nullptr;
     while(HWND child=GetWindow(window,GW_CHILD))DestroyWindow(child);
     DeleteObject(ui);DeleteObject(heading);
@@ -553,8 +562,8 @@ void Settings::build(){
         for(const auto& p:lookup.results)populate(cities,p.name+p.region);
         choose(cities,0);
     };
-    const wchar_t* sections[]={L"General",L"Readings",L"Widget",L"Screen Saver"};
-    static_assert(std::size(sections)==PageCount && SaverTab-GeneralTab+1==PageCount);
+    const wchar_t* sections[]={L"General",L"Readings",L"Widget",L"Screen Saver",L"About"};
+    static_assert(std::size(sections)==PageCount && AboutTab-GeneralTab+1==PageCount);
     for(int i=0;i<PageCount;++i){
         int span=(layoutWidth-16)/PageCount;
         button(GeneralTab+i,tr(sections[i]),8+i*span,10,span);
@@ -589,10 +598,7 @@ void Settings::build(){
         text(L"",20,407,420,40,Status);
         divider(20,449);
         text(tr(L"Open-Meteo receives searches and weather coordinates, adsb.lol receives flight coordinates and Open Waters receives the marine search area. Launch and satellite distances stay local."),20,460,420,70);
-        if(update::available()){
-            button(CheckUpdates,tr(L"Check for updates"),20,534,175,34);
-            text(update::currentVersion(),204,542,120);
-        }
+        button(NewsFeeds,L"News feeds…",20,534,134,34);
     }else if(tab==WidgetPage || tab==SaverPage){
         const bool saver=tab==SaverPage;
         if(!saver)button(WidgetMode,tr(L"Widget mode"),20,56,420,32);
@@ -704,6 +710,28 @@ void Settings::build(){
         buildReadings(MulDiv(105,client.bottom,layoutHeight),MulDiv(524,client.bottom,layoutHeight));
         // Only show actionable warnings, in the space beside Done.
         text(L"",14,532,310,42,Warning);
+    }else if(tab==AboutPage){
+        auto icon=child(L"STATIC",-1,L"",20,62,48,48,SS_ICON|SS_REALSIZECONTROL);
+        SendMessageW(icon,STM_SETICON,WPARAM(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(100),IMAGE_ICON,px(48),px(48),LR_SHARED)),0);
+        SetWindowPos(icon,nullptr,0,0,px(48),px(48),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        auto title=[&](const wchar_t* label,int x,int y){
+            auto handle=child(L"STATIC",-1,label,x,y,440-x,22,SS_NOPREFIX);
+            SendMessageW(handle,WM_SETFONT,WPARAM(heading),0);
+        };
+        title(L"INT RELAY",64,64);
+        text(L"Version " APP_VERSION,64,84,376);
+        text(L"Live public data on a map, a dashboard, a newswire and a screen saver.",20,122,420,40);
+        divider(20,166);
+        title(L"Where it came from",20,180);
+        text(L"INT RELAY started from NORAD@home 1.30.0, an open source program by Chris Toumanian (ZIPFX). That project is the base. Teagan has since rebuilt and upgraded most of what you see: the movable dashboard, the national and world maps, the Newswire, the news sources, night mode, the look and the speed.",20,204,420,90);
+        divider(20,300);
+        title(L"Free and open source",20,314);
+        text(L"INT RELAY is open source under the MIT License, like the original. Use it, change it, share it or sell it. Just keep the license notice with any copy.",20,338,420,44);
+        text(L"The live data belongs to its sources, and some of them set their own terms.",20,386,420,26);
+        divider(20,424);
+        text(L"Not connected with or endorsed by NORAD or any government.",20,438,420,40);
+        button(Credits,L"Credits and licenses",20,534,140,34);
+        button(OriginalProject,L"Original project",168,534,120,34);
     }
     offset=0;
     if(tab==SaverPage)button(TestSaver,tr(L"Test"),20,534,106,34);
@@ -821,8 +849,8 @@ void Settings::action(int id,int code){
         PostMessageW(owner,testSaverMsg,0,0);
         return;
     }
-    if(id==CheckUpdates && code==BN_CLICKED){
-        update::show(window,owner,*cfg);
+    if(id==NewsFeeds && code==BN_CLICKED){
+        feedEditor.open(window,owner,cfg,dpi);
         return;
     }
     if(id==MapHighlights){
@@ -869,7 +897,12 @@ void Settings::action(int id,int code){
     if(id==City&&code==EN_CHANGE){
         lookup.query=caption(GetDlgItem(window,City));return;
     }
-    if(id>=GeneralTab&&id<=SaverTab&&code==BN_CLICKED){
+    if(id==Credits && code==BN_CLICKED){PostMessageW(owner,creditsMsg,0,0);return;}
+    if(id==OriginalProject && code==BN_CLICKED){
+        ShellExecuteW(window,L"open",L"https://github.com/ChrisToumanian/norad-at-home",nullptr,nullptr,SW_SHOWNORMAL);
+        return;
+    }
+    if(id>=GeneralTab&&id<=AboutTab&&code==BN_CLICKED){
         tab=id-GeneralTab;build();SetFocus(GetDlgItem(window,id));return;
     }
     // Windows also sends SELENDOK when the user clicks the current item.
@@ -926,8 +959,8 @@ void Settings::action(int id,int code){
             runAtStartup=startup.enabled();
             InvalidateRect(GetDlgItem(window,Startup),nullptr,FALSE);
             if(!changed || runAtStartup!=requested)
-                MessageBoxW(window,cfg->tr(L"Could not update the startup shortcut. Check NORAD@home.lnk in shell:startup."),
-                            L"NORAD@home",MB_OK|MB_ICONWARNING);
+                MessageBoxW(window,cfg->tr(L"Could not update the startup shortcut. Check INT RELAY.lnk in shell:startup."),
+                            L"INT RELAY",MB_OK|MB_ICONWARNING);
             return;
         }
         case Shuffle:display().shuffle=!display().shuffle;break;
@@ -974,14 +1007,14 @@ void Settings::paintItem(const DRAWITEMSTRUCT& item){
     if(id==TabRule){fill(dc,r,RGB(65,67,73));return;}
     bool category=id>=CategoryFirst && id<CategoryFirst+categoryCount;
     bool headingRow=item.CtlType==ODT_STATIC && id>=HeadingFirst && id<=HeadingFirst+categoryCount;
-    bool tabButton=id>=GeneralTab&&id<=SaverTab,active=tabButton&&id==GeneralTab+tab;
+    bool tabButton=id>=GeneralTab&&id<=AboutTab,active=tabButton&&id==GeneralTab+tab;
     if(category)active=id==CategoryFirst+activeCategory;
     if(id==UnitC||id==UnitF)active=checked(id);
     bool toggle=(id>=HideStarlink&&id<=HideStationary)||id==NowPlaying||id==Startup||id==UseUtc||id==AlertsOnly||id==FullMap||id==WidgetMode||(id>=Shuffle&&id<=Graph)||(id>=TrackLaunches&&id<=HideEmpty)||(id>=MetricStart&&id<InspectStart)||id==Priority||id==Sounds||(id>=ModesFirst&&id<BandsFirst+3);
     bool readingRow=id>=InspectStart && id<InspectStart+ReadingEnd;
     auto metric=readingRow?Metric(id-InspectStart):Count;
     bool locked=readingRow && cfg->locks[metric];
-    bool solid=id==TestSaver||id==CheckUpdates||id==Done||id==Search||id==ToggleReadings||id==ColorPick||
+    bool solid=id==TestSaver||id==Credits||id==OriginalProject||id==NewsFeeds||id==Done||id==Search||id==ToggleReadings||id==ColorPick||
                id==DefaultColor||id==ShuffleNow||id==UnitC||id==UnitF;
     constexpr COLORREF accent=fg;
     fill(dc,r,bg);
@@ -1046,7 +1079,7 @@ void Settings::paintItem(const DRAWITEMSTRUCT& item){
         r.left=px(35);label=format(L"#%02X%02X%02X",GetRValue(c),GetGValue(c),GetBValue(c));
     }
     HFONT fitted=nullptr;
-    if(id==CheckUpdates || readingRow || tabButton || toggle || category || id==ToggleReadings || id==ShuffleNow){
+    if(readingRow || tabButton || toggle || category || id==ToggleReadings || id==ShuffleNow){
         SIZE bounds{};
         GetTextExtentPoint32W(dc,label.c_str(),int(label.size()),&bounds);
         int available=r.right-r.left-px(6);

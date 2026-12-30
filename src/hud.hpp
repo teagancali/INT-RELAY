@@ -1,13 +1,10 @@
 #pragma once
-#ifdef __APPLE__
-#include "macos-platform.hpp"
-#else
+#include "version.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define _WIN32_WINNT 0x0A00
 #include <winsock2.h>
 #include <windows.h>
-#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -66,7 +63,7 @@ inline constexpr Channel channels[]{
     {Wildfires,L"Active fires",Wildfires,EarthGroup,L"NIFC • WFIGS",1800},
     {Lightning,L"Lightning",Lightning,EarthGroup,L"WxAlerts • GLM",300},
     {AirQuality,L"Air quality",AirQuality,EarthGroup,L"CAMS / Open-Meteo",3600},
-    {Radar,L"Weather radar",Radar,EarthGroup,L"RainViewer",900},
+    {Radar,L"Weather radar",Radar,EarthGroup,L"RainViewer",300},
     {Volcano,L"Volcanoes",Volcano,EarthGroup,L"USGS HANS",3600},
     {Ocean,L"Ocean buoys",Ocean,EarthGroup,L"NOAA NDBC",3600},
     {Tides,L"Tides",Tides,EarthGroup,L"NOAA CO-OPS",21600},
@@ -139,10 +136,10 @@ inline constexpr Channel channels[]{
     {Disasters,L"Global disasters",Disasters,EarthGroup,L"GDACS",900},
     {NaturalEvents,L"Natural events",NaturalEvents,EarthGroup,L"NASA EONET",1800},
     {Economies,L"National economies",Economies,InfrastructureGroup,L"World Bank",86400},
-    {WorldNews,L"World headlines",WorldNews,NewsGroup,L"FairGazette",900},
-    {LocalNews,L"Local news",LocalNews,NewsGroup,L"FairGazette",900},
-    {ConflictNews,L"Conflict reports",ConflictNews,NewsGroup,L"FairGazette",900},
-    {CyberNews,L"Cyber incidents",CyberNews,NewsGroup,L"FairGazette",900},
+    {WorldNews,L"World headlines",WorldNews,NewsGroup,L"News RSS",600},
+    {LocalNews,L"Local news",LocalNews,NewsGroup,L"Local RSS",600},
+    {ConflictNews,L"Conflict reports",ConflictNews,NewsGroup,L"News RSS",600},
+    {CyberNews,L"Cyber incidents",CyberNews,NewsGroup,L"Security RSS",900},
     {Roads,L"Roads",Roads,TrafficGroup,L"Natural Earth / OpenFreeMap",86400},
     {GoogleNews,L"Google News",GoogleNews,NewsGroup,L"Google News RSS",600},
 };
@@ -272,10 +269,32 @@ constexpr bool datedReport(Metric id){
 }
 // Screen-space buckets on the same azimuthal projection as the map.
 // The final bucket is outside the visible rectangle.
+// Custom build: the World view is a flat map with a fixed center, so the whole
+// planet fits. Closer views keep the round-distance map around their center.
+struct WorldMap {
+    static constexpr double widest=2000; // Where the round map ends, in miles from center to top.
+    static constexpr double degree=69.0933,squeeze=.70710678; // Miles. True to scale at 45 degrees.
+    static constexpr double lat=12,lon=0;
+    static constexpr double east(double longitude){return (longitude-lon)*degree*squeeze;}
+    static constexpr double north(double latitude){return (latitude-lat)*degree;}
+    static double height(double aspect){return std::clamp(180*degree*squeeze/std::max(.1,aspect),widest+300,6218.);}
+};
+// What a view is about, which decides whose headlines lead on it.
+enum class MapScope {Local,National,World};
+inline bool inUnitedStates(double lat,double lon){
+    return (lat>24.4 && lat<49.4 && lon>-125 && lon<-66.9) || (lat>51 && lat<71.5 && lon>-170 && lon<-141) ||
+           (lat>18.8 && lat<22.4 && lon>-160.5 && lon<-154.7);
+}
+inline MapScope mapScope(double lat,double lon,double miles){
+    if(miles<=300)return MapScope::Local;
+    return miles<=WorldMap::widest && inUnitedStates(lat,lon)?MapScope::National:MapScope::World;
+}
 struct MapArea {
     static constexpr unsigned columns=11,rows=9,outside=columns*rows;
     size_t limit;
     double width,height;
+    bool world=false;
+    unsigned worldCell(double miles,double bearing)const;
     MapArea(size_t n=0,double w=0,double h=0):limit(n),width(w),height(h){}
     operator size_t()const{return limit;}
     unsigned cell(double x,double y)const{
@@ -285,6 +304,7 @@ struct MapArea {
         return row*columns+col;
     }
     unsigned polar(double miles,double bearing)const{
+        if(world)return worldCell(miles,bearing);
         double a=bearing*0.017453292519943295;
         return cell(miles*std::sin(a),miles*std::cos(a));
     }
@@ -308,6 +328,20 @@ struct MapArea {
         for(size_t i=0;i<sorted.size();++i)sorted[i]=std::move(rounds[i].second);
     }
 };
+
+// Custom build: news feeds and map places the user can edit.
+struct NewsFeed {
+    enum Topic {Local,Cyber,World,Conflict,TopicCount};
+    wstring name,url;
+    int topic=Local;
+    bool on=true;
+    Place area{}; // Where a local feed applies.
+    static vector<NewsFeed> defaults();
+};
+std::string downloadUserFeed(const wstring& host,const wstring& path);
+// Dated stories at an address, or -1 when it cannot be read as a feed.
+int countStories(const wstring& url);
+struct SavedPlace {Place place;double miles=60;};
 
 struct DisplayOptions {
     size_t skin=Skin::Default;
@@ -369,6 +403,7 @@ struct Config : DisplayOptions {
     bool windowed=true,windowMaximized=false;
     int windowWidth=1400,windowHeight=866; // Device-independent pixels, excluding maximization.
     int windowDensity=defaultDensity;
+    int panelDensity=0; // The Readings page. Zero until it was first used.
     bool topography=true,waterways=true; // Window map layers, independent of widget readings.
     int windowMinutes=defaultReportMinutes;
     Tick reportAge()const{return 60ull*std::clamp(windowMinutes,5,maxReportMinutes);}
@@ -376,11 +411,28 @@ struct Config : DisplayOptions {
     wstring windowDisplay;
     int windowLeft=0,windowTop=0;
     unsigned windowGroups=0;
+    // Custom build options.
+    bool openReadings=false,panelsLocked=false,blackMap=false,tidyMap=false,mapLog=true;
+    bool militaryMap=false; // The Map page shows only military and government aircraft.
+    bool storyIndex=false; // The FairGazette index beside the named outlets.
+    bool openNews=false; // The News page was the last one open.
+    wstring wireOff; // Its feeds that are switched off, one address on each line.
+    bool nightMode=false,nightAuto=false,nightRed=false;
+    wstring panelLayout; // Name of the layout last opened.
+    vector<SavedPlace> places;
+    bool firstRun=false; // No settings file yet. The welcome screen asks for a home base.
+    vector<NewsFeed> feeds=NewsFeed::defaults();
+    bool keepOld=false; // Copies for the Readings page keep a late feed on screen.
     // Only copies sent to the interactive map and its feed workers use these flags.
     bool browsingMap=false,mapPanned=false;
     double windowRadius=homeMapMiles; // Current search area, independent of the saved location.
+    MapScope mapScope()const{return browsingMap?hud::mapScope(place.lat,place.lon,windowRadius):MapScope::Local;}
+    bool worldMap()const{return browsingMap && windowRadius>WorldMap::widest;}
     MapArea extraCapacity()const{
-        return browsingMap?MapArea(maxDensity,windowRadius*windowAspect,windowRadius):MapArea();
+        if(!browsingMap)return {};
+        MapArea area(maxDensity,windowRadius*windowAspect,windowRadius);
+        area.world=worldMap();
+        return area;
     }
     double windowAspect=1;
     // Only the public place chosen in Search, never an arbitrary map label.
@@ -395,7 +447,7 @@ struct Config : DisplayOptions {
     }
     bool spaceXOnly=false, hideEmptyLaunches=true;
     int launchRadius=500;
-    Place place{L"Tokyo",35.6895,139.6917,L", JP"};
+    Place place{L"Tokyo",35.6895,139.6917,L", JP"}; // Never shown: a new copy asks for a home base first.
     bool hideStarlink=true,hideNorad=false;
     bool aircraftMap=true,satelliteMap=true,governmentAircraftOnly=false;
     bool marineMap=true,hideStationary=false;
@@ -415,7 +467,14 @@ struct ForecastDay {
     double low=0,high=0;
     int code=-1,rain=-1;
 };
+struct ForecastHour {int hour=0;double temp=0;int rain=-1,code=-1;};
 struct WeatherData {
+    // Unknown values stay at 999. Times are minutes of the city's own day.
+    double feels=999,wind=999,windFrom=999,gust=999,humidity=999,uv=999;
+    int sunrise=-1,sunset=-1,offset=0;
+    long long firstHour=0; // City time of the first entry below, in hours since 1970.
+    vector<ForecastHour> hours{};
+    long long cityMinutes(Tick utc)const{return ((long long)(utc-116444736000000000ull/10000000)+offset)/60;}
     double temp=0, low=0, high=0;
     int rain=-1;
     wstring sky;
@@ -475,6 +534,8 @@ struct AircraftFeed {
     bool ok=false;
     unsigned retrySeconds=0;
     vector<Flight> mapPlanes{};
+    bool wide=false; // From the worldwide feed, refreshed every few minutes.
+    unsigned nextSeconds=0;
     // Keep a bounded second selection from the same response. Switching
     // filters never needs a new download or discards the unfiltered view.
     vector<Flight> alternatePlanes{},alternateMap{};
@@ -482,13 +543,13 @@ struct AircraftFeed {
 };
 AircraftFeed parseAircraft(const std::string& body,bool regional=false,int density=0);
 AircraftFeed fetchMapAircraft(Place center,bool regional,int density);
-AircraftFeed fetchAircraft(Place center,bool regional=false);
+AircraftFeed fetchWideAircraft(Place center,MapArea area,wstring ledger,bool military=false);
 // Reserve an anonymous ADS-B request, or record a provider cooldown.
 // Returns the number of seconds to wait (zero means reserved).
 Tick flightAllowance(const wstring& ledger,Tick utc,unsigned retrySeconds=0);
 struct FlightGrid {
     static constexpr Tick interval=300000,highlight=3000,burst=10000;
-    static constexpr Tick windowPoll=20000,areaPoll=5000;
+    static constexpr Tick windowPoll=20000,areaPoll=5000,boardPoll=210000; // boardPoll: at most 412 of the day's 480 requests.
     static constexpr int radius=25,regionalRadius=75;
     static constexpr int regionalReach(int density){
         // Preserve the slider's range even when the startup density changes.
@@ -563,7 +624,6 @@ int marineRadius(const Place& center,double miles);
 vector<wstring> marineQueries(const Place& center,int radius=MarineGrid::radius);
 MarineFeed parseMarine(const std::string& body,const Place& center,Tick utc,size_t capacity=mapFeedLimit);
 MarineFeed fetchMapMarine(Place center,size_t capacity,int radius=MarineGrid::radius);
-MarineFeed fetchMarine(Place center);
 
 struct Satellite {
     wstring name;
@@ -573,6 +633,8 @@ struct Satellite {
     struct Offset {double east=0,north=0;};
     static constexpr Tick horizon=6;
     std::optional<Offset> ahead{};
+    // World view: the point underneath, wherever it is, and the height above it.
+    double over=0,altitude=0;
     const wchar_t* purpose() const;
     double groundMiles() const;
 };
@@ -734,6 +796,8 @@ struct DsnLink {
     bool receiving=false,transmitting=false;
     vector<double> history;
 };
+struct Spacecraft {const wchar_t *code,*name,*where;};
+const Spacecraft* spacecraft(const wstring& code);
 struct MapShape {
     struct Point { float east,north; }; // Miles from the current map center.
     vector<vector<Point>> outlines;
@@ -744,9 +808,7 @@ constexpr bool newsReading(Metric id){return (id>=WorldNews && id<=CyberNews) ||
 constexpr bool areaNews(Metric id){return id==LocalNews || id==GoogleNews;}
 struct ReportLink {wstring title,url;};
 bool reportUrl(const wstring& url);
-#ifndef __APPLE__
 void openReport(HWND owner,const wstring& url);
-#endif
 struct Contact {
     wstring name,subtitle;
     vector<FieldValue> fields;
@@ -773,6 +835,7 @@ struct Contact {
     double course=-1;
     vector<FieldValue> extraFields{};
     ShipSource shipSource=ShipSource::Aishub;
+    bool national=false; // A story from a national outlet, for the National view of the map.
     bool localOnly=false; // Never use imported telemetry as an online lookup key.
     void more(wstring key,wstring value,wstring unit={}){
         if(!value.empty() && extraFields.size()<20)
@@ -832,6 +895,23 @@ struct SessionLog {
         return step>2?size_t(step-2):0;
     }
 };
+// A decoded radar picture, 256 or 512 pixels square. Copies share the pixels.
+struct RadarFrame {
+    std::shared_ptr<const vector<uint32_t>> image;
+    unsigned id=0; // Differs whenever the picture does.
+    bool blank=true; // No rain anywhere in it.
+    RadarFrame()=default;
+    RadarFrame(vector<uint32_t>&& pixels){keep(std::move(pixels));}
+    RadarFrame(size_t count,uint32_t value){keep(vector<uint32_t>(count,value));}
+    void keep(vector<uint32_t>&& pixels);
+    void assign(size_t count,uint32_t value){keep(vector<uint32_t>(count,value));}
+    void clear(){image.reset();id=0;blank=true;}
+    size_t size()const{return image?image->size():0;}
+    bool empty()const{return !size();}
+    const uint32_t* data()const{return image?image->data():nullptr;}
+    int side()const{return size()==512*512?512:size()==256*256?256:0;}
+};
+struct Strike {float miles,bearing;Tick utc;}; // Lightning near the viewer.
 struct Instrument {
     enum Kind {Numeric,Chart,Map,Planetary,Lunar,Solar,World,Table,Equalizer,Precipitation,Dish,Jovian,StationTrack,StarDome,Mix,AirMap} kind=Numeric;
     wstring headline,unit,caption,legend;
@@ -852,7 +932,15 @@ struct Instrument {
     std::shared_ptr<const SessionLog> session;
     bool showZone=false;
     vector<double> trace,second;
-    vector<vector<uint32_t>> frames;
+    vector<RadarFrame> frames;
+    // The loop rests on the newest picture before it starts over.
+    bool still()const{return std::all_of(frames.begin(),frames.end(),[](const RadarFrame& f){return f.blank;});}
+    size_t frameAt(Tick utc)const{
+        const size_t n=frames.size();
+        return n<2?0:still()?n-1:std::min<size_t>(n-1,size_t((utc>=stamp?utc-stamp:0)%(n+2)));
+    }
+    vector<Strike> strikes;
+    bool strikesKnown=false; // The lightning source answered.
     vector<vector<POINT>> paths;
     vector<Tick> times;
     double phase=0,angle=0,range=0;
@@ -881,6 +969,7 @@ struct Sample : std::array<Reading,Count> {
     vector<Reading> drives;
     SystemSummary info;
     vector<ForecastDay> week;
+    std::shared_ptr<const WeatherData> forecast; // For the Weather panel.
     bool cachedWeek=false,weatherUnavailable=false;
     int weatherCode=-1;
 };
@@ -1052,7 +1141,11 @@ struct Model {
     }
     Sample sample;
     Series instruments;
+    // Feeds whose last good answer is out of date, with its time.
+    struct Late {Tick since=0;bool retrying=false;};
+    std::map<Metric,Late> late;
     RegionalLayers layers;
+    std::shared_ptr<const SessionLog> session; // What has arrived, for the map.
     Tick viewUtc=0;
     Metric auxiliary=Count;
     LaunchStrip strip;
@@ -1075,7 +1168,6 @@ struct Model {
     bool customBars(const Config& c) const;
     void chooseBars(const Config& c,Channels& used);
     void showSystemInfo(Tick now);
-    void showWeekly(Tick now);
     void showAircraft(Tick now);
     void showMarine(Tick now);
     void showSatellites(Tick now);
@@ -1102,6 +1194,7 @@ struct MapLayer {
                      PanelMap=16, AirportSites=32, FireSites=64, Terrain=128, CitiesOnly=256, FineShore=512};
     static unsigned panelLayers(Metric reading);
     unsigned transport=0;
+    int spare=0; // Added half height the picture was drawn for.
     size_t palette=Skin::Default;
     static unsigned layers(const Config& c){
         return (c.on(Rail)?RailLines:0) | (c.on(Roads)?Highways:HideRoads) |
@@ -1109,13 +1202,15 @@ struct MapLayer {
     }
     std::shared_ptr<const AirField> airField;
     bool prepare(const Place& place,int miles,int cell,bool satellite,int extraWidth=0,
-                 std::shared_ptr<const AirField> air={},int viewW=0,int viewH=0,bool globe=false,bool wire=false,bool pixelMap=false,unsigned networks=0,size_t skin=Skin::Default);
+                 std::shared_ptr<const AirField> air={},int viewW=0,int viewH=0,bool globe=false,bool wire=false,bool pixelMap=false,unsigned networks=0,size_t skin=Skin::Default,int extraHeight=-1);
 };
 // Small animated accents live above the sampled image. Coordinates are
 // physical pixels in the desktop DIB or in the unprojected screensaver wall.
 struct MotionLayer {
     struct Point {float x=0,y=0;};
-    enum Kind {Sweep,Pulse,Blink,Rotate,Chase};
+    // Ripple grows from its pivot and fades. Sprite is a small picture that
+    // glides. Tether is a line from a fixed point to a gliding one.
+    enum Kind {Sweep,Pulse,Blink,Rotate,Chase,Ripple,Sprite,Tether};
     struct Track {
         Kind kind;
         vector<Point> path;
@@ -1126,8 +1221,22 @@ struct MotionLayer {
         int steps=0;
         float phase(Tick now) const {return float((now+delayMs)%periodMs)/periodMs;}
         void map(float sx,float sy,float dx,float dy);
+        // Gliders: where they are at `born`, how fast they go in pixels per
+        // second, for how long, and the correction eased away after an update.
+        std::shared_ptr<const vector<uint32_t>> art;
+        std::shared_ptr<const vector<POINT>> spans; // First and last inked pixel of each row.
+        int width=0,height=0;
+        Point at,velocity,error;
+        Tick born=0;
+        float limit=0;
+        RECT clip{};
+        Point position(Tick now) const {
+            const float t=now>born?float(now-born)/1000:0,go=std::min(t,limit),e=std::exp(-t/.45f);
+            return {at.x+velocity.x*go+error.x*e,at.y+velocity.y*go+error.y*e};
+        }
     };
     bool live=false;
+    bool panels=false; // Accents of the Readings panels, which the board animates.
     unsigned candidates=0;
     vector<Track> tracks;
     void clear(){candidates=0;tracks.clear();}
@@ -1144,9 +1253,7 @@ struct ReadingLink {
     RECT bounds{};
     ReportLink source;
     RECT footer() const;
-#ifndef __APPLE__
     void drawFooter(HDC dc,RECT area,bool hot) const;
-#endif
 };
 struct FullMapView;
 struct Surface {
@@ -1154,6 +1261,11 @@ struct Surface {
     vector<ReadingLink> readingLinks;
     const ReadingLink* linkAt(POINT point) const;
     MotionLayer motion;
+    // The Deep Space antenna gliding to its next target.
+    std::map<unsigned,MotionLayer::Track> glides,nextGlides; // Last flight path of each marker.
+    float aim=-1;
+    Tick aimed=0;
+    bool slewing=false;
     MapLayer airMap,satMap,seaMap;
     std::map<Metric,MapLayer> regionalMaps;
     std::shared_ptr<FullMapView> orbitalPanel;
@@ -1181,14 +1293,9 @@ struct Surface {
     Grid grid;
     size_t pixelCount() const {return size_t(grid.width())*grid.height();}
     int size=0; // Physical pixels per cell.
-#ifdef __APPLE__
-    // The Mac surface owns its BGRA memory directly. AppKit presents a snapshot.
-    vector<uint32_t> backing;
-#else
     HDC dc=nullptr;
     HBITMAP bitmap=nullptr;
     HGDIOBJ old=nullptr;
-#endif
     uint32_t* pixels=nullptr;
     vector<unsigned> blur;
     Surface()=default;
@@ -1199,6 +1306,10 @@ struct Surface {
     bool resize(int cell){return resize(Grid{cell});}
     void render(const Model& m,const Config& c,uint32_t* output=nullptr,bool desktopShadow=true,
                 const Channels* visiblePanels=nullptr,Metric omitStrip=Count,bool stripRow=false);
+    // Custom build: one instrument or strip, at this surface's own scale.
+    void renderPanel(const Model& m,const Config& c,const Panel& panel,bool strip,float detail=1);
+    // Panels which use extra room for more content instead of larger type.
+    static bool grows(const Model& m,const Panel& panel);
     vector<Part> changes(const Layout& layout,const vector<uint32_t>& frame) const;
     void reveal(const Part& part,const vector<uint32_t>& frame);
     void scrollRows(const Layout& layout,const vector<uint32_t>& before,const vector<uint32_t>& after,double progress);
@@ -1207,13 +1318,7 @@ RECT anchor(RECT work,int width,int height,int corner,int margin);
 inline RECT anchor(RECT work,int size,int corner,int margin){return anchor(work,size,size,corner,margin);}
 vector<Screen> screens();
 
-#ifdef __APPLE__
-struct Settings {
-    std::array<wstring,EndMetric> reports;
-    void updateReports(const std::array<wstring,EndMetric>& values,bool){reports=values;}
-};
-#else
-constexpr UINT changedMsg=WM_APP+20, searchMsg=WM_APP+21, previewMsg=WM_APP+24, shuffleMsg=WM_APP+25, testSaverMsg=WM_APP+26;
+constexpr UINT creditsMsg=WM_APP+27,changedMsg=WM_APP+20, searchMsg=WM_APP+21, previewMsg=WM_APP+24, shuffleMsg=WM_APP+25, testSaverMsg=WM_APP+26;
 struct PlaceSearch {
     wstring query,notice;
     vector<Place> results;
@@ -1226,6 +1331,10 @@ struct StartupShortcut {
     bool enabled() const;
     bool setEnabled(bool enable) const;
 };
+HWND feedWindow(); // The news feed list, while it is open.
+// Asks for a home base (setup) and shows the tour. False when closed early.
+bool showWelcome(HWND parent,Config& c,bool setup);
+void settleHome(Config& c,const Place& home);
 struct Settings {
     HWND owner=nullptr, window=nullptr;
     Config* cfg=nullptr;
@@ -1234,7 +1343,7 @@ struct Settings {
     wstring status,launchStatus,aircraftStatus,satelliteStatus,marineStatus;
     SYSTEMTIME forecastTime{};
     PlaceSearch lookup;
-    enum Page {GeneralPage, ReadingsPage, WidgetPage, SaverPage, PageCount};
+    enum Page {GeneralPage, ReadingsPage, WidgetPage, SaverPage, AboutPage, PageCount};
     DisplayOptions& display() const {
         return tab==SaverPage?cfg->screenSaver:static_cast<DisplayOptions&>(*cfg);
     }
@@ -1264,8 +1373,8 @@ struct Settings {
     }
     int px(int x) const {return MulDiv(x,dpi,96);}
     void open(HWND parent,Config& settings,bool show=true,HWND dialogOwner=nullptr);
+    void about(HWND parent,Config& settings);
     void updateStatus(wstring text);
     void found(Report result);
 };
-#endif
 } // namespace hud

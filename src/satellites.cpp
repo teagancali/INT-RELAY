@@ -29,17 +29,6 @@ struct Orbit {
 
 template<typename T> bool number(Field field,T& n){
     if(field.empty())return false;
-#ifdef __APPLE__
-    // libc++ on older macOS releases has integer-only from_chars.
-    if constexpr(std::is_floating_point_v<T>){
-        if(field.size()>64)return false;
-        char buffer[65]{};
-        std::memcpy(buffer,field.data(),field.size());
-        char* end=nullptr;
-        n=strtod(buffer,&end);
-        return end==buffer+field.size() && std::isfinite(n);
-    }else
-#endif
     {
         auto end=field.data()+field.size();
         auto result=std::from_chars(field.data(),end,n);
@@ -153,9 +142,6 @@ std::string readFile(const wstring& path,size_t limit){
     return data;
 }
 bool writeFile(const wstring& path,const std::string& data){
-#ifdef __APPLE__
-    return mac::writeFile(path,data);
-#else
     auto temp=path+format(L".%lu.tmp",GetCurrentProcessId());
     FILE* f=_wfopen(temp.c_str(),L"wb");
     if(!f)return false;
@@ -163,7 +149,6 @@ bool writeFile(const wstring& path,const std::string& data){
     if(!fclose(f) && written==data.size() && MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING))return true;
     DeleteFileW(temp.c_str());
     return false;
-#endif
 }
 }
 
@@ -317,6 +302,41 @@ SatelliteSky OrbitCatalog::predict(const Place& place,Tick utc,bool hideStarlink
     vector<size_t> selected;
     vector<std::pair<size_t,Satellite>> visible;
     const auto capacity=std::clamp<size_t>(markerLimit,mapFeedLimit,maxDensity);
+    if(markerArea.world){
+        // The whole planet: an even sample of everything in orbit, each over
+        // the ground below it. The sample stays put for a minute at a time.
+        if(!a.scanned || a.hideStarlink!=hideStarlink || a.hideNorad!=hideNorad || utc<a.scanned || utc-a.scanned>=60 ||
+           a.observer.lat!=place.lat || a.observer.lon!=place.lon){
+            a.nearby.clear();
+            for(size_t i=0;i<a.catalog.size();++i){
+                const auto& orbit=a.catalog[i];
+                if((hideStarlink && orbit.name.rfind(L"STARLINK",0)==0) || (hideNorad && !orbit.knownPurpose) ||
+                   std::abs(double(utc)-orbit.epoch)>7*86400)continue;
+                a.nearby.push_back(i);
+            }
+            const auto keep=std::min(capacity,a.nearby.size());
+            std::partial_sort(a.nearby.begin(),a.nearby.begin()+keep,a.nearby.end(),[&](size_t x,size_t y){
+                return MapArea::shuffle(a.catalog[x].id)<MapArea::shuffle(a.catalog[y].id);
+            });
+            a.nearby.resize(keep);
+            a.observer=place;a.hideStarlink=hideStarlink;a.hideNorad=hideNorad;a.scanned=utc;
+        }
+        for(auto i:a.nearby){
+            Place p,next;Satellite sat;
+            if(!groundPoint(a.catalog[i],utc,p,nullptr,&sat.altitude) || !(sat.altitude>0) ||
+               !groundPoint(a.catalog[i],utc+Satellite::horizon,next))continue;
+            sat.name=a.catalog[i].name;sat.id=a.catalog[i].id;
+            sat.over=std::max(.01,distanceMiles(place.lat,place.lon,p.lat,p.lon));
+            sat.bearing=bearingTo(place,p.lat,p.lon);
+            sat.elevation=90;sat.miles=sat.altitude/kmPerMile;
+            double d=distanceMiles(place.lat,place.lon,next.lat,next.lon),az=bearingTo(place,next.lat,next.lon)*radians;
+            sat.ahead=Satellite::Offset{d*std::sin(az),d*std::cos(az)};
+            sky.mapObjects.push_back(std::move(sat));
+        }
+        if(!sky.mapObjects.empty())sky.computed=utc;
+        sky.objects.assign(sky.mapObjects.begin(),sky.mapObjects.begin()+std::min(mapHighlightLimit,sky.mapObjects.size()));
+        return sky;
+    }
     selected.reserve(capacity+1);
     bool scan=!a.scanned || a.hideStarlink!=hideStarlink || a.hideNorad!=hideNorad || utc<a.scanned || utc-a.scanned>=60 ||
               a.observer.lat!=place.lat || a.observer.lon!=place.lon;
@@ -501,16 +521,10 @@ SatelliteSky OrbitCatalog::poll(const Place& place,const wstring& path,bool hide
     const auto retryPath=path+L".retry";
     if(!a.loaded && !path.empty()){
         a.loaded=true;
-#ifdef __APPLE__
-        struct stat attrs{};
-        if(!stat(mac::path(path).c_str(),&attrs)){
-            Tick stamp=unixBase+attrs.st_mtime;
-#else
         WIN32_FILE_ATTRIBUTE_DATA attrs{};
         if(GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&attrs)){
             const auto& ft=attrs.ftLastWriteTime;
             Tick stamp=((Tick(ft.dwHighDateTime)<<32)|ft.dwLowDateTime)/10000000;
-#endif
             if(stamp<=utc && utc-stamp<=expiry && load(readFile(path,maxBytes))){
                 a.fetched=stamp;
                 a.retry=stamp+interval;

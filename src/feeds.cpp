@@ -1,18 +1,15 @@
 #include "map-search.hpp"
+#include "wire.hpp"
 #include "vector-tile.hpp"
 #include <cstring>
 #include <picojson.h>
 #include <sstream>
-#ifdef __APPLE__
-#include "xml.hpp"
-#else
 #include <objidl.h>
 #include <gdiplus.h>
 #include <shlwapi.h>
 #include <xmllite.h>
 #include <elscore.h>
 #include <elssrvc.h>
-#endif
 #include <set>
 #include <mutex>
 namespace hud {
@@ -488,44 +485,81 @@ void air(Series& out,Load get,const Place& p,Tick utc){
         }
     }
 }
-vector<uint32_t> pixels(const string& body){
-    static const unsigned char header[]={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,1,0,0,0,1,0};
+vector<uint32_t> pixels(const string& body,int side=256){
+    const unsigned char size=side==512?2:1;
+    const unsigned char header[]={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,size,0,0,0,size,0};
     if(body.size()<33 || body.size()>1024*1024 || memcmp(body.data(),header,sizeof(header)))return {};
-#ifdef __APPLE__
-    return mac::radarImage(body);
-#else
     auto* stream=SHCreateMemStream(reinterpret_cast<const BYTE*>(body.data()),UINT(body.size()));
     if(!stream)return {};
     vector<uint32_t> rgba;
     {
         Gdiplus::Bitmap bmp(stream);
-        Gdiplus::Rect area(0,0,256,256);
+        Gdiplus::Rect area(0,0,side,side);
         Gdiplus::BitmapData data{};
-        if(bmp.GetWidth()==256 && bmp.GetHeight()==256 &&
+        if(bmp.GetWidth()==UINT(side) && bmp.GetHeight()==UINT(side) &&
             bmp.LockBits(&area,Gdiplus::ImageLockModeRead,PixelFormat32bppPARGB,&data)==Gdiplus::Ok){
-            rgba.resize(256*256);
-            for(int y=0;y<256;++y)memcpy(rgba.data()+256*y,static_cast<BYTE*>(data.Scan0)+y*data.Stride,1024);
+            rgba.resize(size_t(side)*side);
+            for(int y=0;y<side;++y)memcpy(rgba.data()+side*y,static_cast<BYTE*>(data.Scan0)+y*data.Stride,side*4);
             bmp.UnlockBits(&data);
         }
     }
     stream->Release();
     return rgba;
-#endif
+}
+// The nearest rain in a radar picture, in words.
+wstring rainReport(const RadarFrame& frame,double range){
+    const int side=frame.side();
+    if(!side)return {};
+    const double scale=4*range/side;
+    double best=1e9;int bx=0,by=0;
+    for(int y=0;y<side;++y)for(int x=0;x<side;++x){
+        if((frame.data()[y*side+x]>>24)<72)continue;
+        double dx=x+.5-side/2.,dy=y+.5-side/2.,d=dx*dx+dy*dy;
+        if(d<best){best=d;bx=int(dx);by=int(dy);}
+    }
+    const double miles=std::sqrt(best)*scale;
+    if(miles<2)return L"Rain overhead";
+    if(miles>range)return format(L"No rain within %.0f mi",range);
+    static const wchar_t* points[]={L"N",L"NE",L"E",L"SE",L"S",L"SW",L"W",L"NW"};
+    int k=int(std::floor(std::atan2(double(bx),double(-by))/deg/45+8.5))%8;
+    return format(L"Rain %.0f mi %ls",miles,points[k]);
+}
+// GOES sees the Americas only. Elsewhere, or if it does not answer, the
+// panel leaves lightning out instead of claiming there is none.
+void nearbyLightning(Instrument& v,Load get,const Place& p,Tick utc){
+    const double lat=std::min(5.,v.range*2.2/69),lon=std::min(8.,lat/std::max(.1,cos(p.lat*deg)));
+    if(p.lon>-23 || std::abs(p.lat)>57 || p.lon-lon<-180)return;
+    try{
+        auto data=json(get(L"api.wxalerts.org",format(L"/lightning/flashes?bbox=%.3f,%.3f,%.3f,%.3f&minutes=30&limit=1000",
+                                                    p.lon-lon,p.lat-lat,p.lon+lon,p.lat+lat)));
+        if(!at(data,"flashes").is<Arr>())return;
+        for(auto& row:arr(at(data,"flashes"))){
+            Tick t=epoch(val(nth(row,0))/1000);
+            double y=val(nth(row,1)),x=val(nth(row,2));
+            if(!recent(t,utc,1800) || !(std::abs(y)<=90) || !(std::abs(x)<=180) || v.strikes.size()>=1000)continue;
+            v.strikes.push_back({float(distanceMiles(p.lat,p.lon,y,x)),float(bearingTo(p,y,x)),t});
+        }
+        v.strikesKnown=true;
+    }catch(...){v.strikes.clear();}
 }
 void radar(Series& out,Load get,const Place& p,Tick utc){
     if(std::abs(p.lat)>83)return;
     auto root=json(get(L"api.rainviewer.com",L"/public/weather-maps.json"));
     auto& past=arr(at(at(root,"radar"),"past"));
     auto& v=out[Radar];v.kind=Instrument::Precipitation;v.caption=L"RainViewer";
-    v.range=43./172*cos(p.lat*deg)*24901/128;
-    for(size_t i=past.size()>4?past.size()-4:0;i<past.size();i++){
+    // One 512-pixel picture, four times as wide as the panel's outer ring.
+    v.range=cos(p.lat*deg)*24901/64/4;
+    for(size_t i=past.size()>6?past.size()-6:0;i<past.size();i++){
         Tick t=epoch(num(past[i],"time"));auto path=str(past[i],"path");
-        if(!recent(t,utc,4800)||path.rfind(L"/v2/radar/",0)||path.size()>72||
+        if(!recent(t,utc,6000)||path.rfind(L"/v2/radar/",0)||path.size()>72||
             path.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789_-",10)!=wstring::npos)continue;
-        auto data=pixels(get(L"tilecache.rainviewer.com",path+format(L"/256/7/%.4f/%.4f/2/1_1.png",p.lat,p.lon)));
+        auto data=pixels(get(L"tilecache.rainviewer.com",path+format(L"/512/6/%.4f/%.4f/2/1_1.png",p.lat,p.lon)),512);
         if(data.empty())continue;
-        v.frames.push_back(std::move(data));v.times.push_back(t);v.stamp=t;
+        v.frames.emplace_back(std::move(data));v.times.push_back(t);v.stamp=t;
     }
+    if(v.frames.empty())return;
+    v.event.clear();v.headline=rainReport(v.frames.back(),v.range);
+    nearbyLightning(v,get,p,utc);
 }
 void volcano(Series& out,Load get,const Place& p,MapArea capacity){
     auto root=json(get(L"volcanoes.usgs.gov",L"/vsc/api/volcanoApi/elevated"));
@@ -1277,17 +1311,9 @@ Series getViews(Metric id,const Config& c,Tick utc,Load get){
     case Aprs:{
         if(!c.on(Aprs))break;
         auto path=telemetryPath();
-#ifdef __APPLE__
-        if(get==downloadFeed && std::filesystem::exists(mac::path(path+L"aprs-call.txt")))
-#else
         if(get==downloadFeed && GetFileAttributesW((path+L"aprs-call.txt").c_str())!=INVALID_FILE_ATTRIBUTES)
-#endif
             out[Aprs]=readAprs(c,utc);
-#ifdef __APPLE__
-        else if(get!=downloadFeed || !std::filesystem::exists(mac::path(path+L"aprs.csv")))
-#else
         else if(get!=downloadFeed || GetFileAttributesW((path+L"aprs.csv").c_str())==INVALID_FILE_ATTRIBUTES)
-#endif
             out[Aprs]=publicAprs(p,utc,get,c.extraCapacity());
         break;
     }
@@ -1334,6 +1360,14 @@ Series getViews(Metric id,const Config& c,Tick utc,Load get){
     }
     for(auto it=out.begin();it!=out.end();)if(it->second.empty() && !it->second.unlocatedAlerts)it=out.erase(it);else ++it;
     return out;
+}
+#include "wire-feeds.inc"
+int countStories(const wstring& url){
+    auto xml=reports::localRss::readFeed(downloadFeed,url);
+    if(xml.empty())return -1;
+    auto items=reports::localRss::parse(xml);
+    if(items.empty())return -1;
+    return int(std::count_if(items.begin(),items.end(),[](auto& i){return !i.title.empty() && reports::localRss::published(i.published);}));
 }
 vector<uint32_t> terrainTile(int z,int x,int y,unsigned& retry){
     return pixels(terrainData(z,x,y,retry));

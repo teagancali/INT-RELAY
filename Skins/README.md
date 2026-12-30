@@ -6,8 +6,6 @@ Choose from eight built-in designs in **Settings → Widget → Skin** and **Set
 
 [**Evangelion**](Evangelion.json) is the editable example inspired by *Neon Genesis Evangelion*. The preview uses simulated readings in the normal desktop widget.
 
-![Evangelion desktop widget](../docs/skins.gif)
-
 [**Polar**](Polar.json) pairs mint readings with a navy screen saver and a larger ivory UTC clock.
 
 [**Techtronic**](Techtronic.json) uses transparent vector plots, green phosphor lettering and faded red LEDs inspired by vintage graphics terminals.
@@ -16,15 +14,9 @@ Choose from eight built-in designs in **Settings → Widget → Skin** and **Set
 
 [**Amp**](Amp.json) uses a classic Winamp-inspired equalizer, green LCD counters, silver keys and a playlist for the forecast.
 
-![Sample usage meter, forecast and music in Amp](../docs/amp.png)
-
 [**Quasar**](Quasar.json) pairs teal radar sweeps, thin analog dials and an isometric air-quality grid with a dark grey screen saver.
 
-![Quasar with simulated Tokyo readings](../docs/quasar.png)
-
 [**Jet**](Jet.json) uses white outlined readouts, blue cartography and turquoise highlights. Short brackets connect callsigns with available flight data.
-
-![Jet with simulated traffic](../docs/jet.png)
 
 [Preview Evangelion, Polar, Techtronic, Frutiger Aero, Amp and Jet on ZIPFX](https://www.zipfx.net/norad-at-home.html#skins).
 

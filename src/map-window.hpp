@@ -2,14 +2,27 @@
 #include "screensaver.hpp"
 #include "map-search.hpp"
 #include "map-details.hpp"
+#include <functional>
+#include <future>
+#include <memory>
+#include <utility>
 
 namespace hud {
 constexpr UINT mapEvent=WM_APP+31;
-enum MapAction { RefreshMap, CloseMap, MapSettings, MapWidget, MapSaver, MapQuit, ChangeReading, ChangeMode, RedrawMap, ChangeDensity, ChangeAge, SaveWindow, ToggleGroup, TogglePriority, ToggleSounds, ToggleAll, ToggleAlerts, ToggleTopography, ToggleWaterways };
+enum MapAction { RefreshMap, CloseMap, MapSettings, MapWidget, MapSaver, MapQuit, ChangeReading, ChangeMode, RedrawMap, ChangeDensity, ChangeAge, SaveWindow, ToggleGroup, TogglePriority, ToggleSounds, ToggleAll, ToggleAlerts, ToggleTopography, ToggleWaterways, ResetPanels, UndoPanels, EditConfig, RetryFeed, MapAbout, MapTour,
+    // Handled inside the window.
+    LocalActions=60, SaveLayout=LocalActions, UpdateLayout, RenameLayout, DeleteLayout, SaveView, FindCity, UpdatePlace, RenamePlace, DeletePlace,
+    ToggleLock, ToggleBlack, ToggleTidy, StartReplay, ToggleNight, ToggleNightAuto, ToggleNightRed, ToggleFull, ToggleLog };
 
 // The tray owns the configuration and feeds. This window owns only its
 // navigation, transient focus and the renderer for the current view.
+struct PanelBoard;
+struct Wire;
 struct MapWindow {
+    // The News page counts as readings, with the panel board put aside.
+    std::shared_ptr<PanelBoard> board,parked;
+    std::shared_ptr<Wire> wire;
+    bool news=false;
     MapDetails details;
     HWND window=nullptr;
     WidgetMap map;
@@ -75,7 +88,67 @@ private:
     void chooseMatch(int index);
     void paintMatches(HDC dc,RECT r);
     void searchKey(UINT code);
-    std::unique_ptr<Surface> cards;
+    static constexpr UINT_PTR PanelTimer=9;
+    static constexpr UINT_PTR AccentTimer=12;
+    void animatePanels();
+    // Night mode paints into this buffer, warms it, then shows it.
+    bool night=false,nightRed=false;
+    HDC nightDc=nullptr;
+    HBITMAP nightBitmap=nullptr;
+    HGDIOBJ nightOld=nullptr;
+    uint32_t* nightPixels=nullptr;
+    int nightWidth=0,nightHeight=0;
+    HRGN updated=nullptr; // The exact spots Windows asked for.
+    bool nightBuffer(HDC like);
+    bool mapFrame=false; // The next paint only shows a new frame of the map.
+    vector<uint32_t> nightRow;
+    bool paintNightMap(HDC dc,const RECT& damage);
+    void releaseNight();
+    void checkNight();
+    COLORREF shade(COLORREF c)const;
+    // Nothing but the page, over the whole screen.
+    bool full=false;
+    WINDOWPLACEMENT beforeFull{};
+    void toggleFull();
+    void showPanels();
+    void drawBrand(HDC dc);
+    void undoPanels();
+    // Custom build: chips in the title bar. Layouts on the Readings page,
+    // saved places on the Map page, with a plus for adding another.
+    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName};
+    struct Chip {int id;RECT box;wstring title;const wchar_t* glyph=nullptr;bool active=false,changed=false;};
+    vector<Chip> chips;
+    HWND nameBox=nullptr;
+    Naming naming=NotNaming;
+    int menuChip=-1;
+    wstring notice; // Why a city was not added.
+    std::future<Report> cityLookup;
+    std::function<void(Config&)> pendingEdit;
+    void edit(std::function<void(Config&)> change,bool refresh=false);
+    void layoutChips();
+    void useStep(const std::vector<int>& on,int density);
+    void openLayout(size_t index);
+    void openPlace(size_t index);
+    static LRESULT CALLBACK nameControl(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
+    void beginNaming(Naming what,const wstring& text,const wchar_t* hint);
+    void endNaming(bool accept);
+    void checkCity();
+    void chipCommand(int command);
+    void drawChips(HDC dc);
+    // Replay of the last hour. The bar sits over the bottom of the map.
+    double replayClock=0;
+    ULONGLONG replayTick=0;
+    bool replayRunning=false,scrubbing=false;
+    void startReplay(bool on);
+    void playReplay(bool on);
+    void tickReplay();
+    void scrubReplay(int x);
+    void replayFrame();
+    RECT replayBar() const;
+    void drawReplay(HDC dc);
+public:
+    void applyEdit(Config& config){if(pendingEdit)std::exchange(pendingEdit,nullptr)(config);}
+private:
     const ReadingLink* readingAt(POINT p) const;
     wstring linkTarget(int id,POINT p) const;
     struct Row { Mode group; Metric id; int y; int overlay=0; };
@@ -102,17 +175,63 @@ private:
         int corner=8;
         vector<std::pair<int,uint32_t>> legend;
         Place origin,destination;
-        bool dirty=true;
+        bool dirty=true,black=false;
         void project();
         void begin(const SaverImage& image);
         void present(HDC dc,const RECT& plot);
     } pan;
+    // Local, National and World, and the glide between two of them.
+    struct Camera {
+        Place center;
+        double miles=0;
+        std::pair<double,double> place(const Place& p) const; // Miles east and north of the center.
+    };
+    struct Shot {
+        Camera camera;
+        int w=0,h=0;
+        vector<uint32_t> pixels,half,quarter;
+        vector<std::pair<int,uint32_t>> legend;
+        void capture(const SaverImage& image);
+        void shrink();
+    };
+    struct Glide {
+        Shot from,to;
+        Camera goal;
+        bool active=false,running=false,black=false;
+        int corner=8;
+        ULONGLONG asked=0,started=0;
+        vector<uint32_t> frame;
+        bool worthwhile() const;
+        bool arrived(const MapPicks& picks) const;
+        double progress() const;
+        void compose();
+        void present(HDC dc,const RECT& plot);
+    } glide;
+    static constexpr UINT_PTR GlideTimer=13,WireTimer=14,StripTimer=15;
+    bool wirePressed=false;
+    void spotlight(Metric id); // Again, or Count, for everything.
+    void showNews(bool on);
+    void drawWire();
+    void tickWire();
+    void tickStrips();
+    void pages(HDC dc);
+    void wireRail(HDC dc);
+    int wireRow(POINT p) const;
+    static void cleanPlot(const SaverImage& image,vector<uint32_t>& center,vector<std::pair<int,uint32_t>>& legend);
+    bool worldView() const {return manual.miles>WorldMap::widest;}
+    double plotAspect() const;
+    bool showing(int view) const;
+    void openView(int view);
+    void fly(Place target,double miles,Place town={});
+    void glideFrame();
+    void tickGlide();
     POINT pointer{-1,-1},dragStart{},dragDelta{};
     Place home,location,newsTown;
     RECT slider{},ageSlider{},homeButton{};
     int minutes=defaultReportMinutes;
     bool mapPressed=false,panning=false,sliding=false;
-    int density=defaultDensity;
+    int density=defaultDensity,panelDensity=defaultDensity;
+    int& shownDensity(){return readings?panelDensity:density;}
     void moveSlider(int x);
     void panTo(POINT pt);
     void recenter();
@@ -134,7 +253,7 @@ private:
     RECT dropdown{};
     bool collapsed=false,glass=false,dragging=false;
     int grab=0;
-    RECT area{},thumb{},file{},mode{};
+    RECT area{},thumb{},file{},mode{},view{};
     int px(int x) const {return MulDiv(x,dpi,96);}
     const wchar_t* tr(const wchar_t* key) const {return prefs->tr(key);}
     void fonts();
@@ -150,6 +269,7 @@ private:
     void choose(int index);
     void drawMenu(HDC dc);
     void paint(HDC dc,RECT damage);
+    void paintDay(HDC dc,RECT damage);
     void paintContent(HDC dc,RECT damage);
     void chrome(HDC dc);
     void key(UINT key);

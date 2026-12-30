@@ -11,11 +11,6 @@ Match tag(wstring code){
     return code==L"en" || code==L"eng" || code==L"english"?Match::English:Match::Other;
 }
 
-#ifdef __APPLE__
-struct Detector {
-    Match classify(const wstring& text)const{return tag(mac::language(text));}
-};
-#else
 // MinGW ships the ELS headers without an import library. Resolve the
 // system DLL once per worker and release its service when the worker exits.
 class Detector {
@@ -68,7 +63,6 @@ public:
         return result;
     }
 };
-#endif
 
 bool english(const wstring& text){
     if(text.empty())return false;

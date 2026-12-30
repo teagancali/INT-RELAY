@@ -2,12 +2,8 @@
 #include "map-details.hpp"
 #include "instruments.hpp"
 #include "phosphor.hpp"
-#ifdef __APPLE__
-#include "quartz.hpp"
-#else
 #include <objidl.h>
 #include <gdiplus.h>
-#endif
 #include "aero.hpp"
 #include "amp.hpp"
 #include <cmath>
@@ -15,6 +11,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+#include "night.hpp"
 
 namespace hud {
 using namespace Gdiplus;
@@ -804,7 +801,6 @@ bool SaverFrame::render(Model& model,const Config& config,int w,int h,Tick utc,T
     return true;
 }
 
-#ifndef __APPLE__
 namespace {
 constexpr UINT frameReadyMsg=WM_APP+29;
 constexpr UINT_PTR motionTimer=1;
@@ -865,7 +861,8 @@ class SaverRenderer {
         // Create and release the atlas DC on this same long-lived thread.
         SaverFrame frame;frame.widget=widget&&!windowed;frame.survey.windowed=windowed;
         MapDetails details;
-        bool mapAnimating=false;
+        bool mapAnimating=false,tint=false,tintRed=false;
+        vector<uint32_t> clean; // The last frame before night mode, for the map to blend from.
         ReadingSet displayed;
         FrameTimer timer;
         auto due=FrameTimer::Clock::now();
@@ -877,10 +874,14 @@ class SaverRenderer {
             auto& output=static_cast<SaverImage&>(frame);
             output=std::move(slot);
             lock.unlock();
+            if(!clean.empty()){output.pixels.swap(clean);clean.clear();}
             auto start=FrameTimer::Clock::now();
             if(!mapAnimating || start>due+std::chrono::milliseconds(8))due=start;
             Tick now=motionTime();
             bool ok=true;
+            if(request && !windowed && !widget){
+                tint=night::on(request->config,request->utc);tintRed=request->config.nightRed;
+            }
             const bool wallFade=!widget && request && request->live && request->config.animate && !request->config.fullMap;
             if(request){
                 frame.atlas.motion.live=request->live;
@@ -903,6 +904,11 @@ class SaverRenderer {
                !FullMapView::isScene(view.featured) && view.radius>0){
                 view.manual.miles=view.radius;
                 details.update(nullptr,view.manual,view.config,{0,0,view.mapWidth,view.mapHeight});
+            }
+            if(ok && tint){
+                clean=output.pixels;
+                night::warm(output.pixels.data(),output.pixels.size(),tintRed);
+                for(auto& track:output.motion.tracks)track.color=night::warm(track.color,tintRed);
             }
             request.reset();
             if(ok && mapAnimating){
@@ -1026,7 +1032,7 @@ bool ScreenSaver::open(HWND host,const RECT& work,Model& model,bool hidden,const
     int x=GetSystemMetrics(SM_XVIRTUALSCREEN),y=GetSystemMetrics(SM_YVIRTUALSCREEN);
     display=monitor.rcMonitor;
     OffsetRect(&display,-x,-y);
-    window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,wc.lpszClassName,L"NORAD@home",
+    window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,wc.lpszClassName,L"INT RELAY",
         WS_POPUP,x,y,GetSystemMetrics(SM_CXVIRTUALSCREEN),GetSystemMetrics(SM_CYVIRTUALSCREEN),
         nullptr,nullptr,wc.hInstance,this);
     if(!window)return false;
@@ -1191,5 +1197,4 @@ LRESULT CALLBACK ScreenSaver::proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(!s->leaving){s->leaving=true;PostMessageW(s->owner,exitSaverMsg,0,0);}
     return 0;
 }
-#endif
 } // namespace hud

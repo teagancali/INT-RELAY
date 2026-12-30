@@ -1,0 +1,366 @@
+// Custom build: title bar chips. Included by map-window.cpp.
+// Readings page: saved layouts, plus, lock. Map page: saved places, plus.
+// The app owns the settings. Hand it the change and let it save.
+void MapWindow::edit(std::function<void(Config&)> change,bool refreshNow){
+    if(pendingEdit)change=[first=std::move(pendingEdit),next=std::move(change)](Config& c){first(c);next(c);};
+    pendingEdit=std::move(change);
+    PostMessageW(host,mapEvent,EditConfig,refreshNow);
+}
+void MapWindow::layoutChips(){
+    if(!window || !prefs)return;
+    vector<Chip> next;
+    HDC dc=GetDC(window);
+    auto old=SelectObject(dc,normal);
+    int x=view.right+px(14);
+    const int end=width-px(150);
+    auto add=[&](int id,const wstring& title,const wchar_t* glyph=nullptr,bool active=false,bool changed=false){
+        SIZE size{};
+        GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
+        int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph?38:22);
+        if(x+w>end)return false;
+        next.push_back({id,{x,px(5),x+w,top-px(5)},title,glyph,active,changed});
+        x+=w+px(4);
+        return true;
+    };
+    if(news){
+    }else if(readings){
+        if(board)for(size_t i=0;i<board->layouts.size();++i){
+            const auto& item=board->layouts[i];
+            bool active=item.name==prefs->panelLayout;
+            if(!add(ChipFirst+int(i),item.name,nullptr,active,active && board->differs(item.step)))break;
+        }
+        add(ChipAdd,L"",L"\ue710");
+        add(ChipLock,prefs->panelsLocked?L"Locked":L"Lock",prefs->panelsLocked?L"\ue72e":L"\ue785",prefs->panelsLocked);
+    }else{
+        add(ViewLocal,L"Local",nullptr,showing(ViewLocal));
+        add(ViewNational,L"National",nullptr,showing(ViewNational));
+        add(ViewWorld,L"World",nullptr,showing(ViewWorld));
+        x+=px(8);
+        add(ChipMilitary,L"Military",L"\ue709",prefs->militaryMap);
+        x+=px(8);
+        for(size_t i=0;i<prefs->places.size();++i){
+            const auto& item=prefs->places[i];
+            const auto& here=location.valid()?location:prefs->place;
+            bool active=distanceMiles(here.lat,here.lon,item.place.lat,item.place.lon)<std::max(1.,manual.miles*.05);
+            if(!add(ChipFirst+int(i),item.place.name,nullptr,active))break;
+        }
+        add(ChipAdd,L"",L"\ue710");
+        add(ChipReplay,L"Replay",L"\ue81c",manual.replayAt!=0);
+    }
+    add(ChipNight,L"Night",L"\ue708",night);
+    SelectObject(dc,old);ReleaseDC(window,dc);
+    bool same=next.size()==chips.size();
+    for(size_t i=0;same && i<next.size();++i)
+        same=next[i].id==chips[i].id && next[i].title==chips[i].title && next[i].active==chips[i].active &&
+             next[i].changed==chips[i].changed && EqualRect(&next[i].box,&chips[i].box);
+    if(same)return;
+    chips=std::move(next);
+    RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
+}
+// A small dish and the name in the middle of the title bar, wherever the
+// chips leave room. Same shape as tools/make-icon.ps1.
+void MapWindow::drawBrand(HDC dc){
+    const wchar_t name[]=L"INT RELAY";
+    auto old=SelectObject(dc,normal);
+    int spacing=SetTextCharacterExtra(dc,px(2));
+    SIZE size{};GetTextExtentPoint32W(dc,name,9,&size);
+    const int mark=px(17),gap=px(8),w=mark+gap+size.cx;
+    int x=(width-w)/2,used=view.right;
+    for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
+    if(naming==NotNaming && x>=used+px(24) && x+w<=width-px(162)){
+        {
+            using namespace Gdiplus;
+            Graphics g(dc);
+            g.SetSmoothingMode(SmoothingModeAntiAlias);
+            const float k=mark/22.f;
+            g.TranslateTransform(x-3*k,(top-mark)*.5f-.5f*k);g.ScaleTransform(k,k);
+            SolidBrush body(Color(236,240,243));
+            GraphicsPath bowl;bowl.AddArc(3.5f,5.f,14.f,14.f,45.f,180.f);bowl.CloseFigure();
+            g.FillPath(&body,&bowl);
+            PointF stand[]={{8.6f,15.f},{11.6f,16.5f},{14.f,22.4f},{5.4f,22.4f}};
+            g.FillPolygon(&body,stand,4);
+            Pen arm(Color(236,240,243),1.6f);g.DrawLine(&arm,10.5f,12.f,14.6f,7.9f);
+            g.FillEllipse(&body,12.9f,6.2f,3.4f,3.4f);
+            Pen wave(Color(86,210,245),1.9f);wave.SetStartCap(LineCapRound);wave.SetEndCap(LineCapRound);
+            for(float r:{4.4f,7.8f})g.DrawArc(&wave,14.6f-r,7.9f-r,2*r,2*r,280.f,70.f);
+        }
+        label(dc,normal,name,{x+mark+gap,0,x+w+px(4),top},ink);
+    }
+    SetTextCharacterExtra(dc,spacing);SelectObject(dc,old);
+}
+void MapWindow::drawChips(HDC dc){
+    if(naming!=NotNaming){
+        RECT box{};GetWindowRect(nameBox,&box);
+        MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&box),2);
+        InflateRect(&box,px(8),px(3));
+        pill(dc,box,px(7),RGB(79,79,82));
+        InflateRect(&box,-1,-1);
+        pill(dc,box,px(7),fieldColor);
+        return;
+    }
+    int right=0;
+    for(const auto& chip:chips){
+        bool hot=hover==chip.id || (openMenu==ChipMenu && chip.id==ChipFirst+menuChip) || (openMenu==ChipAddMenu && chip.id==ChipAdd);
+        if(chip.active || hot)pill(dc,chip.box,px(7),pressed==chip.id?selected:chip.active?RGB(56,53,57):over);
+        RECT r=chip.box;
+        auto color=chip.active || hot?ink:muted;
+        if(chip.glyph){
+            RECT mark{r.left,r.top,r.left+px(28),r.bottom};
+            label(dc,icons,chip.glyph,mark,color,DT_CENTER);
+            r.left+=px(26);r.right-=px(6);
+            label(dc,normal,chip.title.c_str(),r,color);
+        }else{
+            InflateRect(&r,-px(8),0);
+            label(dc,normal,chip.title.c_str(),r,color,DT_CENTER);
+        }
+        // A small dot: the panels have moved since this layout was saved.
+        if(chip.changed)pill(dc,{chip.box.right-px(8),chip.box.top+px(4),chip.box.right-px(3),chip.box.top+px(9)},px(3),RGB(120,205,235));
+        right=chip.box.right;
+    }
+    if(!notice.empty() && right)
+        label(dc,normal,notice.c_str(),{right+px(10),0,width-px(150),top},RGB(255,180,120));
+}
+// Play back recorded aircraft, ships and trains, one minute per second.
+RECT MapWindow::replayBar()const{
+    auto plot=plotRect();
+    int w=std::min<int>(px(620),plot.right-plot.left-px(24)),x=(plot.left+plot.right-w)/2;
+    return {x,plot.bottom-px(84),x+w,plot.bottom-px(40)};
+}
+void MapWindow::startReplay(bool on){
+    if(on==(manual.replayAt!=0))return;
+    const Tick now=utcSeconds();
+    if(on){
+        // Begin at the oldest recorded moment and roll forward.
+        replayClock=double(history.replay.first(now));
+        manual.replayAt=Tick(replayClock);
+        playReplay(now-manual.replayAt>30);
+    }else{
+        KillTimer(window,ReplayTimer);
+        replayRunning=scrubbing=false;manual.replayAt=0;manual.past.reset();
+    }
+    layoutChips();
+    InvalidateRect(window,&area,FALSE);
+    PostMessageW(host,mapEvent,RedrawMap,0);
+}
+void MapWindow::playReplay(bool on){
+    if(!manual.replayAt)return;
+    const Tick now=utcSeconds();
+    if(on && manual.replayAt+5>=now)replayClock=double(history.replay.first(now));
+    replayRunning=on;replayTick=GetTickCount64();
+    if(on)SetTimer(window,ReplayTimer,33,nullptr);
+    else KillTimer(window,ReplayTimer);
+    auto bar=replayBar();InvalidateRect(window,&bar,FALSE);
+}
+void MapWindow::tickReplay(){
+    if(!manual.replayAt || !replayRunning || readings || IsIconic(window)){KillTimer(window,ReplayTimer);replayRunning=false;return;}
+    auto tick=GetTickCount64();
+    // A minute per second for a full hour. A short recording plays slower,
+    // so it is not over before anyone has looked at it.
+    const Tick now=utcSeconds();
+    replayClock+=(tick-replayTick)*.001*std::clamp(double(now-history.replay.first(now))/20,4.,60.);replayTick=tick;
+    if(replayClock>=double(now)){replayClock=double(now);playReplay(false);} // Wait here. Play starts over.
+    manual.replayAt=Tick(replayClock);
+    PostMessageW(host,mapEvent,RedrawMap,0);
+}
+void MapWindow::scrubReplay(int x){
+    auto bar=replayBar();
+    const int left=bar.left+px(52),right=bar.right-px(196);
+    const Tick now=utcSeconds(),first=history.replay.first(now);
+    double f=std::clamp(double(x-left)/std::max(1,right-left),0.,1.);
+    replayClock=double(first)+f*double(now-first);
+    manual.replayAt=std::max<Tick>(1,Tick(replayClock));
+    InvalidateRect(window,&bar,FALSE);
+    PostMessageW(host,mapEvent,RedrawMap,0);
+}
+void MapWindow::replayFrame(){
+    if(manual.replayAt)manual.past=history.replay.at(manual.replayAt);
+    else manual.past.reset();
+}
+void MapWindow::drawReplay(HDC dc){
+    auto bar=replayBar();
+    pill(dc,bar,px(10),RGB(79,79,82));
+    RECT inside=bar;InflateRect(&inside,-1,-1);
+    pill(dc,inside,px(9),RGB(26,27,31));
+    const Tick now=utcSeconds(),first=history.replay.first(now);
+    label(dc,icons,replayRunning?L"\ue769":L"\ue768",{bar.left+px(6),bar.top,bar.left+px(42),bar.bottom},hover==ReplayPlay?ink:text,DT_CENTER);
+    label(dc,icons,L"\ue711",{bar.right-px(38),bar.top,bar.right-px(6),bar.bottom},hover==ReplayClose?ink:muted,DT_CENTER);
+    if(now<first+30){
+        label(dc,normal,L"Nothing recorded yet. Replay fills up while the app runs.",{bar.left+px(52),bar.top,bar.right-px(44),bar.bottom},muted);
+        return;
+    }
+    const int left=bar.left+px(52),right=bar.right-px(196),y=(bar.top+bar.bottom)/2;
+    double f=std::clamp((double(manual.replayAt)-double(first))/double(now-first),0.,1.);
+    int knob=left+int(f*(right-left)+.5),r=px(scrubbing || hover==ReplayTrack?7:6);
+    pill(dc,{left,y-px(2),right,y+px(2)},px(2),RGB(72,72,75));
+    if(knob>left)pill(dc,{left,y-px(2),knob,y+px(2)},px(2),RGB(120,205,235));
+    pill(dc,{knob-r,y-r,knob+r,y+r},r,ink);
+    unsigned ago=unsigned((now-std::min(now,manual.replayAt))/60);
+    auto when=prefs->timeLabel(manual.replayAt)+(ago?format(L"  ·  %u min ago",ago):wstring(L"  ·  now"));
+    label(dc,normal,when.c_str(),{right+px(14),bar.top,bar.right-px(40),bar.bottom},ink);
+}
+// Go to a layout's density and readings. Panels then glide to their places.
+void MapWindow::useStep(const std::vector<int>& on,int wanted){
+    if(wanted>=10 && wanted<=maxDensity)panelDensity=wanted;
+    edit([on,value=panelDensity](Config& c){
+        c.panelDensity=value;
+        if(on.empty())return;
+        for(int i=0;i<ReadingEnd;++i){
+            auto id=Metric(i);
+            if(i==Count || i==EndMetric || mapOnly(id))continue;
+            bool want=std::find(on.begin(),on.end(),i)!=on.end();
+            if(c.readingOn(id)!=want)c.setReading(id,want);
+        }
+    },true);
+}
+void MapWindow::openLayout(size_t index){
+    if(!board || index>=board->layouts.size())return;
+    auto chosen=board->layouts[index];
+    board->apply(chosen.step,*prefs);
+    edit([name=chosen.name](Config& c){c.panelLayout=name;});
+    useStep(chosen.step.on,chosen.step.density);
+}
+void MapWindow::openPlace(size_t index){
+    if(index>=prefs->places.size())return;
+    const auto item=prefs->places[index];
+    if(item.miles>WorldMap::widest){openView(ViewWorld);return;}
+    const auto& plot=map.image.picks.plot;
+    fly(item.place,std::clamp(item.miles,1.,ManualMap::limit(std::max<LONG>(1,plot.right-plot.left),std::max<LONG>(1,plot.bottom-plot.top))),item.place);
+}
+LRESULT CALLBACK MapWindow::nameControl(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR data){
+    auto& self=*reinterpret_cast<MapWindow*>(data);
+    if(msg==WM_KEYDOWN){
+        if(wp==VK_RETURN || wp==VK_ESCAPE){self.endNaming(wp==VK_RETURN);return 0;}
+        if(wp=='A' && (GetKeyState(VK_CONTROL)&0x8000)){SendMessageW(hwnd,EM_SETSEL,0,-1);return 0;}
+    }
+    if(msg==WM_CHAR && (wp==VK_RETURN || wp==VK_ESCAPE || wp==VK_TAB || wp==1))return 0;
+    return DefSubclassProc(hwnd,msg,wp,lp);
+}
+void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint){
+    stopSearch();dismiss();
+    naming=what;notice.clear();
+    int left=view.right+px(24);
+    SendMessageW(nameBox,WM_SETFONT,WPARAM(normal),FALSE);
+    SetWindowTextW(nameBox,value.c_str());
+    SendMessageW(nameBox,EM_SETCUEBANNER,TRUE,LPARAM(hint));
+    SetWindowPos(nameBox,HWND_TOP,left,px(9),std::max(px(60),std::min(px(250),width-px(170)-left)),top-px(17),SWP_SHOWWINDOW);
+    SendMessageW(nameBox,EM_SETSEL,0,-1);
+    SetFocus(nameBox);
+    RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
+}
+void MapWindow::endNaming(bool accept){
+    if(naming==NotNaming)return;
+    const auto what=std::exchange(naming,NotNaming);
+    wchar_t text[64]{};
+    GetWindowTextW(nameBox,text,64);
+    ShowWindow(nameBox,SW_HIDE);
+    if(GetFocus()==nameBox)SetFocus(window);
+    RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
+    wstring name(text);
+    for(auto& ch:name)if(ch<32)ch=L' ';
+    name.erase(0,std::min(name.find_first_not_of(L' '),name.size()));
+    while(!name.empty() && name.back()==L' ')name.pop_back();
+    if(!accept || name.empty())return;
+    const size_t index=size_t(std::max(0,menuChip));
+    switch(what){
+    case NewLayout:
+        if(board && board->store(name,*prefs))edit([name](Config& c){c.panelLayout=name;},true);
+        else notice=L"Could not save that layout";
+        break;
+    case LayoutName:
+        if(board && index<board->layouts.size() && (!board->layout(name) || board->layouts[index].name==name)){
+            auto before=std::exchange(board->layouts[index].name,name);
+            board->saveLayouts();
+            edit([before,name](Config& c){if(c.panelLayout==before)c.panelLayout=name;},true);
+        }else notice=L"That name is already used";
+        break;
+    case NewView:{
+        SavedPlace item{location.valid()?location:prefs->place,manual.miles};
+        item.place.name=name;
+        if(prefs->places.size()>=12)notice=L"Remove a place first. 12 is the most.";
+        else edit([item](Config& c){c.places.push_back(item);},true);
+        break;
+    }
+    case PlaceName:
+        edit([index,name](Config& c){if(index<c.places.size())c.places[index].place.name=name;},true);
+        break;
+    case NewCity:
+        if(prefs->places.size()>=12){notice=L"Remove a place first. 12 is the most.";break;}
+        if(cityLookup.valid())break;
+        notice=L"Looking up "+name+L"…";
+        cityLookup=std::async(std::launch::async,searchPlaces,name,prefs->language);
+        SetTimer(window,CityTimer,60,nullptr);
+        break;
+    case NotNaming:break;
+    }
+    layoutChips();
+}
+void MapWindow::checkCity(){
+    if(!cityLookup.valid()){KillTimer(window,CityTimer);return;}
+    if(cityLookup.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+    KillTimer(window,CityTimer);
+    Report found;
+    try{found=cityLookup.get();}catch(...){}
+    RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
+    if(found.matches.empty()){notice=L"No city found with that name";return;}
+    notice.clear();
+    SavedPlace item{found.matches.front(),60};
+    const size_t index=prefs->places.size();
+    edit([item](Config& c){if(c.places.size()<12)c.places.push_back(item);},true);
+    // Go there once the settings have the new place.
+    if(!readings)PostMessageW(window,openPlaceMessage,index,0);
+}
+void MapWindow::chipCommand(int command){
+    const size_t index=size_t(std::max(0,menuChip));
+    notice.clear();
+    switch(command){
+    case ToggleLock:act(ChipLock);break;
+    case ToggleBlack:edit([](Config& c){c.blackMap=!c.blackMap;},true);break;
+    case ToggleLog:edit([](Config& c){c.mapLog=!c.mapLog;},true);break;
+    case ToggleTidy:edit([](Config& c){c.tidyMap=!c.tidyMap;},true);break;
+    case ToggleNight:
+        // The button always does what it shows, even while following the sun.
+        edit([on=!night](Config& c){c.nightAuto=false;c.nightMode=on;},true);break;
+    case ToggleNightAuto:edit([](Config& c){c.nightAuto=!c.nightAuto;c.nightMode=false;},true);break;
+    case ToggleNightRed:edit([](Config& c){c.nightRed=!c.nightRed;},true);break;
+    case ToggleFull:toggleFull();return;
+    case SaveLayout:
+        if(!board || board->layouts.size()>=PanelBoard::maxLayouts){notice=L"Delete a layout first. 10 is the most.";break;}
+        beginNaming(NewLayout,{},L"Name this layout, then press Enter");
+        return;
+    case UpdateLayout:
+        if(board && index<board->layouts.size()){
+            auto name=board->layouts[index].name;
+            if(board->store(name,*prefs))edit([name](Config& c){c.panelLayout=name;},true);
+            else notice=L"Could not save that layout";
+        }
+        break;
+    case RenameLayout:
+        if(board && index<board->layouts.size())beginNaming(LayoutName,board->layouts[index].name,L"New name");
+        return;
+    case DeleteLayout:
+        if(board && index<board->layouts.size()){
+            // Asked first: a saved layout cannot be brought back.
+            auto question=L"Delete the saved layout \""+board->layouts[index].name+L"\"? The panels on screen stay where they are.";
+            if(MessageBoxW(window,question.c_str(),L"Delete layout",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)break;
+            board->layouts.erase(board->layouts.begin()+index);
+            board->saveLayouts();
+            edit([](Config& c){if(c.panelLayout.empty())c.panelLayout=L"-";});
+        }
+        break;
+    case SaveView:beginNaming(NewView,(location.valid()?location:prefs->place).name,L"Name this view, then press Enter");return;
+    case FindCity:beginNaming(NewCity,{},L"City name, then press Enter");return;
+    case UpdatePlace:{
+        SavedPlace item{location.valid()?location:prefs->place,manual.miles};
+        edit([item,index](Config& c){
+            if(index>=c.places.size())return;
+            auto name=c.places[index].place.name;
+            c.places[index]=item;c.places[index].place.name=name;
+        },true);
+        break;
+    }
+    case RenamePlace:if(index<prefs->places.size())beginNaming(PlaceName,prefs->places[index].place.name,L"New name");return;
+    case DeletePlace:edit([index](Config& c){if(index<c.places.size())c.places.erase(c.places.begin()+index);},true);break;
+    }
+    layoutChips();
+    RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
+}

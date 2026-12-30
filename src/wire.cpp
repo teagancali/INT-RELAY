@@ -1,0 +1,1081 @@
+#include "wire.hpp"
+#include "screensaver.hpp"
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <unordered_map>
+
+// Custom build: the News page. Everything is drawn with GDI into one bitmap,
+// at most once a second. The two moving strips are drawn once and then slid.
+namespace hud {
+namespace {
+constexpr COLORREF ground=RGB(0,0,0),panel=RGB(6,7,8),bar=RGB(20,21,23),edge=RGB(44,45,48),
+    bright=RGB(236,238,240),normal=RGB(196,199,203),quiet=RGB(122,126,132),faint=RGB(72,75,80),
+    amber=RGB(255,176,64),red=RGB(255,88,69),green=RGB(86,214,122),ice=RGB(120,200,232);
+struct Feed {const wchar_t *name,*url;Wire::Topic topic;int every;};
+constexpr Feed feeds[]{
+    {L"BBC",L"https://feeds.bbci.co.uk/news/world/rss.xml",Wire::World,120},
+    {L"Al Jazeera",L"https://www.aljazeera.com/xml/rss/all.xml",Wire::World,120},
+    {L"Guardian",L"https://www.theguardian.com/world/rss",Wire::World,180},
+    {L"NY Times",L"https://rss.nytimes.com/services/xml/rss/nyt/World.xml",Wire::World,180},
+    {L"Wash Post",L"https://feeds.washingtonpost.com/rss/world",Wire::World,240},
+    {L"WSJ World",L"https://feeds.content.dowjones.io/public/rss/RSSWorldNews",Wire::World,240},
+    {L"France 24",L"https://www.france24.com/en/rss",Wire::World,180},
+    {L"Sky News",L"https://feeds.skynews.com/feeds/rss/world.xml",Wire::World,180},
+    {L"NPR World",L"https://feeds.npr.org/1004/rss.xml",Wire::World,240},
+    {L"CBS World",L"https://www.cbsnews.com/latest/rss/world",Wire::World,240},
+    {L"Yonhap",L"https://en.yna.co.kr/RSS/news.xml",Wire::World,180},
+    {L"SCMP",L"https://www.scmp.com/rss/91/feed",Wire::World,240},
+    {L"NPR",L"https://feeds.npr.org/1003/rss.xml",Wire::Nation,180},
+    {L"CBS News",L"https://www.cbsnews.com/latest/rss/us",Wire::Nation,180},
+    {L"ABC News",L"https://abcnews.go.com/abcnews/usheadlines",Wire::Nation,180},
+    {L"Fox News",L"https://moxie.foxnews.com/google-publisher/us.xml",Wire::Nation,180},
+    {L"NBC News",L"https://feeds.nbcnews.com/nbcnews/public/news",Wire::Nation,180},
+    {L"NYT Front",L"https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml",Wire::Nation,180},
+    {L"The Hill",L"https://thehill.com/news/feed/",Wire::Nation,180},
+    {L"Politico",L"https://rss.politico.com/politics-news.xml",Wire::Nation,240},
+    {L"Pentagon",L"https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?max=10&ContentType=1&Site=945",Wire::Conflict,600},
+    {L"Defense News",L"https://www.defensenews.com/arc/outboundfeeds/rss/",Wire::Conflict,300},
+    {L"Mil Times",L"https://www.militarytimes.com/arc/outboundfeeds/rss/",Wire::Conflict,300},
+    {L"Breaking Def",L"https://breakingdefense.com/feed/",Wire::Conflict,300},
+    {L"The War Zone",L"https://www.twz.com/feed",Wire::Conflict,600},
+    {L"USNI News",L"https://news.usni.org/feed",Wire::Conflict,900},
+    {L"Naval News",L"https://www.navalnews.com/feed/",Wire::Conflict,600},
+    {L"Kyiv Indep",L"https://kyivindependent.com/news-archive/rss/",Wire::Conflict,180},
+    {L"Kyiv Post",L"https://www.kyivpost.com/feed",Wire::Conflict,240},
+    {L"MarketWatch",L"https://feeds.content.dowjones.io/public/rss/mw_topstories",Wire::Markets,180},
+    {L"CNBC",L"https://www.cnbc.com/id/100003114/device/rss/rss.html",Wire::Markets,120},
+    {L"CNBC World",L"https://www.cnbc.com/id/100727362/device/rss/rss.html",Wire::Markets,240},
+    {L"CNBC Econ",L"https://www.cnbc.com/id/20910258/device/rss/rss.html",Wire::Markets,240},
+    {L"CNBC Tech",L"https://www.cnbc.com/id/19854910/device/rss/rss.html",Wire::Markets,240},
+    {L"Fed Reserve",L"https://www.federalreserve.gov/feeds/press_all.xml",Wire::Markets,900},
+    {L"OilPrice",L"https://oilprice.com/rss/main",Wire::Markets,300},
+    {L"gCaptain",L"https://gcaptain.com/feed/",Wire::Markets,600},
+    {L"BleepingComp",L"https://www.bleepingcomputer.com/feed/",Wire::Cyber,300},
+    {L"Hacker News",L"https://feeds.feedburner.com/TheHackersNews",Wire::Cyber,300},
+    {L"The Record",L"https://therecord.media/feed",Wire::Cyber,300},
+    {L"Krebs",L"https://krebsonsecurity.com/feed/",Wire::Cyber,900},
+    {L"Ars Technica",L"https://feeds.arstechnica.com/arstechnica/index",Wire::Cyber,300},
+    {L"The Verge",L"https://www.theverge.com/rss/index.xml",Wire::Cyber,300},
+    {L"SpaceNews",L"https://spacenews.com/feed/",Wire::Cyber,600},
+    {L"NASA",L"https://www.nasa.gov/feed/",Wire::Cyber,900},
+};
+struct Region {const wchar_t* name;std::initializer_list<const wchar_t*> keys;};
+const Region regions[]{
+    {L"IRAN / HORMUZ",{L"IRAN",L"IRANIAN",L"IRANIANS",L"TEHRAN",L"HORMUZ",L"IRGC"}},
+    {L"ISRAEL / GAZA / LEBANON",{L"ISRAEL",L"ISRAELI",L"GAZA",L"HAMAS",L"WEST BANK",L"NETANYAHU",L"HEZBOLLAH",L"LEBANON",L"BEIRUT"}},
+    {L"UKRAINE / RUSSIA",{L"UKRAINE",L"UKRAINIAN",L"KYIV",L"RUSSIA",L"RUSSIAN",L"MOSCOW",L"PUTIN",L"KREMLIN",L"ZELENSKY",L"ZELENSKYY"}},
+    {L"TAIWAN / CHINA",{L"TAIWAN",L"TAIWANESE",L"TAIPEI",L"SOUTH CHINA SEA",L"CHINA",L"CHINESE",L"BEIJING"}},
+    {L"KOREAN PENINSULA",{L"NORTH KOREA",L"NORTH KOREAN",L"N KOREA",L"N KOREAN",L"PYONGYANG",L"KIM JONG UN"}},
+    {L"RED SEA / YEMEN",{L"YEMEN",L"YEMENI",L"HOUTHI",L"HOUTHIS",L"RED SEA",L"BAB EL MANDEB"}},
+    {L"SYRIA / IRAQ",{L"SYRIA",L"SYRIAN",L"DAMASCUS",L"IRAQ",L"IRAQI",L"BAGHDAD"}},
+    {L"PAKISTAN / AFGHANISTAN",{L"PAKISTAN",L"PAKISTANI",L"KASHMIR",L"ISLAMABAD",L"AFGHANISTAN",L"AFGHAN",L"KABUL",L"TALIBAN"}},
+    {L"CUBA",{L"CUBA",L"CUBAN",L"CUBANS",L"HAVANA"}},
+    {L"VENEZUELA",{L"VENEZUELA",L"VENEZUELAN",L"CARACAS",L"MADURO"}},
+    {L"SUDAN / SAHEL / SOMALIA",{L"SUDAN",L"SUDANESE",L"DARFUR",L"MALI",L"NIGER",L"SAHEL",L"SOMALIA",L"SOMALI",L"AL SHABAAB"}},
+    {L"MEXICO / CARTELS",{L"CARTEL",L"CARTELS",L"SINALOA",L"MEXICO",L"MEXICAN"}},
+};
+const std::initializer_list<const wchar_t*> fighting{
+    L"STRIKES",L"AIRSTRIKE",L"AIRSTRIKES",L"ATTACK",L"ATTACKS",L"ATTACKED",L"MISSILE",L"MISSILES",L"DRONE",L"DRONES",L"WAR",L"KILLED",
+    L"KILLS",L"TROOPS",L"MILITARY",L"BOMB",L"BOMBING",L"BOMBED",L"INVASION",L"SANCTIONS",L"BLOCKADE",L"NUCLEAR",L"WARSHIP",L"WARSHIPS",
+    L"CEASEFIRE",L"SHELLING",L"HOSTAGE",L"HOSTAGES",L"COUP",L"EXPLOSION",L"EXPLOSIONS",L"NAVY",L"CLASHES",L"OFFENSIVE",L"MILITANTS"};
+wstring folded(wstring s){
+    CharUpperBuffW(s.data(),DWORD(s.size()));
+    for(auto& ch:s)if(!iswalnum(ch))ch=L' ';
+    s.erase(std::unique(s.begin(),s.end(),[](auto a,auto b){return a==L' ' && b==L' ';}),s.end());
+    return L" "+s+L" ";
+}
+bool mentions(const wstring& s,const std::initializer_list<const wchar_t*>& keys){
+    for(auto key:keys){
+        const size_t n=wcslen(key);
+        for(size_t at=s.find(key);at!=wstring::npos;at=s.find(key,at+1))
+            if(at && s[at-1]==L' ' && at+n<s.size() && s[at+n]==L' ')return true;
+    }
+    return false;
+}
+// The words that carry a headline, as sorted hashes.
+vector<uint32_t> gist(const wstring& s){
+    static const std::set<wstring> plain{L"THAT",L"WITH",L"FROM",L"AFTER",L"OVER",L"INTO",L"WILL",L"HAVE",L"SAYS",L"SAID",L"THIS",L"WHAT",
+        L"WHEN",L"THEY",L"THEIR",L"ABOUT",L"MORE",L"THAN",L"AMID",L"BEEN",L"WERE",L"COULD",L"WOULD",L"NEWS",L"LIVE",L"UPDATES",L"YEAR",L"YEARS",L"WHILE",L"WHERE"};
+    vector<uint32_t> out;
+    size_t at=0;
+    while(at<s.size()){
+        auto end=s.find(L' ',at);
+        if(end==wstring::npos)end=s.size();
+        if(end-at>=4 || (end-at==3 && iswdigit(s[at]))){
+            auto word=s.substr(at,end-at);
+            if(!plain.count(word)){
+                if(word.size()>5)word.resize(5); // Strike, strikes and striking meet here.
+                uint32_t h=2166136261u;
+                for(auto ch:word)h=(h^ch)*16777619u;
+                out.push_back(h);
+            }
+        }
+        at=end+1;
+    }
+    std::sort(out.begin(),out.end());out.erase(std::unique(out.begin(),out.end()),out.end());
+    return out;
+}
+template<class T> bool ready(std::future<T>& f){
+    return f.valid() && f.wait_for(std::chrono::seconds(0))==std::future_status::ready;
+}
+wstring upperCase(wstring s){CharUpperBuffW(s.data(),DWORD(s.size()));return s;}
+wstring grouped(double v,int decimals){
+    auto s=format(L"%.*f",decimals,v);
+    auto dot=s.find(L'.');
+    if(dot==wstring::npos)dot=s.size();
+    for(int i=int(dot)-3;i>(s[0]==L'-'?1:0);i-=3)s.insert(size_t(i),L",");
+    return s;
+}
+wstring ago(Tick then,Tick now){
+    const Tick d=now>then?now-then:0;
+    return d<60?format(L"%llus",d):d<3600?format(L"%llum",d/60):d<172800?format(L"%lluh",d/3600):format(L"%llud",d/86400);
+}
+struct Zone {const wchar_t *city,*key;};
+constexpr Zone zones[]{{L"NEW YORK",L"Eastern Standard Time"},{L"LONDON",L"GMT Standard Time"},{L"KYIV",L"FLE Standard Time"},
+    {L"TEHRAN",L"Iran Standard Time"},{L"TAIPEI",L"Taipei Standard Time"},{L"TOKYO",L"Tokyo Standard Time"}};
+wstring clockIn(const wchar_t* key){
+    static std::map<wstring,DYNAMIC_TIME_ZONE_INFORMATION> cache;
+    if(cache.empty()){
+        DYNAMIC_TIME_ZONE_INFORMATION info{};
+        for(DWORD i=0;EnumDynamicTimeZoneInformation(i,&info)==ERROR_SUCCESS;++i)cache[info.TimeZoneKeyName]=info;
+    }
+    auto it=cache.find(key);
+    if(it==cache.end())return L"--:--";
+    SYSTEMTIME utc{},local{};GetSystemTime(&utc);
+    if(!SystemTimeToTzSpecificLocalTimeEx(&it->second,&utc,&local))return L"--:--";
+    return format(L"%02d:%02d",local.wHour,local.wMinute);
+}
+enum Role {Tanker,Recon,Transport,Helicopter,Fighter,Trainer,Other,RoleCount};
+const wchar_t* roleNames[]{L"TANKER",L"RECON / COMMAND",L"TRANSPORT",L"HELICOPTER",L"FIGHTER / BOMBER",L"TRAINER",L"OTHER"};
+Role roleOf(const wstring& t){
+    auto is=[&](std::initializer_list<const wchar_t*> list){
+        for(auto p:list)if(t.rfind(p,0)==0)return true;
+        return false;
+    };
+    if(is({L"K35",L"KC",L"K46",L"A3ST",L"VC10"}))return Tanker;
+    if(is({L"P8",L"P3",L"E3",L"E2",L"E6",L"E7",L"E8",L"R135",L"RC",L"U2",L"Q4",L"Q9",L"GLEX",L"E737",L"E145",L"B350"}))return Recon;
+    if(is({L"C17",L"C5",L"C130",L"C30J",L"A400",L"C27",L"C160",L"CN35",L"C295",L"A124",L"IL76",L"C2",L"K1",L"B74",L"B75",L"B76",L"A33",L"C40",L"B737",L"GLF",L"C560",L"C35",L"LJ35",L"BE20"}))return Transport;
+    if(is({L"H60",L"H47",L"H64",L"H53",L"H1",L"UH",L"EC",L"H1",L"H2",L"H5",L"H6",L"A139",L"A149",L"A169",L"V22",L"LYNX",L"NH90",L"EH10",L"AS",L"B06",L"B4",L"PUMA",L"TIGR",L"MI",L"R44",L"GAZL"}))return Helicopter;
+    if(is({L"F1",L"F2",L"F3",L"F5",L"F4",L"FA18",L"EUFI",L"RFAL",L"TOR",L"A10",L"B1",L"B2",L"B52",L"GRIF",L"MIR",L"AV8",L"SU",L"MIG"}) && t!=L"F900" && t!=L"F2TH")return Fighter;
+    if(is({L"T38",L"TEX2",L"T6",L"T45",L"HAWK",L"PC21",L"PC7",L"PC9",L"G12",L"M346",L"T34",L"TUCA",L"G115",L"TWEN",L"SR22"}))return Trainer;
+    return Other;
+}
+constexpr const wchar_t* places[]{L"N AM",L"EUR",L"MIDEAST",L"ASIA",L"ELSE"};
+int placeOf(double lat,double lon){
+    if(lat>14 && lon>-170 && lon<-50)return 0;
+    if(lat>=12 && lat<=42 && lon>=33 && lon<=63)return 2;
+    if(lat>34 && lon>-25 && lon<45)return 1;
+    if((lon>63 || lon<-150) && lat>-50)return 3;
+    return 4;
+}
+}
+
+const wchar_t* Wire::topicName(int t){
+    constexpr const wchar_t* names[]{L"World",L"United States",L"Local",L"Conflict & defense",L"Markets & energy",L"Cyber, tech & space"};
+    return t>=0 && t<TopicCount?names[t]:L"All";
+}
+COLORREF Wire::topicColor(int t){
+    constexpr COLORREF colors[]{RGB(120,200,232),RGB(132,170,255),RGB(240,208,110),RGB(255,118,92),RGB(110,214,150),RGB(200,150,245)};
+    return t>=0 && t<TopicCount?colors[t]:normal;
+}
+Wire::~Wire(){
+    release();tapeStrip.release();crawlStrip.release();crawlNext.release();
+    for(auto f:{mono,strong,prose,small,title,body})if(f)DeleteObject(f);
+}
+void Wire::Strip::release(){
+    if(dc){SelectObject(dc,old);DeleteDC(dc);dc=nullptr;}
+    if(bitmap){DeleteObject(bitmap);bitmap=nullptr;}
+    width=height=0;links.clear();
+}
+void Wire::Strip::steal(Strip& other){
+    release();
+    std::swap(dc,other.dc);std::swap(bitmap,other.bitmap);std::swap(old,other.old);
+    std::swap(width,other.width);std::swap(height,other.height);links.swap(other.links);
+}
+bool Wire::Strip::make(HDC like,int w,int h){
+    release();
+    BITMAPINFO info{};auto& b=info.bmiHeader;
+    b.biSize=sizeof(b);b.biWidth=w;b.biHeight=-h;b.biPlanes=1;b.biBitCount=32;
+    void* bits=nullptr;
+    bitmap=CreateDIBSection(like,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+    if(!bitmap)return false;
+    dc=CreateCompatibleDC(like);old=SelectObject(dc,bitmap);
+    width=w;height=h;at=0;
+    return true;
+}
+void Wire::release(){
+    if(page){SelectObject(page,old);DeleteDC(page);page=nullptr;}
+    if(bitmap){DeleteObject(bitmap);bitmap=nullptr;}
+    width=height=0;
+}
+// The built-in list, then whatever Settings adds. Local feeds count only
+// when they cover the chosen city.
+void Wire::reconcile(const Config& c){
+    wstring now=c.wireOff+format(L"|%.3f,%.3f",c.place.lat,c.place.lon);
+    for(const auto& f:c.feeds)if(f.on)now+=L"|"+f.url;
+    if(!sources.empty() && now==signature)return;
+    signature=now;
+    struct Want {wstring name,url;int topic;int every;};
+    vector<Want> want;
+    std::set<wstring> have;
+    for(const auto& f:feeds){want.push_back({f.name,f.url,f.topic,f.every});have.insert(f.url);}
+    for(const auto& f:c.feeds){
+        if(!f.on || !reportUrl(f.url) || !have.insert(f.url).second)continue;
+        if(f.topic==NewsFeed::Local && (!f.area.valid() || distanceMiles(f.area.lat,f.area.lon,c.place.lat,c.place.lon)>120))continue;
+        const int topic=f.topic==NewsFeed::Local?Local:f.topic==NewsFeed::Cyber?Cyber:f.topic==NewsFeed::Conflict?Conflict:World;
+        // The same outlet is often already in the list at another address.
+        bool same=false;
+        for(const auto& w:want)same|=upperCase(w.name)==upperCase(f.name) && w.topic==topic;
+        if(!same)want.push_back({f.name,f.url,topic,240});
+    }
+    std::stable_sort(want.begin(),want.end(),[](const Want& a,const Want& b){return a.topic<b.topic;});
+    auto before=std::move(sources);
+    sources.clear();
+    vector<int> moved(before.size(),-1);
+    for(const auto& w:want){
+        Source next;next.name=w.name;next.url=w.url;next.topic=w.topic;next.every=Tick(w.every);
+        for(size_t i=0;i<before.size();++i)if(before[i].url==w.url){
+            moved[i]=int(sources.size());
+            next.due=before[i].due;next.received=before[i].received;next.tried=before[i].tried;
+            next.count=before[i].count;next.fails=before[i].fails;next.task=std::move(before[i].task);
+        }
+        next.on=c.wireOff.find(L"\n"+w.url+L"\n")==wstring::npos;
+        sources.push_back(std::move(next));
+    }
+    vector<Item> kept;
+    for(auto& item:items){
+        const int to=item.source<int(moved.size())?moved[item.source]:-1;
+        if(to<0 || !sources[to].on){known.erase(item.story.link);continue;}
+        item.source=to;kept.push_back(std::move(item));
+    }
+    items=std::move(kept);
+    for(auto& s:sources)if(!s.on)s.due=0;
+    digest();
+}
+wstring Wire::switchedOff() const{
+    wstring s;
+    for(const auto& f:sources)if(!f.on)s+=(s.empty()?L"\n":L"")+f.url+L"\n";
+    return s;
+}
+void Wire::toggle(size_t i,const Config&){
+    if(i<sources.size())sources[i].on=!sources[i].on;
+}
+int Wire::live() const{
+    int n=0;
+    for(const auto& s:sources)n+=s.on && s.received && !s.fails;
+    return n;
+}
+void Wire::merge(int source,vector<WireStory> list){
+    const auto utc=utcSeconds();
+    auto& s=sources[source];
+    s.count=int(list.size());
+    int added=0;
+    for(auto& story:list){
+        if(!known.insert(story.link).second)continue;
+        Item item;
+        item.source=source;item.topic=s.topic;item.seen=utc;item.fresh=settled;
+        auto all=folded(story.title+L" "+story.brief);
+        for(size_t r=0;r<std::size(regions);++r)if(mentions(all,regions[r].keys))item.regions|=1u<<r;
+        item.conflict=mentions(all,fighting);
+        item.words=gist(folded(story.title));
+        item.story=std::move(story);
+        items.push_back(std::move(item));++added;
+    }
+    if(added && settled){latest=s.name;latestAt=utc;latestCount=added;}
+}
+// Sort, group reports of the same story and work out the risk panel.
+void Wire::digest(){
+    const auto utc=utcSeconds();
+    items.erase(std::remove_if(items.begin(),items.end(),[&](const Item& i){
+        const bool gone=i.story.utc+36*3600<utc;
+        if(gone)known.erase(i.story.link);
+        return gone;
+    }),items.end());
+    std::stable_sort(items.begin(),items.end(),[](const Item& a,const Item& b){return a.story.utc>b.story.utc;});
+    while(items.size()>2000){known.erase(items.back().story.link);items.pop_back();}
+    // Oldest first. Each story joins the closest earlier lead or starts its own.
+    std::unordered_map<uint32_t,vector<int>> index;
+    vector<std::set<wstring>> outlets(items.size());
+    for(int i=int(items.size())-1;i>=0;--i){
+        auto& item=items[i];
+        item.lead=i;item.outlets=1;
+        std::unordered_map<int,int> shared;
+        for(auto w:item.words)if(auto it=index.find(w);it!=index.end())for(int lead:it->second)++shared[lead];
+        int best=-1;double strength=0;
+        for(auto [lead,n]:shared){
+            const auto& other=items[lead];
+            const double least=double(std::min(item.words.size(),other.words.size()));
+            if(n<3 || least<3)continue;
+            const double value=n/least;
+            if((value>=.6 || (n>=4 && value>=.5)) && value>strength){strength=value;best=lead;}
+        }
+        if(best>=0)item.lead=best;
+        else for(auto w:item.words)index[w].push_back(i);
+        outlets[item.lead].insert(sources[item.source].name);
+    }
+    for(auto& item:items)item.outlets=int(outlets[item.lead].size());
+    vector<std::pair<double,int>> ranked;
+    std::map<int,int> newest;
+    for(int i=0;i<int(items.size());++i)newest.emplace(items[i].lead,i);
+    for(auto [lead,first]:newest){
+        const int n=items[lead].outlets;
+        if(n<2)continue;
+        const double hours=double(utc-std::min(utc,items[first].story.utc))/3600;
+        ranked.push_back({n*std::exp(-hours/9),first});
+    }
+    std::sort(ranked.rbegin(),ranked.rend());
+    top.clear();
+    for(size_t i=0;i<ranked.size() && i<40;++i)top.push_back(ranked[i].second);
+
+    risk.assign(std::size(regions),{});
+    const int on=std::max(1,live());
+    for(size_t r=0;r<std::size(regions);++r){
+        auto& row=risk[r];
+        std::map<int,int> each;
+        int heavy=0;
+        for(const auto& item:items){
+            if(!(item.regions&(1u<<r)))continue;
+            const Tick age=utc-std::min(utc,item.story.utc);
+            if(age>=86400)continue;
+            // One outlet that covers a single war all day must not set the score.
+            if(++each[item.source]>8)continue;
+            ++row.day;row.recent+=age<6*3600;heavy+=item.conflict;
+            ++row.hours[23-int(age/3600)];
+        }
+        row.outlets=int(each.size());
+        if(!row.day)continue;
+        row.conflict=100*heavy/row.day;
+        const double level=std::min(1.,std::sqrt(row.day/60.)),share=heavy/double(row.day),
+            rise=std::clamp(row.recent*4./std::max(8,row.day)-.5,0.,1.),breadth=std::min(1.,row.outlets/(on*.5));
+        row.score=int(std::round(100*(.35*level+.30*share+.15*rise+.20*breadth)*std::min(1.,row.day/4.)));
+    }
+}
+bool Wire::step(const Config& c,bool visible){
+    const auto utc=utcSeconds();
+    if(!began)began=GetTickCount64();
+    const auto before=sources.size();
+    reconcile(c);
+    bool changed=before!=sources.size(),arrived=false;
+    int running=0;
+    for(size_t i=0;i<sources.size();++i){
+        auto& s=sources[i];
+        if(ready(s.task)){
+            WireReply reply;
+            try{reply=s.task.get();}catch(...){}
+            const Tick pace=visible?s.every:std::max<Tick>(900,s.every);
+            if(!reply.answered){
+                ++s.fails;s.due=utc+std::min<Tick>(1800,60ull<<std::min(5,s.fails));
+            }else{
+                s.fails=0;s.received=utc;s.due=utc+pace+(i*7)%23;
+                if(s.on){merge(int(i),std::move(reply.stories));arrived=true;}
+            }
+            changed=true;
+        }
+        // Coming back to the page brings a slow background timer forward.
+        if(visible && s.received && s.due>s.received+s.every+30)s.due=s.received+s.every;
+        running+=s.task.valid();
+    }
+    for(auto& s:sources){
+        if(running>=8)break;
+        if(!s.on || s.task.valid() || s.due>utc)continue;
+        s.tried=utc;s.due=utc+600;++running;
+        try{s.task=std::async(std::launch::async,fetchWire,s.url);}catch(...){break;}
+    }
+    if(!settled){
+        bool waiting=false;
+        for(const auto& s:sources)waiting|=s.on && !s.received && !s.fails;
+        if(!waiting || GetTickCount64()-began>40000)settled=true;
+    }
+    if(ready(gateTask)){
+        try{auto next=gateTask.get();if(!next.empty()){gates=std::move(next);gatesAt=utc;}}catch(...){}
+        gateDue=utc+(gates.empty()?600:6*3600);changed=true;
+    }
+    if(ready(craftTask)){
+        try{auto next=craftTask.get();if(!next.empty()){craft=std::move(next);craftAt=utc;}}catch(...){}
+        craftDue=utc+300;changed=true;
+    }
+    if(ready(quoteTask)){
+        try{auto next=quoteTask.get();if(!next.empty()){quotes=std::move(next);quotesAt=utc;tapeStrip.links.clear();}}catch(...){}
+        quoteDue=utc+180;changed=true;
+    }
+    if(ready(oddsTask)){
+        try{auto next=oddsTask.get();if(!next.empty())odds=std::move(next);}catch(...){}
+        oddsDue=utc+600;changed=true;
+    }
+    if(ready(agendaTask)){
+        bool ok=false;
+        try{
+            // Keep the last good half when only one of the services answers.
+            auto next=agendaTask.get();
+            ok=!next.events.empty() && !next.notices.empty();
+            if(!next.events.empty())agenda.events=std::move(next.events);
+            if(!next.notices.empty())agenda.notices=std::move(next.notices);
+        }catch(...){}
+        agendaDue=utc+(ok?6*3600:3600);changed=true;
+    }
+    if(visible){
+        try{
+            if(!oddsTask.valid() && utc>=oddsDue){oddsDue=utc+600;oddsTask=std::async(std::launch::async,fetchOdds);}
+            if(!agendaTask.valid() && utc>=agendaDue){agendaDue=utc+3600;agendaTask=std::async(std::launch::async,fetchAgenda);}
+            if(!gateTask.valid() && utc>=gateDue){gateDue=utc+600;gateTask=std::async(std::launch::async,fetchGates);}
+            if(!craftTask.valid() && utc>=craftDue){craftDue=utc+300;craftTask=std::async(std::launch::async,fetchMilitary);}
+            if(!quoteTask.valid() && utc>=quoteDue){quoteDue=utc+180;quoteTask=std::async(std::launch::async,fetchQuotes);}
+        }catch(...){}
+    }
+    if(arrived)digest();
+    return changed;
+}
+int Wire::find(const wstring& link)const{
+    for(size_t i=0;i<items.size();++i)if(items[i].story.link==link)return int(i);
+    return -1;
+}
+// One line for each story, the newest report of it.
+vector<int> Wire::choose(int topic)const{
+    vector<int> out;
+    std::set<int> leads;
+    for(int i=0;i<int(items.size()) && out.size()<120;++i)
+        if(items[i].topic==topic && leads.insert(items[i].lead).second)out.push_back(i);
+    return out;
+}
+
+// ---------------------------------------------------------------- drawing
+void Wire::fonts(int dpi){
+    if(scale==dpi && mono)return;
+    scale=dpi;
+    for(auto f:{mono,strong,prose,small,title,body})if(f)DeleteObject(f);
+    auto make=[&](int size,int weight,const wchar_t* face){
+        return CreateFontW(-px(size),0,0,0,weight,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
+    };
+    mono=make(12,FW_NORMAL,L"Consolas");strong=make(12,FW_BOLD,L"Consolas");small=make(11,FW_NORMAL,L"Consolas");
+    prose=make(14,FW_NORMAL,L"Bahnschrift SemiCondensed");
+    title=make(22,FW_SEMIBOLD,L"Bahnschrift SemiCondensed");body=make(14,FW_NORMAL,L"Segoe UI");
+}
+void Wire::fill(const RECT& r,COLORREF color)const{
+    SetDCBrushColor(page,color);FillRect(page,&r,HBRUSH(GetStockObject(DC_BRUSH)));
+}
+void Wire::text(HFONT font,const wstring& s,int x,int y,int w,int h,COLORREF color,UINT align)const{
+    if(w<=0 || s.empty())return;
+    // Hundreds of lines a drawing. Measure once instead of using DrawText.
+    SelectObject(page,font);SetTextColor(page,color);SetBkMode(page,TRANSPARENT);
+    TEXTMETRICW metrics{};GetTextMetricsW(page,&metrics);
+    const int top=y+(h-int(metrics.tmHeight))/2;
+    int fit=0;SIZE size{};
+    GetTextExtentExPointW(page,s.c_str(),int(s.size()),w,&fit,nullptr,&size);
+    if(fit>=int(s.size())){
+        const int left=align==DT_RIGHT?x+w-size.cx:align==DT_CENTER?x+(w-size.cx)/2:x;
+        ExtTextOutW(page,left,top,0,nullptr,s.c_str(),UINT(s.size()),nullptr);
+        return;
+    }
+    SIZE dots{};GetTextExtentPoint32W(page,L"…",1,&dots);
+    if(dots.cx>=w)return;
+    GetTextExtentExPointW(page,s.c_str(),int(s.size()),w-dots.cx,&fit,nullptr,&size);
+    while(fit>0 && s[size_t(fit)-1]==L' ')--fit;
+    auto cut=s.substr(0,size_t(fit))+L"…";
+    ExtTextOutW(page,x,top,0,nullptr,cut.c_str(),UINT(cut.size()),nullptr);
+}
+RECT Wire::frame(Pane id,const RECT& r,const wstring& name,const wstring& note,COLORREF accent){
+    panes[id]=r;
+    fill(r,edge);
+    fill({r.left+1,r.top+1,r.right-1,r.bottom-1},panel);
+    const int h=px(21);
+    fill({r.left+1,r.top+1,r.right-1,r.top+h},bar);
+    fill({r.left+1,r.top+1,r.left+px(4),r.top+h},accent);
+    text(strong,upperCase(name),r.left+px(11),r.top+1,r.right-r.left-px(20),h-1,accent);
+    SIZE size{};SelectObject(page,strong);
+    auto up=upperCase(name);
+    GetTextExtentPoint32W(page,up.c_str(),int(up.size()),&size);
+    text(small,note,r.left+px(22)+size.cx,r.top+1,r.right-r.left-size.cx-px(30),h-1,quiet,DT_RIGHT);
+    return {r.left+1,r.top+h+px(2),r.right-1,r.bottom-px(2)};
+}
+void Wire::stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const Config& c){
+    const int row=px(19),shown=std::max<int>(0,(r.bottom-r.top)/row);
+    depth[id]=std::max(0,int(list.size())-shown);
+    scrolls[id]=std::clamp(scrolls[id],0,depth[id]);
+    const auto utc=utcSeconds();
+    if(list.empty()){
+        text(mono,settled?L"NOTHING IN THE LAST 36 HOURS":L"WAITING FOR THE FIRST HEADLINES…",r.left+px(11),r.top,r.right-r.left-px(20),px(26),faint);
+        return;
+    }
+    const auto today=c.displayTime(utc).wDay;
+    for(int n=0;n<shown && n+scrolls[id]<int(list.size());++n){
+        const int i=list[n+scrolls[id]];
+        const auto& item=items[i];
+        const auto& s=sources[item.source];
+        RECT line{r.left,r.top+n*row,r.right,r.top+(n+1)*row};
+        const bool isNew=item.fresh && item.seen+20>utc;
+        const bool hover=PtInRect(&line,cursor);
+        if(hover)fill(line,RGB(34,36,40));
+        else if(isNew)fill(line,RGB(58,40,10));
+        if(isNew)fill({line.left,line.top,line.left+px(3),line.bottom},amber);
+        const Tick age=utc-std::min(utc,item.story.utc);
+        auto t=c.displayTime(item.story.utc);
+        int x=line.left+px(9);
+        text(mono,t.wDay==today?format(L"%02d:%02d",t.wHour,t.wMinute):format(L"%02d/%02d",t.wMonth,t.wDay),x,line.top,px(38),row,
+             age<900?green:age<3600?RGB(150,190,160):quiet);
+        x+=px(42);
+        const int tag=tags?px(104):px(100);
+        text(mono,upperCase(s.name),x,line.top,tag-px(6),row,topicColor(item.topic));
+        x+=tag;
+        int right=line.right-px(8);
+        if(item.outlets>1){
+            text(strong,format(L"%d",item.outlets),right-px(20),line.top,px(20),row,item.outlets>=5?red:item.outlets>=3?amber:quiet,DT_RIGHT);
+            right-=px(26);
+        }
+        text(prose,item.story.title,x,line.top,right-x,row,isNew||hover?bright:age<7200?RGB(222,224,227):age<28800?normal:RGB(150,153,158));
+        hits.push_back({line,Story,i});
+    }
+    if(depth[id]>0){
+        const int h=r.bottom-r.top,size=std::max(px(16),h*shown/int(list.size())),y=r.top+(h-size)*scrolls[id]/depth[id];
+        fill({r.right-px(3),y,r.right-px(1),y+size},faint);
+    }
+}
+void Wire::spark(const RECT& r,const vector<double>& line,COLORREF color,bool bars)const{
+    if(line.size()<2)return;
+    auto [lo,hi]=std::minmax_element(line.begin(),line.end());
+    const double low=bars?0:*lo,span=std::max(1e-9,*hi-low);
+    const int w=r.right-r.left,h=r.bottom-r.top,n=int(line.size());
+    if(bars){
+        for(int i=0;i<n;++i){
+            const int v=int(std::round((line[i]-low)/span*h));
+            if(v>0)fill({r.left+i*w/n,r.bottom-v,std::max<LONG>(r.left+i*w/n+1,r.left+(i+1)*w/n-1),r.bottom},color);
+        }
+        return;
+    }
+    HPEN pen=CreatePen(PS_SOLID,1,color);auto was=SelectObject(page,pen);
+    for(int i=0;i<n;++i){
+        const int x=r.left+i*(w-1)/(n-1),y=r.bottom-1-int((line[i]-low)/span*(h-1));
+        if(i)LineTo(page,x,y);else MoveToEx(page,x,y,nullptr);
+    }
+    SelectObject(page,was);DeleteObject(pen);
+}
+void Wire::reader(const RECT& all,const Config& c){
+    int i=find(reading);
+    if(i<0)i=!top.empty()?top.front():items.empty()?-1:0;
+    auto r=frame(Reader,all,L"Reader",i<0?L"":L"CLICK A HEADLINE TO OPEN THE ARTICLE",bright);
+    if(i<0)return;
+    const auto& item=items[i];
+    const int x=r.left+px(12),w=r.right-r.left-px(24);
+    int y=r.top+px(6);
+    auto t=c.displayTime(item.story.utc);
+    text(strong,upperCase(sources[item.source].name),x,y,px(140),px(18),topicColor(item.topic));
+    text(mono,format(L"%02d/%02d %02d:%02d  ·  %ls AGO",t.wMonth,t.wDay,t.wHour,t.wMinute,upperCase(ago(item.story.utc,utcSeconds())).c_str()),
+         x+px(140),y,w-px(140),px(18),quiet);
+    y+=px(24);
+    auto wrap=[&](HFONT font,const wstring& s,COLORREF color,int most){
+        SelectObject(page,font);SetTextColor(page,color);SetBkMode(page,TRANSPARENT);
+        RECT box{x,y,x+w,std::min<LONG>(y+most,r.bottom-px(4))},need=box;
+        if(box.bottom<=box.top || s.empty())return;
+        DrawTextW(page,s.c_str(),int(s.size()),&need,DT_WORDBREAK|DT_NOPREFIX|DT_CALCRECT);
+        DrawTextW(page,s.c_str(),int(s.size()),&box,DT_WORDBREAK|DT_NOPREFIX|DT_END_ELLIPSIS|DT_EDITCONTROL);
+        y+=std::min<int>(need.bottom-need.top,most);
+    };
+    wrap(title,item.story.title,bright,px(82));
+    y+=px(8);
+    wrap(body,item.story.brief,normal,px(80));
+    if(item.outlets>1 && y+px(40)<r.bottom){
+        y+=px(10);
+        wstring others;std::set<int> named;
+        for(const auto& other:items)if(other.lead==item.lead && other.source!=item.source && named.insert(other.source).second)
+            others+=(others.empty()?L"":L"  ·  ")+upperCase(sources[other.source].name);
+        if(!others.empty()){
+            text(strong,L"ALSO REPORTED BY",x,y,w,px(16),amber);y+=px(18);
+            wrap(mono,others,normal,px(34));
+        }
+    }
+    hits.push_back({{r.left,r.top,r.right,r.bottom},Story,i});
+}
+void Wire::riskPane(const RECT& all){
+    auto r=frame(Risk,all,L"Risk watch",L"24 H OF HEADLINES",red);
+    vector<int> order;
+    for(int i=0;i<int(risk.size());++i)order.push_back(i);
+    std::stable_sort(order.begin(),order.end(),[&](int a,int b){return risk[a].score>risk[b].score;});
+    const int w=r.right-r.left,x=r.left+px(9),foot=px(18);
+    const int name=w-px(280);
+    text(small,L"PLACE",x,r.top,name,px(16),faint);
+    text(small,L"RISK",x+name,r.top,px(84),px(16),faint);
+    text(small,L"24H",x+name+px(88),r.top,px(32),px(16),faint,DT_RIGHT);
+    text(small,L"6H",x+name+px(122),r.top,px(30),px(16),faint,DT_RIGHT);
+    text(small,L"CONF",x+name+px(154),r.top,px(36),px(16),faint,DT_RIGHT);
+    int y=r.top+px(17);
+    const int rows=std::max(1,int(order.size())),step=std::clamp<int>((r.bottom-foot-y)/rows,px(17),px(25));
+    for(int i:order){
+        if(y+step>r.bottom-foot)break;
+        const auto& v=risk[i];
+        RECT line{r.left,y,r.right,y+step};
+        if(region==i)fill(line,RGB(60,24,18));
+        else if(PtInRect(&line,cursor))fill(line,RGB(34,36,40));
+        const COLORREF color=v.score>=70?red:v.score>=45?amber:v.score>=25?RGB(226,210,140):quiet;
+        text(prose,regions[i].name,x,y,name-px(6),step,v.day?normal:faint);
+        const int left=x+name,mid=y+step/2;
+        fill({left,mid-px(3),left+px(54),mid+px(3)},RGB(30,31,34));
+        fill({left,mid-px(3),left+px(54)*v.score/100,mid+px(3)},color);
+        text(strong,std::to_wstring(v.score),left+px(56),y,px(26),step,color,DT_RIGHT);
+        text(mono,std::to_wstring(v.day),left+px(88),y,px(32),step,normal,DT_RIGHT);
+        const bool up=v.recent*4>v.day*5/4 && v.recent>1;
+        text(mono,format(up?L"▲%d":L"%d",v.recent),left+px(122),y,px(30),step,up?red:normal,DT_RIGHT);
+        text(mono,format(L"%d%%",v.conflict),left+px(154),y,px(36),step,normal,DT_RIGHT);
+        spark({left+px(198),y+px(3),r.right-px(8),y+step-px(3)},vector<double>(v.hours.begin(),v.hours.end()),color,true);
+        hits.push_back({line,Region,i});
+        y+=step;
+    }
+    text(small,L"VOLUME, CONFLICT WORDS, RISE AND NUMBER OF OUTLETS. NOT A FORECAST.",x,r.bottom-foot,w-px(16),foot,faint);
+}
+void Wire::militaryPane(const RECT& all){
+    auto r=frame(Military,all,L"Military aircraft",craft.empty()?L"":format(L"%d UP  ·  %ls AGO",int(craft.size()),upperCase(ago(craftAt,utcSeconds())).c_str()),ice);
+    const int x=r.left+px(9),w=r.right-r.left-px(18);
+    if(craft.empty()){text(mono,L"WAITING FOR ADSB.LOL…",x,r.top,w,px(24),faint);return;}
+    int table[RoleCount][5]{};
+    struct Pick {int rank;const WireCraft* a;Role role;int place;};
+    vector<Pick> picks;
+    for(const auto& a:craft){
+        const auto role=roleOf(a.type);const int place=placeOf(a.lat,a.lon);
+        ++table[role][place];
+        // Tankers, recon and bombers first, and those away from home.
+        int rank=role==Recon?40:role==Fighter?30:role==Tanker?25:role==Transport?8:0;
+        if(rank && place)rank+=20;
+        if(a.type.rfind(L"B52",0)==0 || a.type==L"B1" || a.type==L"B2" || a.type==L"U2" || a.type==L"Q4")rank+=60;
+        if(rank)picks.push_back({rank,&a,role,place});
+    }
+    const int row=px(17),cell=px(56),name=w-6*cell+px(8);
+    int y=r.top;
+    for(int p=0;p<5;++p)text(small,places[p],x+name+p*cell,y,cell-px(4),row,faint,DT_RIGHT);
+    text(small,L"ALL",x+w-cell+px(8),y,cell-px(8),row,faint,DT_RIGHT);
+    y+=row;
+    for(int k=0;k<RoleCount;++k){
+        int sum=0;
+        text(mono,roleNames[k],x,y,name,row,normal);
+        for(int p=0;p<5;++p){
+            sum+=table[k][p];
+            text(mono,table[k][p]?std::to_wstring(table[k][p]):L"·",x+name+p*cell,y,cell-px(4),row,table[k][p]?(p==2 && k<=Recon?amber:bright):faint,DT_RIGHT);
+        }
+        text(strong,std::to_wstring(sum),x+w-cell+px(8),y,cell-px(8),row,ice,DT_RIGHT);
+        y+=row;
+    }
+    y+=px(4);fill({r.left,y,r.right,y+1},edge);y+=px(3);
+    std::stable_sort(picks.begin(),picks.end(),[](const Pick& a,const Pick& b){return a.rank>b.rank;});
+    depth[Military]=std::max<int>(0,int(picks.size())-std::max<int>(0,(r.bottom-y)/row));
+    scrolls[Military]=std::clamp(scrolls[Military],0,depth[Military]);
+    for(size_t i=size_t(scrolls[Military]);i<picks.size() && y+row<=r.bottom;++i,y+=row){
+        const auto& p=picks[i];
+        text(strong,p.a->call.empty()?wstring(L"—"):p.a->call,x,y,px(76),row,bright);
+        text(mono,p.a->type,x+px(80),y,px(44),row,ice);
+        text(mono,roleNames[p.role],x+px(128),y,w-px(330),row,normal);
+        text(mono,places[p.place],x+w-px(196),y,px(62),row,p.place==2?amber:quiet);
+        text(mono,p.a->feet?grouped(p.a->feet,0)+L" FT":L"—",x+w-px(134),y,px(72),row,normal,DT_RIGHT);
+        text(mono,p.a->knots?format(L"%d KT",p.a->knots):L"—",x+w-px(58),y,px(58),row,normal,DT_RIGHT);
+    }
+}
+void Wire::oddsPane(const RECT& all){
+    auto r=frame(Odds,all,L"Prediction odds",L"BETS, NOT FACTS  ·  24 H MOVE",amber);
+    const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(19);
+    if(odds.empty()){text(mono,settled?L"NO ANSWER FROM POLYMARKET YET":L"WAITING FOR POLYMARKET…",x,r.top,w,px(24),faint);return;}
+    depth[Odds]=std::max<int>(0,int(odds.size())-std::max<int>(0,(r.bottom-r.top)/row));
+    scrolls[Odds]=std::clamp(scrolls[Odds],0,depth[Odds]);
+    int y=r.top;
+    for(size_t i=size_t(scrolls[Odds]);i<odds.size() && y+row<=r.bottom;++i,y+=row){
+        const auto& o=odds[i];
+        RECT line{r.left,y,r.right,y+row};
+        const bool over=PtInRect(&line,cursor);
+        if(over)fill(line,RGB(34,36,40));
+        const int bar=px(70),number=px(40),move=px(44),left=x+w-bar-number-move;
+        text(prose,o.choice.empty()?o.question:o.question+L"  "+o.choice,x,y,left-x-px(8),row,over?bright:normal);
+        fill({left,y+px(8),left+bar,y+px(12)},RGB(34,36,40));
+        fill({left,y+px(8),left+std::max<int>(1,int(bar*o.chance)),y+px(12)},amber);
+        text(strong,o.chance<.01?wstring(L"<1%"):format(L"%.0f%%",o.chance*100),left+bar,y,number,row,bright,DT_RIGHT);
+        const int points=int(std::round(o.move*100));
+        text(mono,points?format(points>0?L"▲%d":L"▼%d",std::abs(points)):wstring(L"·"),left+bar+number,y,move,row,points>0?green:points<0?red:faint,DT_RIGHT);
+        addresses.push_back(o.link);hits.push_back({line,Address,int(addresses.size())-1});
+    }
+}
+void Wire::calendarPane(const RECT& all,const Config& c){
+    auto r=frame(Calendar,all,L"Economic calendar",L"THIS WEEK",topicColor(Markets));
+    const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
+    const auto utc=utcSeconds();
+    vector<const WireEvent*> list;
+    for(const auto& e:agenda.events)if(e.utc+3600>utc)list.push_back(&e);
+    if(list.empty()){text(mono,agenda.events.empty()?L"WAITING FOR THE CALENDAR…":L"NOTHING MORE THIS WEEK",x,r.top,w,px(24),faint);return;}
+    depth[Calendar]=std::max<int>(0,int(list.size())-std::max<int>(0,(r.bottom-r.top)/row));
+    scrolls[Calendar]=std::clamp(scrolls[Calendar],0,depth[Calendar]);
+    const wchar_t* days[]{L"SUN",L"MON",L"TUE",L"WED",L"THU",L"FRI",L"SAT"};
+    int y=r.top;
+    for(size_t i=size_t(scrolls[Calendar]);i<list.size() && y+row<=r.bottom;++i,y+=row){
+        const auto& e=*list[i];
+        auto t=c.displayTime(e.utc);
+        const bool soon=e.utc<utc+3600;
+        text(mono,format(L"%ls %02d:%02d",days[t.wDayOfWeek%7],t.wHour,t.wMinute),x,y,px(72),row,soon?amber:quiet);
+        text(strong,e.place,x+px(76),y,px(30),row,e.high?red:normal);
+        const int side=e.forecast.empty()?0:px(56);
+        text(prose,e.name,x+px(108),y,w-px(108)-side,row,e.high?bright:normal);
+        if(side)text(mono,e.forecast,x+w-side,y,side,row,quiet,DT_RIGHT);
+    }
+}
+void Wire::noticePane(const RECT& all,const Config& c){
+    auto r=frame(Notices,all,L"Official notices",L"STATE DEPT, CISA",ice);
+    const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
+    const auto& list=agenda.notices;
+    if(list.empty()){text(mono,L"WAITING FOR THE AGENCIES…",x,r.top,w,px(24),faint);return;}
+    depth[Notices]=std::max<int>(0,int(list.size())-std::max<int>(0,(r.bottom-r.top)/row));
+    scrolls[Notices]=std::clamp(scrolls[Notices],0,depth[Notices]);
+    int y=r.top;
+    for(size_t i=size_t(scrolls[Notices]);i<list.size() && y+row<=r.bottom;++i,y+=row){
+        const auto& n=list[i];
+        RECT line{r.left,y,r.right,y+row};
+        const bool over=PtInRect(&line,cursor);
+        if(over)fill(line,RGB(34,36,40));
+        auto t=c.displayTime(n.utc);
+        const COLORREF color=n.cyber?topicColor(Cyber):n.level>=4?red:n.level==3?amber:n.level==2?RGB(232,214,130):quiet;
+        text(mono,format(L"%02d/%02d",t.wMonth,t.wDay),x,y,px(38),row,quiet);
+        text(strong,n.cyber?wstring(L"EXPLOITED"):format(L"TRAVEL %d",n.level),x+px(42),y,px(70),row,color);
+        text(prose,n.name,x+px(114),y,w-px(114),row,over?bright:normal);
+        addresses.push_back(n.link);hits.push_back({line,Address,int(addresses.size())-1});
+    }
+}
+void Wire::gatePane(const RECT& all,const Config& c){
+    Tick day=0;for(const auto& g:gates)day=std::max(day,g.day);
+    wstring note;
+    if(day){auto t=c.displayTime(day+43200);note=format(L"SHIPS A DAY  ·  THROUGH %02d/%02d",t.wMonth,t.wDay);}
+    auto r=frame(Gates,all,L"Shipping chokepoints",note,green);
+    const int x=r.left+px(9),w=r.right-r.left-px(18);
+    if(gates.empty()){text(mono,L"WAITING FOR IMF PORTWATCH…",x,r.top,w,px(24),faint);return;}
+    constexpr const wchar_t* first[]{L"HORMUZ",L"MANDEB",L"SUEZ",L"PANAMA",L"MALACCA",L"TAIWAN",L"BOSPORUS",L"GIBRALTAR",L"DOVER",L"ORESUND",L"GOOD HOPE",L"KOREA",L"LUZON",L"YUCATAN",L"WINDWARD"};
+    vector<std::pair<int,const WireGate*>> order;
+    for(const auto& g:gates){
+        auto name=upperCase(g.name);int at=99;
+        for(int i=0;i<int(std::size(first));++i)if(name.find(first[i])!=wstring::npos)at=std::min(at,i);
+        order.push_back({at,&g});
+    }
+    std::stable_sort(order.begin(),order.end(),[](auto& a,auto& b){return a.first<b.first;});
+    const int name=w-px(250);
+    text(small,L"PASSAGE",x,r.top,name,px(16),faint);
+    text(small,L"SHIPS",x+name,r.top,px(44),px(16),faint,DT_RIGHT);
+    text(small,L"TANKERS",x+name+px(48),r.top,px(54),px(16),faint,DT_RIGHT);
+    text(small,L"VS 7D",x+name+px(104),r.top,px(50),px(16),faint,DT_RIGHT);
+    int y=r.top+px(17);
+    const int row=px(18);
+    depth[Gates]=std::max<int>(0,int(order.size())-std::max<int>(0,(r.bottom-y)/row));
+    scrolls[Gates]=std::clamp(scrolls[Gates],0,depth[Gates]);
+    for(size_t i=size_t(scrolls[Gates]);i<order.size() && y+row<=r.bottom;++i,y+=row){
+        const auto& g=*order[i].second;
+        const double change=g.mean>0?100*(g.total/g.mean-1):0;
+        const COLORREF color=g.mean<5?quiet:change<=-25?red:change<=-10?amber:change>=10?green:normal;
+        text(prose,upperCase(g.name),x,y,name-px(6),row,normal);
+        text(strong,format(L"%.0f",g.total),x+name,y,px(44),row,bright,DT_RIGHT);
+        text(mono,format(L"%.0f",g.tankers),x+name+px(48),y,px(54),row,normal,DT_RIGHT);
+        text(mono,format(L"%+.0f%%",change),x+name+px(104),y,px(50),row,color,DT_RIGHT);
+        spark({x+name+px(164),y+px(3),r.right-px(9),y+row-px(3)},g.days,color,true);
+    }
+}
+void Wire::header(const RECT& r,const Config& c){
+    const auto utc=utcSeconds();
+    const int h=r.bottom-r.top;
+    int on=0,hour=0;
+    for(const auto& s:sources)on+=s.on;
+    for(const auto& i:items)hour+=i.story.utc+3600>utc;
+    const int feedsLive=live();
+    int x=r.left+px(2);
+    fill({x,r.top+px(6),x+px(4),r.bottom-px(6)},amber);
+    text(title,L"NEWSWIRE",x+px(12),r.top,px(140),h,bright);
+    x+=px(130);
+    auto stat=[&](const wstring& value,const wchar_t* name,COLORREF color){
+        SIZE a{},b{};
+        SelectObject(page,strong);GetTextExtentPoint32W(page,value.c_str(),int(value.size()),&a);
+        SelectObject(page,small);GetTextExtentPoint32W(page,name,lstrlenW(name),&b);
+        text(strong,value,x,r.top,a.cx+2,h,color);
+        text(small,name,x+a.cx+px(6),r.top,b.cx+2,h,quiet);
+        x+=a.cx+b.cx+px(24);
+    };
+    stat(format(L"%d/%d",feedsLive,on),L"FEEDS LIVE",feedsLive*4>=on*3?green:amber);
+    stat(grouped(double(items.size()),0),L"HEADLINES IN 36 H",bright);
+    stat(std::to_wstring(hour),L"THIS HOUR",bright);
+    // Clocks, from the right, as many as fit.
+    auto t=c.displayTime(utc);
+    int right=r.right-px(2);
+    auto clock=[&](const wstring& city,const wstring& time,COLORREF color){
+        SIZE a{},b{};
+        SelectObject(page,small);GetTextExtentPoint32W(page,city.c_str(),int(city.size()),&a);
+        SelectObject(page,strong);GetTextExtentPoint32W(page,time.c_str(),int(time.size()),&b);
+        const int w=a.cx+b.cx+px(8);
+        if(right-w<x)return;
+        text(small,city,right-w,r.top,a.cx+2,h,quiet);
+        text(strong,time,right-b.cx,r.top,b.cx+2,h,color);
+        right-=w+px(18);
+    };
+    clock(upperCase(c.useUtc?wstring(L"UTC"):c.place.name),format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),amber);
+    SYSTEMTIME z{};GetSystemTime(&z);
+    clock(L"UTC",format(L"%02d:%02d",z.wHour,z.wMinute),bright);
+    for(const auto& zone:zones)clock(zone.city,clockIn(zone.key),normal);
+}
+void Wire::buildTape(HDC like){
+    static const std::map<wstring,std::pair<const wchar_t*,int>> known{
+        {L"^GSPC",{L"S&P 500",2}},{L"^DJI",{L"DOW",0}},{L"^IXIC",{L"NASDAQ",0}},{L"^VIX",{L"VIX",2}},{L"^TNX",{L"US 10Y %",2}},
+        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},
+        {L"LMT",{L"LOCKHEED",2}},{L"RTX",{L"RTX",2}},{L"NOC",{L"NORTHROP",2}},{L"GD",{L"GEN DYNAMICS",2}},
+        {L"BTC",{L"BITCOIN",0}},{L"ETH",{L"ETHEREUM",0}},{L"SOL",{L"SOLANA",2}}};
+    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
+    const double at=tapeStrip.at;
+    const int h=tape.bottom-tape.top,cell=px(236);
+    vector<const WireQuote*> list;
+    for(auto s:order)for(const auto& q:quotes)if(q.symbol==s)list.push_back(&q);
+    if(list.empty() || !tapeStrip.make(like,cell*int(list.size()),h)){tapeStrip.release();return;}
+    tapeStrip.at=std::fmod(at,double(tapeStrip.width));
+    const auto screen=page;page=tapeStrip.dc;
+    fill({0,0,tapeStrip.width,h},ground);
+    for(size_t i=0;i<list.size();++i){
+        const auto& q=*list[i];
+        auto [name,digits]=known.at(q.symbol);
+        const int x=int(i)*cell;
+        const COLORREF color=q.change>=.005?green:q.change<=-.005?red:normal;
+        text(small,name,x+px(10),0,px(82),h,quiet);
+        text(strong,grouped(q.price,digits),x+px(88),0,px(62),h,bright,DT_RIGHT);
+        text(mono,format(L"%+.2f%%",q.change),x+px(152),0,px(54),h,color,DT_RIGHT);
+        if(q.line.size()>2)spark({x+px(211),px(6),x+px(231),h-px(6)},q.line,color,false);
+        fill({x+cell-1,px(6),x+cell,h-px(6)},edge);
+    }
+    page=screen;
+    tapeStrip.links.push_back({0,0,{}}); // Marks this drawing as current.
+}
+void Wire::buildCrawl(Strip& strip,HDC like,const Config& c){
+    vector<int> list;
+    std::set<int> leads;
+    for(int i:top){if(list.size()>=12)break;if(leads.insert(items[i].lead).second)list.push_back(i);}
+    for(int i=0;i<int(items.size()) && list.size()<30;++i)if(leads.insert(items[i].lead).second)list.push_back(i);
+    if(list.empty()){strip.release();return;}
+    const int h=crawl.bottom-crawl.top;
+    struct Part {wstring time,source,words;int a,b,w;};
+    vector<Part> parts;
+    int total=0;
+    HDC probe=CreateCompatibleDC(like);
+    auto measure=[&](HFONT font,const wstring& s){
+        SIZE z{};SelectObject(probe,font);GetTextExtentPoint32W(probe,s.c_str(),int(s.size()),&z);return int(z.cx);
+    };
+    for(int i:list){
+        auto t=c.displayTime(items[i].story.utc);
+        Part p{format(L"%02d:%02d",t.wHour,t.wMinute),upperCase(sources[items[i].source].name),items[i].story.title,0,0,0};
+        p.a=measure(mono,p.time)+px(8);p.b=measure(strong,p.source)+px(10);p.w=p.a+p.b+measure(prose,p.words)+px(44);
+        total+=p.w;parts.push_back(std::move(p));
+    }
+    SelectObject(probe,GetStockObject(SYSTEM_FONT));DeleteDC(probe);
+    if(!strip.make(like,total,h)){strip.release();return;}
+    const auto screen=page;page=strip.dc;
+    fill({0,0,total,h},RGB(16,12,5));
+    int x=0;
+    for(size_t n=0;n<parts.size();++n){
+        const auto& p=parts[n];const auto& item=items[list[n]];
+        text(mono,p.time,x+px(16),0,p.a,h,quiet);
+        text(strong,p.source,x+px(16)+p.a,0,p.b,h,topicColor(item.topic));
+        text(prose,p.words,x+px(16)+p.a+p.b,0,p.w-p.a-p.b-px(20),h,item.outlets>=4?RGB(255,206,130):RGB(255,184,92));
+        fill({x+p.w-px(8),h/2-px(2),x+p.w-px(4),h/2+px(2)},faint);
+        strip.links.push_back({x,x+p.w,item.story.link});
+        x+=p.w;
+    }
+    page=screen;
+}
+void Wire::footer(){
+    // What the page is made of, and proof that it is still arriving.
+    const auto utc=utcSeconds();
+    const int w=width,foot=height-px(18);
+    fill({0,foot,w,height},ground);
+    int busy=0,on=0;for(const auto& s:sources){busy+=s.task.valid();on+=s.on;}
+    const bool good=on && live()*2>on;
+    fill({px(4),foot+px(6),px(10),foot+px(12)},good?green:settled?red:amber);
+    wstring state=!settled?format(L"CONNECTING TO %d FEEDS",on):good?L"RECEIVING":L"NO CONNECTION";
+    if(latestAt)state+=format(L"  ·  LATEST %ls +%d, %ls AGO",upperCase(latest).c_str(),latestCount,upperCase(ago(latestAt,utc)).c_str());
+    if(busy)state+=format(L"  ·  CHECKING %d",busy);
+    text(small,state,px(18),foot,w/2,px(18),normal);
+    text(small,L"PRICES YAHOO FINANCE (DELAYED), COINBASE  ·  ODDS POLYMARKET  ·  CALENDAR FOREX FACTORY  ·  AIRCRAFT ADSB.LOL  ·  SHIPPING IMF PORTWATCH",w/2,foot,w/2-px(4),px(18),faint,DT_RIGHT);
+}
+void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
+    if(w<64 || h<64)return;
+    if(!full && page && width==w && height==h && scale==dpi){
+        fill({0,0,w,px(32)},ground);
+        header({0,0,w,px(32)},c);footer();GdiFlush();
+        return;
+    }
+    if(scale!=dpi){tapeStrip.release();crawlStrip.release();crawlNext.release();}
+    fonts(dpi);
+    if(!page || width!=w || height!=h){
+        release();
+        BITMAPINFO info{};auto& b=info.bmiHeader;
+        b.biSize=sizeof(b);b.biWidth=w;b.biHeight=-h;b.biPlanes=1;b.biBitCount=32;
+        void* bits=nullptr;
+        bitmap=CreateDIBSection(like,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+        if(!bitmap)return;
+        page=CreateCompatibleDC(like);old=SelectObject(page,bitmap);
+        width=w;height=h;
+    }
+    hits.clear();addresses.clear();panes.fill({});
+    fill({0,0,w,h},ground);
+    const int gap=px(6);
+    header({0,0,w,px(32)},c);
+    tape={0,px(34),w,px(58)};crawl={0,h-px(48),w,h-px(20)};
+    if(!tapeStrip.width || tapeStrip.links.empty())buildTape(like);
+    if(!crawlStrip.width || (settled && !crawlSettled)){buildCrawl(crawlStrip,like,c);crawlNext.release();crawlSettled=settled;}
+    // Draw the next lap late, so that it carries the newest headlines.
+    if(crawlStrip.width && !crawlNext.width && crawlStrip.at+w*2>crawlStrip.width)buildCrawl(crawlNext,like,c);
+
+    const int y0=tape.bottom+gap,y1=crawl.top-gap,H=y1-y0;
+    // Everything, with one tab for each subject.
+    vector<int> all;
+    for(int i=0;i<int(items.size()) && all.size()<400;++i)
+        if((filter<0 || items[i].topic==filter) && (region<0 || (items[i].regions&(1u<<region))))all.push_back(i);
+    auto everything=[&](const RECT& r){
+        auto inside=frame(Everything,r,region>=0?wstring(L"Live wire  ·  ")+regions[region].name:L"Live wire",
+                          region>=0?L"CLICK THE PLACE AGAIN FOR ALL":format(L"%d SHOWN",int(all.size())),amber);
+        constexpr const wchar_t* tabs[]{L"ALL",L"WORLD",L"US",L"LOCAL",L"CONFLICT",L"MARKETS",L"CYBER"};
+        int x=inside.left+px(6);
+        const int tabHeight=px(20);
+        for(int i=-1;i<TopicCount;++i){
+            SIZE size{};SelectObject(page,strong);
+            GetTextExtentPoint32W(page,tabs[i+1],lstrlenW(tabs[i+1]),&size);
+            RECT tab{x,inside.top,x+size.cx+px(16),inside.top+tabHeight};
+            if(tab.right>inside.right)break;
+            const bool on=filter==i;
+            const auto color=i<0?amber:topicColor(i);
+            if(on)fill(tab,color);
+            else if(PtInRect(&tab,cursor))fill(tab,RGB(34,36,40));
+            text(on?strong:mono,tabs[i+1],tab.left,tab.top,tab.right-tab.left,tabHeight,on?ground:color,DT_CENTER);
+            hits.push_back({tab,Filter,i});
+            x=tab.right+px(4);
+        }
+        inside.top+=tabHeight+px(4);
+        stories(Everything,inside,all,true,c);
+    };
+    auto subject=[&](Pane id,int topic,const RECT& r){
+        auto list=choose(topic);
+        auto name=topic==Local?wstring(L"Local  ·  ")+c.place.name:wstring(topicName(topic));
+        auto inside=frame(id,r,name,std::to_wstring(list.size()),topicColor(topic));
+        stories(id,inside,list,false,c);
+    };
+    auto leading=[&](const RECT& r){
+        auto inside=frame(Top,r,L"Top stories",L"RANKED BY HOW MANY OUTLETS HAVE IT",bright);
+        stories(Top,inside,top,false,c);
+    };
+    auto column=[&](int x,int wide,std::initializer_list<std::pair<int,std::function<void(const RECT&)>>> parts){
+        int sum=0;for(auto& p:parts)sum+=p.first;
+        int y=y0,used=0;
+        const int room=H-gap*(int(parts.size())-1);
+        size_t n=0;
+        for(auto& p:parts){
+            used+=p.first;
+            const int bottom=++n==parts.size()?y1:y0+room*used/sum+gap*int(n-1);
+            p.second({x,y,x+wide,bottom});
+            y=bottom+gap;
+        }
+    };
+    auto worldPart=[&](const RECT& r){subject(WorldPane,World,r);};
+    auto nation=[&](const RECT& r){subject(NationPane,Nation,r);};
+    auto local=[&](const RECT& r){subject(LocalPane,Local,r);};
+    auto conflict=[&](const RECT& r){subject(ConflictPane,Conflict,r);};
+    auto market=[&](const RECT& r){subject(MarketPane,Markets,r);};
+    auto cyber=[&](const RECT& r){subject(CyberPane,Cyber,r);};
+    auto read=[&](const RECT& r){reader(r,c);};
+    auto risks=[&](const RECT& r){riskPane(r);};
+    auto military=[&](const RECT& r){militaryPane(r);};
+    auto passages=[&](const RECT& r){gatePane(r,c);};
+    const int wide=MulDiv(w,96,scale);
+    if(wide>=1750){
+        const int a=(w-3*gap)*29/100,b=(w-3*gap)*245/1000,d=w-3*gap-a-2*b;
+        auto bets=[&](const RECT& r){oddsPane(r);};
+        // The calendar and the notices share the last row.
+        auto pair=[&](const RECT& r){
+            const int middle=r.left+(r.right-r.left)*47/100;
+            calendarPane({r.left,r.top,middle-gap/2,r.bottom},c);
+            noticePane({middle+gap-gap/2,r.top,r.right,r.bottom},c);
+        };
+        column(0,a,{{46,everything},{17,read},{19,bets},{18,pair}});
+        column(a+gap,b,{{34,leading},{33,worldPart},{33,nation}});
+        column(a+b+2*gap,b,{{30,conflict},{26,market},{22,cyber},{22,local}});
+        column(a+2*b+3*gap,d,{{33,risks},{37,military},{30,passages}});
+    }else if(wide>=1050){
+        const int a=(w-2*gap)*36/100,b=(w-2*gap)*33/100,d=w-2*gap-a-b;
+        column(0,a,{{60,everything},{30,read}});
+        column(a+gap,b,{{28,leading},{26,worldPart},{24,nation},{22,local}});
+        column(a+b+2*gap,d,{{36,risks},{36,military},{28,passages}});
+    }else{
+        const int a=(w-gap)*52/100;
+        column(0,a,{{66,everything},{34,read}});
+        column(a+gap,w-gap-a,{{40,leading},{34,risks},{26,military}});
+    }
+    footer();
+    GdiFlush();
+}
+void Wire::present(HDC to,const RECT& area,bool moves){
+    if(!page)return;
+    const int w=std::min<int>(area.right-area.left,width),h=std::min<int>(area.bottom-area.top,height);
+    const auto now=GetTickCount64();
+    const double passed=lastFrame && now-lastFrame<250?double(now-lastFrame)/1000:0;
+    lastFrame=now;
+    BitBlt(to,area.left,area.top,w,tape.top,page,0,0,SRCCOPY);
+    BitBlt(to,area.left,area.top+tape.bottom,w,crawl.top-tape.bottom,page,0,tape.bottom,SRCCOPY);
+    BitBlt(to,area.left,area.top+crawl.bottom,w,h-crawl.bottom,page,0,crawl.bottom,SRCCOPY);
+    auto slide=[&](Strip& s,const RECT& r,double speed){
+        if(!s.width){
+            RECT empty{area.left,area.top+r.top,area.left+w,area.top+r.bottom};
+            SetDCBrushColor(to,ground);FillRect(to,&empty,HBRUSH(GetStockObject(DC_BRUSH)));
+            return;
+        }
+        // Rest under the pointer so a headline can be clicked.
+        if(moves && !PtInRect(&r,cursor))s.at+=passed*speed*scale/96;
+        Strip* next=&s==&crawlStrip && crawlNext.width?&crawlNext:&s;
+        if(s.at>=s.width){
+            s.at-=s.width;
+            if(next!=&s){s.steal(crawlNext);next=&s;}
+        }
+        int x=-int(s.at);
+        for(auto part=&s;x<w;part=next){
+            const int from=std::max(0,x),skip=from-x,n=std::min(part->width-skip,w-from);
+            if(n>0)BitBlt(to,area.left+from,area.top+r.top,n,part->height,part->dc,skip,0,SRCCOPY);
+            x+=part->width;
+        }
+    };
+    slide(tapeStrip,tape,38);
+    slide(crawlStrip,crawl,62);
+}
+bool Wire::point(POINT p){
+    cursor=p;
+    int next=-1;
+    for(size_t i=0;i<hits.size();++i)if(PtInRect(&hits[i].box,p)){next=int(i);break;}
+    if(PtInRect(&crawl,p) && crawlStrip.width)next=int(hits.size());
+    if(next==hovered)return false;
+    hovered=next;
+    if(next>=0 && next<int(hits.size()) && hits[next].kind==Story && hits[next].value<int(items.size()))
+        reading=items[hits[next].value].story.link;
+    return true;
+}
+bool Wire::wheel(int delta){
+    for(int i=0;i<PaneCount;++i)if(PtInRect(&panes[i],cursor)){
+        const int next=std::clamp(scrolls[i]-delta*3/WHEEL_DELTA,0,depth[i]);
+        if(next==scrolls[i])return false;
+        scrolls[i]=next;return true;
+    }
+    return false;
+}
+bool Wire::press(POINT p,wstring& open){
+    if(PtInRect(&crawl,p) && crawlStrip.width){
+        int x=int(crawlStrip.at)+p.x;
+        auto strip=&crawlStrip;
+        if(x>=strip->width){
+            x-=strip->width;
+            if(crawlNext.width)strip=&crawlNext;
+            x%=strip->width;
+        }
+        for(const auto& l:strip->links)if(x>=l.left && x<l.right)open=l.url;
+        return false;
+    }
+    for(const auto& hit:hits)if(PtInRect(&hit.box,p)){
+        if(hit.kind==Story){if(hit.value<int(items.size()))open=items[hit.value].story.link;return false;}
+        if(hit.kind==Address){if(hit.value<int(addresses.size()))open=addresses[hit.value];return false;}
+        if(hit.kind==Filter)filter=hit.value;
+        else region=region==hit.value?-1:hit.value;
+        scrolls[Everything]=0;
+        return true;
+    }
+    return false;
+}
+bool Wire::clear(){
+    if(filter<0 && region<0)return false;
+    filter=region=-1;scrolls[Everything]=0;
+    return true;
+}
+}

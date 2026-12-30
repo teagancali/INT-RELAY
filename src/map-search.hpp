@@ -30,6 +30,18 @@ struct Result {
 using Results=vector<Result>;
 Results localPlaces(const Atlas& atlas,const Place& origin,const wstring& query);
 Results reports(const Model& model,const Config& config,const wstring& query,RecentFixes recent={});
+// Custom build: reported positions from the last hour, in memory only.
+struct Replay {
+    static constexpr Tick span=3600;
+    static constexpr size_t maxTracks=4000;
+    struct Track {std::shared_ptr<const Contact> item;vector<PastTrack::Point> path;};
+    std::map<std::pair<Metric,unsigned>,Track> tracks;
+    Tick started=0,pruned=0;
+    void record(Metric type,const std::shared_ptr<const Contact>& item,Tick utc);
+    void prune(Tick utc);
+    Tick first(Tick utc)const{return started?std::max(started,utc-span):utc;}
+    std::shared_ptr<const vector<PastTrack>> at(Tick when)const;
+};
 // A bounded process-local history. Only the immutable, enabled subset
 // missing from current feeds crosses to the renderer.
 struct History {
@@ -41,6 +53,7 @@ struct History {
     size_t ships=0;
     bool government=false,moving=false;
     ReadingSet enabled{};
+    Replay replay;
     void refresh(const Model& model,const Config& config,ManualMap& manual,Tick utc);
 };
 Results catalog(const wstring& query,const Config& config);

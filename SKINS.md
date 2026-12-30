@@ -2,8 +2,6 @@
 
 Choose **Settings → Widget → Skin** for the desktop and **Settings → Screen Saver → Skin** for the screen saver. Use **Test** to see the screen saver full screen. Map and Readings use their own neutral theme. All eight designs are included with the app. **Default** keeps the original HUD. **Evangelion** is the working example of a JSON skin, with original vector graphics and typography inspired by [sudoStef’s reference compilation](https://www.youtube.com/watch?v=k0oQr7ZVtBQ).
 
-![Sample desktop with two full-width maps and two split instruments](docs/evangelion.png)
-
 ## Try a change
 
 1. On macOS, use `~/Library/Application Support/NORAD@home/Skins/`. On Windows, create a folder called `Skins` beside the copy of `norad-at-home.exe` you run. For a local build this is usually `build\Skins`.
@@ -110,7 +108,7 @@ Save this as `Skins\Vector.json`. The flight grid uses a wide map. Only the trac
 
 ## Layout and data
 
-The native app fetches readings, formats values and units, handles localization and alerts, projects maps and schedules shuffles. A skin chooses how to compose that data. The same file drives the [desktop and screensaver](docs/evangelion-screensaver.png). Use the English names in [names and channels](src/hud.hpp) as keys, even on a translated desktop.
+The native app fetches readings, formats values and units, handles localization and alerts, projects maps and schedules shuffles. A skin chooses how to compose that data. The same file drives the desktop and screensaver. Use the English names in [names and channels](src/hud.hpp) as keys, even on a translated desktop.
 
 In `layouts`, set `*` for the fallback and override individual readings by name. A single style works in both orientations. A two-item array selects the first style for the standard orientation and the second for the flipped orientation.
 

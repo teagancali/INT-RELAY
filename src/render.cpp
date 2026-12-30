@@ -2,18 +2,15 @@
 #include "reading-sources.hpp"
 #include "screensaver.hpp"
 #include "phosphor.hpp"
-#ifdef __APPLE__
-#include "quartz.hpp"
-#else
 #include <objidl.h>
 #include <type_traits>
 #include <gdiplus.h>
-#endif
 #include "map-symbols.hpp"
 #include "counter.hpp"
 #include "aero.hpp"
 #include "amp.hpp"
 #include "scope.hpp"
+#include "night.hpp"
 #include "quasar.hpp"
 
 namespace hud {
@@ -24,7 +21,6 @@ RECT ReadingLink::footer() const{
     r.top=std::max(r.top,r.bottom-std::clamp<LONG>((r.bottom-r.top)/7,20,36));
     return r;
 }
-#ifndef __APPLE__
 void ReadingLink::drawFooter(HDC dc,RECT area,bool hot) const{
     int saved=SaveDC(dc);
     int h=area.bottom-area.top,pad=std::max(4,h/3);
@@ -52,7 +48,6 @@ void ReadingLink::drawFooter(HDC dc,RECT area,bool hot) const{
     RestoreDC(dc,saved);
     DeleteObject(face);
 }
-#endif
 const ReadingLink* Surface::linkAt(POINT p) const{
     for(const auto& link:readingLinks)if(PtInRect(&link.bounds,p))return &link;
     return nullptr;
@@ -114,13 +109,63 @@ void wallAccent(uint32_t* pixels,int stride,const RECT& bounds,const PointF* pat
 }
 }
 
+// Blend a premultiplied picture at a fractional position.
+static void paintSprite(const MotionLayer::Track& track,uint32_t* pixels,int width,int height,Tick now,
+                        vector<RECT>& regions,vector<uint32_t>& saved){
+    if(!track.art)return;
+    auto p=track.position(now);
+    unsigned opacity=256;
+    if(track.periodMs){
+        // Drifts across and starts over, fading at both ends.
+        const float t=track.phase(now);
+        p={track.at.x+track.travel.x*t,track.at.y+track.travel.y*t};
+        opacity=unsigned(256*std::min({1.f,8*t,8*(1-t)}));
+    }
+    const float left=p.x-track.width*.5f,top=p.y-track.height*.5f;
+    const int x0=int(std::floor(left)),y0=int(std::floor(top));
+    const unsigned fx=unsigned((left-x0)*16),fy=unsigned((top-y0)*16);
+    const unsigned w00=(16-fx)*(16-fy),w10=fx*(16-fy),w01=(16-fx)*fy,w11=fx*fy;
+    RECT r{std::max<LONG>({0,x0,track.clip.left}),std::max<LONG>({0,y0,track.clip.top}),
+           std::min<LONG>({LONG(width),x0+track.width+1,track.clip.right}),std::min<LONG>({LONG(height),y0+track.height+1,track.clip.bottom})};
+    if(r.left>=r.right || r.top>=r.bottom)return;
+    regions.push_back(r);
+    const auto& art=*track.art;
+    auto texel=[&](int x,int y)->uint32_t{return x<0||y<0||x>=track.width||y>=track.height?0:art[size_t(y)*track.width+x];};
+    for(int y=r.top;y<r.bottom;++y){
+        auto row=pixels+size_t(y)*width;
+        saved.insert(saved.end(),row+r.left,row+r.right);
+        const int sy=y-y0;
+        int from=r.left,to=r.right;
+        if(track.spans){
+            LONG a=INT_MAX,b=-1;
+            for(int k:{sy,sy-1})if(k>=0 && k<track.height){a=std::min(a,(*track.spans)[k].x);b=std::max(b,(*track.spans)[k].y);}
+            if(b<0)continue;
+            from=std::max<int>(from,x0+a);to=std::min<int>(to,x0+b+2);
+        }
+        for(int x=from;x<to;++x){
+            const int sx=x-x0;
+            const uint32_t a=texel(sx,sy),b=texel(sx-1,sy),c=texel(sx,sy-1),d=texel(sx-1,sy-1);
+            if(!(a|b|c|d))continue;
+            auto mix=[&](int shift){return ((((a>>shift)&255)*w00+((b>>shift)&255)*w10+((c>>shift)&255)*w01+((d>>shift)&255)*w11)>>8)*opacity>>8;};
+            const unsigned rest=255-mix(24);
+            auto blend=[&](int shift){return std::min(255u,mix(shift)+(((row[x]>>shift)&255)*rest+127)/255)<<shift;};
+            row[x]=(row[x]&0xff000000u)|blend(16)|blend(8)|blend(0);
+        }
+    }
+}
 void MotionLayer::paint(uint32_t* pixels,int width,int height,Tick now,int wallBrightness){
     regions.clear();saved.clear();
     bool curved=wallBrightness>=0;
+    // Every new canvas asks the screen for its resolution. Share one.
+    std::optional<Bitmap> canvas;
+    std::optional<Graphics> shared;
     for(auto& track:tracks){
+        if(track.kind==Sprite){paintSprite(track,pixels,width,height,now,regions,saved);continue;}
         const float t=track.phase(now);
-        float opacity=1,angle=0,at=0;
+        float opacity=1,angle=0,at=0,grow=1;
         switch(track.kind){
+        case Ripple:grow=1+track.travel.x*t;opacity=(1-t)*(1-t);break;
+        case Sprite:case Tether:break;
         case Sweep:at=t;opacity=std::min({1.f,50*t,50*(1-t)});break;
         case Pulse:opacity=.62f+.38f*cosf(6.2831853f*t);break;
         case Blink:opacity=std::clamp((t*track.periodMs-940)/120,0.f,1.f);
@@ -144,8 +189,10 @@ void MotionLayer::paint(uint32_t* pixels,int width,int height,Tick now,int wallB
             float x0=float(width),y0=float(height),x1=0,y1=0;
             for(auto p:track.path){
                 float x=p.x-track.pivot.x,y=p.y-track.pivot.y;
-                PointF v(track.pivot.x+x*c-y*s+offset*track.travel.x,
-                         track.pivot.y+x*s+y*c+offset*track.travel.y);
+                PointF v(track.pivot.x+(x*c-y*s)*grow+offset*track.travel.x,
+                         track.pivot.y+(x*s+y*c)*grow+offset*track.travel.y);
+                if(track.kind==Ripple)v={track.pivot.x+x*grow,track.pivot.y+y*grow};
+                if(track.kind==Tether && count){auto end=track.position(now);v={end.x,end.y};}
                 if(curved)v=onWall(v.X,v.Y,width,height);
                 x0=std::min(x0,v.X);y0=std::min(y0,v.Y);x1=std::max(x1,v.X);y1=std::max(y1,v.Y);
                 path[count++]=v;
@@ -153,6 +200,11 @@ void MotionLayer::paint(uint32_t* pixels,int width,int height,Tick now,int wallB
             int pad=2+int(track.stroke);
             RECT r{std::max(0,int(x0)-pad),std::max(0,int(y0)-pad),
                    std::min(width,int(x1)+pad+1),std::min(height,int(y1)+pad+1)};
+            if(track.clip.right>track.clip.left){
+                RECT inside{};
+                if(!IntersectRect(&inside,&r,&track.clip))continue;
+                r=inside;
+            }
             if(IsRectEmpty(&r))continue;
             regions.push_back(r);
             auto start=pixels+r.top*width+r.left;
@@ -167,12 +219,15 @@ void MotionLayer::paint(uint32_t* pixels,int width,int height,Tick now,int wallB
                 wallAccent(pixels,width,r,path,count,track.stroke,color);
                 continue;
             }
-            Bitmap patch(w,h,width*4,curved?PixelFormat32bppRGB:PixelFormat32bppPARGB,
-                         reinterpret_cast<BYTE*>(start));
-            Graphics g(&patch);
-            g.SetPageUnit(UnitPixel);
-            g.SetSmoothingMode(SmoothingModeAntiAlias);
-            g.TranslateTransform(-float(r.left),-float(r.top));
+            if(!shared){
+                canvas.emplace(width,height,width*4,curved?PixelFormat32bppRGB:PixelFormat32bppPARGB,
+                               reinterpret_cast<BYTE*>(pixels));
+                shared.emplace(&*canvas);
+                shared->SetPageUnit(UnitPixel);
+                shared->SetSmoothingMode(SmoothingModeAntiAlias);
+            }
+            auto& g=*shared;
+            g.SetClip(Rect(r.left,r.top,w,h));
             if(track.stroke){
                 Pen pen(color,track.stroke);
                 g.DrawLines(&pen,path,count);
@@ -195,21 +250,6 @@ void MotionLayer::restore(uint32_t* pixels,int width){
     saved.clear();
 }
 
-#ifdef __APPLE__
-Surface::~Surface()=default;
-bool Surface::resize(Grid next){
-    if(next.cell<=0 || next.columns<1 || next.columns>maxGrid || next.rows<1 || next.rows>maxGrid)return false;
-    if(size!=next.cell || grid.columns!=next.columns || grid.height()!=next.height()){
-        motion.clear();
-        titles.clear();
-        backing.resize(size_t(next.width())*next.height());
-        pixels=backing.data();
-    }
-    grid=next;
-    size=next.cell;
-    return true;
-}
-#else
 Surface::~Surface(){
     if(dc){SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);}
 }
@@ -234,7 +274,6 @@ bool Surface::resize(Grid next){
     bitmap=dib;pixels=static_cast<uint32_t*>(bits);size=next.cell;
     return true;
 }
-#endif
 
 namespace {
 const Color red(255,65,39);
@@ -311,12 +350,12 @@ struct Painter {
     float textWidth(const wstring& text,float size,const wchar_t* family,int style=FontStyleRegular){
         if(text.empty())return 0;
         family=resolveFace(text,family,style);
-        Font face(family,size,style,UnitPixel);
-        Font fallback(L"Segoe UI",size,FontStyleRegular,UnitPixel);
+        auto face=savedFont(family,size,style);
+        if(face->GetLastStatus()!=Ok)face=savedFont(L"Segoe UI",size);
         StringFormat fmt(StringFormat::GenericTypographic());
         fmt.SetFormatFlags(StringFormatFlagsNoWrap|StringFormatFlagsNoClip);
         RectF bounds;
-        g.MeasureString(text.c_str(),int(text.size()),face.GetLastStatus()==Ok?&face:&fallback,
+        g.MeasureString(text.c_str(),int(text.size()),face.get(),
                         PointF(0,0),&fmt,&bounds);
         return std::ceil(bounds.Width)+2;
     }
@@ -325,11 +364,13 @@ struct Painter {
         if(text.empty()||width<=0)return;
         if(quasar())color=quasarText(color);
         family=resolveFace(text,family,style);
-        Font face(family,size,style,UnitPixel);
-        Font fallback(L"Segoe UI",size,FontStyleRegular,UnitPixel);
-        auto* font=face.GetLastStatus()==Ok?&face:&fallback;
-        if(drawCounter(g,text,font==&face?family:L"Segoe UI",font==&face?style:FontStyleRegular,
-                       size,x,y,width,center?1:right?2:0,color))return;
+        auto held=savedFont(family,size,style);
+        if(held->GetLastStatus()!=Ok){
+            family=L"Segoe UI";style=FontStyleRegular;
+            held=savedFont(family,size,style);
+        }
+        auto* font=held.get();
+        if(drawCounter(g,text,family,style,size,x,y,width,center?1:right?2:0,color))return;
         SolidBrush brush(color);
         StringFormat fmt(StringFormat::GenericTypographic());
         fmt.SetFormatFlags(StringFormatFlagsNoWrap|StringFormatFlagsNoClip);
@@ -345,9 +386,9 @@ struct Painter {
             if(bounds.Width>available){
                 const float minimum=skin?std::min(1.f,8.5f/size):.78f;
                 const float fit=std::max(minimum,available/bounds.Width);
-                Font smaller(font==&face?family:L"Segoe UI",size*fit,font==&face?style:FontStyleRegular,UnitPixel);
-                if(smaller.GetLastStatus()==Ok){
-                    g.DrawString(text.c_str(),int(text.size()),&smaller,rect,&fmt,&brush);
+                const auto smaller=savedFont(family,size*fit,style);
+                if(smaller->GetLastStatus()==Ok){
+                    g.DrawString(text.c_str(),int(text.size()),smaller.get(),rect,&fmt,&brush);
                     return;
                 }
             }
@@ -382,11 +423,7 @@ struct Painter {
             box(10,y,12,2.65f,hot);
             box(24,y,12,2.65f,hot);
         }
-#ifdef __APPLE__
-        constexpr auto systemTag=L"hud@macOS";
-#else
         constexpr auto systemTag=L"hud@windows";
-#endif
         if(skin)type(systemTag,43,14,101,16,ink(Skin::Paper),Skin::Title);
         else label(systemTag,44,15,100,14,hot,false,mono);
         label(info.architecture,137,15,41,11.5f,ice,true,mono);
@@ -509,18 +546,26 @@ struct Painter {
         }
     }
     bool backdrop(MapLayer& map,int miles,bool satellite,const Place* center=nullptr){
-        if(!map.prepare(center?*center:config.place,miles,surface.size,satellite,int(moreX),{},0,0,false,terminal(),isScope(),MapLayer::panelLayers(l.focus==Road && !config.on(Roads)?Count:l.focus),config.skin))return false;
+        // An enlarged panel draws more units, each a little smaller.
+        int cell=surface.size;
+        if(moreX && !featureMap){
+            Matrix world;g.GetTransform(&world);
+            float m[6]{};world.GetElements(m);
+            cell=std::max(1,int(std::lround(m[0]*320)));
+        }
+        if(!map.prepare(center?*center:config.place,miles,cell,satellite,int(moreX),{},0,0,false,terminal(),isScope(),MapLayer::panelLayers(l.focus==Road && !config.on(Roads)?Count:l.focus),config.skin,int(moreY)))return false;
         Bitmap patch(map.width,map.height,map.width*4,PixelFormat32bppPARGB,
                      reinterpret_cast<BYTE*>(map.pixels.data()));
         g.DrawImage(&patch,RectF(8,satellite?31.f:30.f,172+moreX,moreY+(satellite?94.f:108.f)));
         if(amp())box(8,satellite?31.f:30.f,172+moreX,moreY+(satellite?94.f:108.f),faded(ink(Skin::Dark),42));
         return true;
     }
-    void cityLabels(const MapLayer& map,bool satellite,const PointF* points=nullptr,size_t count=0){
+    void cityLabels(const MapLayer& map,bool satellite,const PointF* points=nullptr,size_t count=0,const vector<RectF>* taken=nullptr){
         // Reserve all marker halos, even when unselected, so labels stay
         // put as the highlight rotates. Keep the compass and legends clear.
         const float cx=94+moreX/2,cy=(satellite?78.f:84.f)+moreY/2,half=(satellite?47.f:54.f)+moreY/2;
         vector<RectF> busy={{7,29,13,30},{130+moreX,29,51,18},{133+moreX,cy+half-15,48,16},{cx-8,cy-8,16,16}};
+        if(taken)busy.insert(busy.end(),taken->begin(),taken->end());
         if(skin && l.widePlot && l.sideCount())mapLabels([&](int,RectF bounds,bool){busy.push_back(bounds);});
         if(l.focus==Aircraft){
             busy.emplace_back(9,123+moreY,123+moreX,14);
@@ -569,7 +614,7 @@ struct Painter {
                 ++placed;
                 break;
             }
-            if(placed==(featureMap?14u:4u))break;
+            if(placed==(featureMap?14u:std::min(14u,4u+unsigned(moreX/28))))break;
         }
         if(map.regions.empty() && map.airports.empty() && map.lookouts.empty() && map.summits.empty())return;
         geography::regions(g,map,cx,cy,1,.93f,(satellite?half-4:half-6)*3958.76f/map.range,
@@ -894,7 +939,7 @@ struct Painter {
     }
     void mainReading(const Reading& r,bool weather){
         auto saved=g.Save();
-        if(l.widePlot)moreX=l.right()-l.left()-Panel::instrument;
+        if(l.widePlot)moreX+=l.right()-l.left()-Panel::instrument;
         g.TranslateTransform(float(l.mainLeft()),float(instrumentY));
         if(skin || l.widePlot)g.SetClip(RectF(0,0,188+moreX,165+moreY),CombineModeIntersect);
         frame();
@@ -907,14 +952,19 @@ struct Painter {
             weeklyForecast();g.Restore(saved);return;
         }
         if(l.focus==Satellites){
-            satelliteGrid();g.Restore(saved);return;
+            if(skin)satelliteGrid();else satelliteScope();
+            g.Restore(saved);return;
         }
         if(l.focus==Aircraft || l.focus==Marine){
-            if(l.focus==Marine)trafficGrid(model.marine,model.cardShips());
+            if(!skin && l.focus==Marine)trafficScope(model.marine,model.cardShips());
+            else if(!skin)trafficScope(model.air,model.cardFlights());
+            else if(l.focus==Marine)trafficGrid(model.marine,model.cardShips());
             else trafficGrid(model.air,model.cardFlights());
             g.Restore(saved);return;
         }
         if(skin){readout(r,weather);g.Restore(saved);return;}
+        if(weather && model.sample.forecast && !r.digits.empty()){weatherPanel(r);g.Restore(saved);return;}
+        if(moreY>0)extendedReadout(weather);
         polygon({{7,7},{98,7},{90,25},{7,25}},line);
         bool dark=GetRValue(config.color)*3+GetGValue(config.color)*6+GetBValue(config.color)<850;
         label(r.title,12,16,79,11.7f,dark?Color(245,245,245):Color(23,9,2));
@@ -940,6 +990,77 @@ struct Painter {
         stroke(8,137,180,137,faded(line,190));
         label(r.detail,9,150,67,10.5f,line);
         label(r.note,76,150,103,r.note.size()>15?10.5f:12.5f,hot,true);
+        g.Restore(saved);
+    }
+    // The space beside and below a large readout: the week ahead for the
+    // weather, otherwise the last minutes with their range.
+    void extendedReadout(bool weather){
+        const float right=179+moreX,bottom=158+moreY;
+        if(weather){
+            const auto& week=model.sample.week;
+            const int n=int(std::min<size_t>(7,week.size()));
+            if(!n)return;
+            const float step=(right-9)/n,y=172,h=bottom-y;
+            stroke(196,14,196,150,faded(line,90),.7f);
+            for(int i=0;i<std::min(n,2);++i){
+                const auto& day=week[i];
+                float top=20+i*68;
+                label(config.tr(i?L"TOMORROW":L"TODAY"),208,top,right-208,11,line);
+                weatherIcon(day.code,218,top+26);
+                label(format(L"%d° / %d°",config.degrees(day.high),config.degrees(day.low)),236,top+26,right-236,15,hot,false,L"Consolas",true);
+                if(day.rain>=0)label(format(L"%d%%",day.rain),208,top+48,right-208,11.5f,ice,false,L"Consolas",true);
+            }
+            stroke(8,y-6,right,y-6,faded(line,130),.7f);
+            for(int i=0;i<n;++i){
+                const auto& day=week[i];
+                wchar_t name[32]{};
+                if(!GetDateFormatEx(config.locale().code,0,&day.date,L"ddd",name,32,nullptr))continue;
+                CharUpperBuffW(name,DWORD(wcslen(name)));
+                float x=9+i*step;
+                label(name,x,y+h*.12f,step-4,11,line,false,L"Consolas",true,true);
+                weatherIcon(day.code,x+step/2,y+h*.38f);
+                label(format(L"%d°",config.degrees(day.high)),x,y+h*.65f,step-4,13,hot,false,L"Consolas",true,true);
+                label(format(L"%d°",config.degrees(day.low)),x,y+h*.86f,step-4,11.5f,ice,false,L"Consolas",true,true);
+            }
+            return;
+        }
+        const auto& r=model.sample[l.focus];
+        const auto& values=model.history[l.focus];
+        if(values.size()<2)return;
+        auto [low,high]=std::minmax_element(values.begin(),values.end());
+        double total=0;for(auto v:values)total+=v;
+        // Raw samples and formatted digits can use different units.
+        const double shown=_wtof(r.digits.c_str()),scale=r.percent || std::abs(r.value)<1e-9?1:shown/r.value;
+        const std::pair<const wchar_t*,double> rows[]{{L"HIGH",*high},{L"AVERAGE",total/values.size()},{L"LOW",*low}};
+        stroke(196,14,196,150,faded(line,90),.7f);
+        for(int i=0;i<3;++i){
+            float y=30+i*44;
+            double value=rows[i].second*scale;
+            label(config.tr(rows[i].first),208,y,right-208,10.5f,line,false,L"Bahnschrift",true);
+            label(format(std::abs(value)<10 && !r.percent?L"%.1f %ls":L"%.0f %ls",value,r.percent?L"%":r.unit.c_str()),208,y+18,right-208,16,ice,false,L"Consolas",true);
+        }
+        Instrument series;
+        series.trace.assign(values.begin(),values.end());
+        graph(series,9,176,right-9,bottom-180,r.percent?100:0);
+    }
+    // Shown until its provider answers again. A click tries at once.
+    void lateNotice(){
+        auto it=model.late.find(l.focus);
+        if(it==model.late.end())return;
+        const Color amber(255,184,77);
+        auto saved=g.Save();
+        g.TranslateTransform(float(l.mainLeft()),float(instrumentY));
+        const float w=188+moreX+(l.widePlot?l.right()-l.left()-Panel::instrument:0),y=141+moreY;
+        box(4,y,w-8,20,Color(250,44,28,4));
+        box(4,y,3,20,amber);
+        Tick age=(model.viewUtc>it->second.since?model.viewUtc-it->second.since:0)/60;
+        auto text=age<60?format(L"OLD DATA · %llu min",age):age<1440?format(L"OLD DATA · %llu h",age/60):wstring(L"OLD DATA · 1 day");
+        label(text,13,y+10,w-82,11,amber,false,L"Bahnschrift",true);
+        label(it->second.retrying?L"TRYING…":L"TRY AGAIN",w-68,y+10,60,10.5f,ice,true,L"Bahnschrift",true);
+        PointF pts[]={{4,y},{w-4,y+20}};
+        if(surface.collectLinks && g.TransformPoints(CoordinateSpaceDevice,CoordinateSpaceWorld,pts,2)==Ok)
+            surface.readingLinks.insert(surface.readingLinks.begin(),{RECT{LONG(pts[0].X),LONG(pts[0].Y),LONG(pts[1].X),LONG(pts[1].Y)},
+                ReportLink{L"Try this source again now",L"retry:"+std::to_wstring(int(l.focus))}});
         g.Restore(saved);
     }
     void meter(){
@@ -1305,7 +1426,7 @@ struct Painter {
             }else bank(x,width);
             return;
         }
-        float y=60+21*(4-l.sideCount());
+        float y=60+21*(4-l.sideCount())+moreY/2;
         for(auto id:l.side){
             auto& r=model.sample[id];
             auto p=forReading(r);
@@ -1403,9 +1524,9 @@ void drawFeature(Graphics& g,Surface& atlas,MapLayer& map,const Model& model,con
     float inset=panel.focus==PollutionMap?0.f:2.f;
     g.SetClip(RectF(inset,inset,188+p.moreX-2*inset,165+p.moreY-2*inset),CombineModeIntersect);
     switch(panel.focus){
-    case Aircraft:p.trafficGrid(model.air,model.cardFlights());break;
-    case Marine:p.trafficGrid(model.marine,model.cardShips());break;
-    case Satellites:p.satelliteGrid();break;
+    case Aircraft:if(p.skin)p.trafficGrid(model.air,model.cardFlights());else p.trafficScope(model.air,model.cardFlights());break;
+    case Marine:if(p.skin)p.trafficGrid(model.marine,model.cardShips());else p.trafficScope(model.marine,model.cardShips());break;
+    case Satellites:if(p.skin)p.satelliteGrid();else p.satelliteScope();break;
     default:
         if(extra(panel.focus))p.instrument();
         else p.historyPlot(panel.focus);
@@ -1418,6 +1539,57 @@ void drawFeature(Graphics& g,Surface& atlas,MapLayer& map,const Model& model,con
         p.sidebar();
         g.Restore(saved);
     }
+}
+
+bool Surface::grows(const Model& m,const Panel& panel){
+    if(panel.focus==Aircraft || panel.focus==Marine || panel.focus==Satellites)return true;
+    if(panel.focus==Weather)return m.sample.forecast && m.sample.forecast->days.size()>=3;
+    if(panel.focus==Weekly || panel.focus==SystemInfo || panel.focus>=EndMetric)return false;
+    if(panel.focus<Count)return m.history[panel.focus].size()>1;
+    auto it=m.instruments.find(panel.focus);
+    if(it==m.instruments.end() || it->second.offline)return false;
+    const auto& v=it->second;
+    return v.kind!=Instrument::Numeric || !v.fields.empty() || !v.points.empty() || v.session || v.airField;
+}
+void Surface::renderPanel(const Model& m,const Config& c,const Panel& panel,bool strip,float detail){
+    motion.clear();readingLinks.clear();titles.clear();nextGlides.clear();
+    collectLinks=true;scrollStart=m.songSince;
+    if(!pixels)return;
+    {
+        Bitmap buffer(grid.width(),grid.height(),grid.width()*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(pixels));
+        Graphics g(&buffer);
+        g.SetPageUnit(UnitPixel);
+        g.Clear(Color(0,0,0,0));
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.SetTextRenderingHint(c.theme() && !c.theme()->scope?TextRenderingHintAntiAlias:TextRenderingHintAntiAliasGridFit);
+        g.ScaleTransform(size/320.f,size/320.f);
+        if(!strip){
+            Painter p(g,*this,m,c,panel);
+            if(detail>1){
+                // The same rectangle holds more units, drawn smaller.
+                // A panel without a side column is five eighths of a cell wide.
+                p.moreX=(panel.widePlot || panel.sideCount()?320:200)*(detail-1);p.moreY=176*(detail-1);
+                g.TranslateTransform(0,53);g.ScaleTransform(1/detail,1/detail);g.TranslateTransform(0,-53);
+            }
+            p.draw(true);
+            p.lateNotice();
+        }else{
+            // Meters are laid out at the top of a cell, other strips at the bottom.
+            int y=panel.meter==Count?0:221;
+            g.TranslateTransform(0,float(y));
+            Painter row(g,*this,m,c,panel,{0,grid.px(y)});
+            if(panel.launch)row.launches();
+            else if(panel.music)row.player();
+            else if(panel.cooling)row.coolingStrip();
+            else if(panel.network)row.networkStrip();
+            else if(panel.timeBar)row.timeStrip();
+            else if(panel.auxiliary!=Count)row.dataStrip(panel.auxiliary);
+            else if(panel.graph!=Count)row.trace(panel.graph);
+            else if(panel.meter!=Count)row.forReading(m.sample[panel.meter]).meter();
+        }
+    }
+    glides.swap(nextGlides);
+    scrollTitles(GetTickCount64(),pixels);
 }
 
 void Surface::render(const Model& m,const Config& c,uint32_t* output,bool desktopShadow,

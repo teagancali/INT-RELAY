@@ -51,6 +51,68 @@ static int testRegionalFeeds(){
         auto& la=edition.at(LocalNews).points.front();
         CHECK(la.hasPin && la.utc==utc-7200 && la.brief==L"Arts & music" && la.subtitle==L"LOS ANGELES, CA");
         region.place={L"Tokyo",35.337,139.499};region.windowRadius=110;
+        {
+            // Replay moves between reported positions and never across a gap.
+            search::Replay log;
+            const Tick t0=parseLaunchTime(L"2026-12-29T12:00:00Z");
+            auto seen=[&](unsigned id,Tick at,double lat,double lon,double course){
+                auto p=std::make_shared<Contact>();p->name=L"TEST"+std::to_wstring(id);p->trackId=id;p->utc=at;p->lat=lat;p->lon=lon;p->course=course;
+                log.record(Aircraft,p,at);
+            };
+            seen(1,t0,32,179.9,350);seen(1,t0+60,33,-179.9,10);
+            seen(2,t0,40,-90,90);seen(2,t0+1200,45,-90,90);
+            auto mid=log.at(t0+30);
+            CHECK(mid->size()==2);
+            const auto& here=(*mid)[0].path.back();
+            CHECK(std::abs(here.lat-32.5)<.01 && std::abs(std::abs(here.lon)-180)<.01 && (here.heading<1 || here.heading>359));
+            CHECK(log.at(t0+600)->empty() && log.at(t0-1)->empty() && log.first(t0+7200)==t0+3600);
+            FullMapView map;map.windowed=true;map.resize(1200,700,0);map.manual.miles=60;
+            Config spot;spot.place={L"Here",32.5,-180};spot.setAllReadings(true);
+            Model blank;
+            map.manual.replayAt=t0+30;map.manual.past=mid;
+            map.collect(blank,spot,t0+3000,1000);
+            CHECK(std::count_if(map.targets.begin(),map.targets.end(),[](auto& t){return t.item.trackId==1;})==1);
+            map.manual.replayAt=0;map.manual.past.reset();
+            map.collect(blank,spot,t0+3000,2000);
+            CHECK(std::none_of(map.targets.begin(),map.targets.end(),[](auto& t){return t.item.trackId==1;}));
+            log.prune(t0+9000);CHECK(log.tracks.empty());
+        }
+        {
+            // Feeds from Settings: any host, any topic, only while on.
+            auto mine=[](const wchar_t* host,const wstring& path)->string{
+                if(wcscmp(host,L"news.example.com") || path!=L"/rss?x=1")return {};
+                return "<rss><channel><item><title>Officials close the old bridge in Fort Worth after the storm</title><link>https://other.example.com/a</link>"
+                       "<pubDate>"+std::string("Tue, 29 Dec 2026 12:00:00 GMT")+"</pubDate><description>Crews in Fort Worth expect to finish by Friday.</description></item></channel></rss>";
+            };
+            const Tick noon=parseLaunchTime(L"2026-12-29T12:00:00Z");
+            Config own;own.place={L"Dallas",32.7767,-96.7970,L", TX"};
+            own.feeds={{L"Mine",L"https://news.example.com/rss?x=1",NewsFeed::Local,true,own.place}};
+            auto local=getViews(LocalNews,own,noon+600,mine);
+            if(!local.count(LocalNews) || local.at(LocalNews).points.empty()){
+                std::cout<<"views "<<local.size()<<" mine "<<mine(L"news.example.com",L"/rss?x=1").size()<<" miles "<<localNewsMiles(own)<<std::endl;
+                if(local.count(LocalNews))std::cout<<"extras "<<local.at(LocalNews).mapExtras.size()<<std::endl;
+            }
+            CHECK(local.count(LocalNews) && local.at(LocalNews).points.size()==1);
+            CHECK(local.at(LocalNews).points[0].sources[0].title==L"Mine" && local.at(LocalNews).points[0].hasPin);
+            for(auto [topic,id]:{std::pair{NewsFeed::World,WorldNews},{NewsFeed::Cyber,CyberNews},{NewsFeed::Conflict,ConflictNews}}){
+                own.feeds[0].topic=topic;
+                auto v=getViews(id,own,noon+600,mine);
+                CHECK(v.count(id) && v.at(id).points.size()==1);
+            }
+            // Atom entries and named time zones.
+            auto atom=[](const wchar_t*,const wstring&)->string{
+                return "<feed><title>Site</title><entry><title>Officials report a bridge closed for repairs</title>"
+                       "<link rel=\"self\" href=\"https://a.example.com/self\"/><link href=\"https://a.example.com/story\"/>"
+                       "<updated>2026-12-29T06:30:00-05:00</updated><summary>After the storm.</summary></entry></feed>";
+            };
+            auto world=own;world.feeds[0].topic=NewsFeed::World;
+            auto parsed=getViews(WorldNews,world,noon+600,atom);
+            CHECK(parsed.count(WorldNews) && parsed.at(WorldNews).points.size()==1);
+            CHECK(parsed.at(WorldNews).points[0].utc==noon-1800 && parsed.at(WorldNews).points[0].sources[0].url==L"https://a.example.com/story");
+            own.feeds[0].on=false;
+            auto none=getViews(ConflictNews,own,noon+600,mine);
+            CHECK(!none.count(ConflictNews) || none.at(ConflictNews).points.empty());
+        }
         auto japan=getViews(LocalNews,region,utc,rss);
         CHECK(japan.count(LocalNews) && japan.at(LocalNews).points.size()==1);
         CHECK(japan.at(LocalNews).points[0].utc==la.utc && japan.at(LocalNews).points[0].subtitle==L"TOKYO, JP");
@@ -152,6 +214,31 @@ static int testRegionalFeeds(){
         xml="<rss><channel>"+item("Bridge in Hoboken","10")+"</channel></rss>";
         CHECK(!getViews(GoogleNews,area,utc,rss).at(GoogleNews).points.front().hasPin);
     }
+    // Leaving a page keeps its readings for the way back, but only while they
+    // are current and only for the same place.
+    {
+        auto feeds=std::make_unique<Instruments>();
+        Config page;page.place={L"Dallas",32.783,-96.807};
+        feeds->place=page.place;
+        Series views;
+        auto fill=[&](Metric id,const wchar_t* text){
+            auto& v=views[id];v.kind=Instrument::Table;v.headline=text;v.stamp=utc;
+            Contact p;p.name=text;p.utc=utc;v.points.push_back(p);
+        };
+        fill(TotalPlanes,L"kept");fill(Outages,L"too old");
+        feeds->expires[TotalPlanes]=utc+300;feeds->expires[Outages]=utc+5;
+        feeds->due[TotalPlanes]=utc+120;feeds->notices[TotalPlanes]=L"note";
+        feeds->park(views);
+        auto leave=[&]{views.clear();feeds->due.fill(0);feeds->expires.fill(0);feeds->notices.fill(L"");};
+        leave();
+        feeds->unpark(views,page,utc+60);
+        CHECK(views.size()==1 && views.at(TotalPlanes).headline==L"kept");
+        CHECK(feeds->due[TotalPlanes]==utc+120 && feeds->expires[TotalPlanes]==utc+300 && feeds->notices[TotalPlanes]==L"note");
+        feeds->park(views);leave();
+        page.place=feeds->place={L"Reno",39.53,-119.81};
+        feeds->unpark(views,page,utc+60);
+        CHECK(views.empty());
+    }
     // Same projection and viewing area as a continental US map. Check
     // the query planner without spending the user's network allowance.
     {
@@ -207,7 +294,7 @@ static int testRegionalFeeds(){
         }
         auto pin=v->targets.front().key();v->manual.selected=pin;
         area.windowDensity=10;v->collect(*snapshots,area,utc,2000);
-        CHECK(v->targets.size()==30);
+        CHECK(v->targets.size()==90); // Three times the slider in a wide view.
         CHECK(std::count_if(v->targets.begin(),v->targets.end(),[&](auto& t){return t.key()==pin;})==1);
         Instrument next;next.kind=Instrument::Map;
         Contact updated;updated.name=L"12";updated.utc=utc+5;updated.miles=1020;
@@ -260,14 +347,14 @@ static int testRegionalFeeds(){
         auto area=c;area.windowDensity=10;area.windowRadius=2000;area.place={L"US",33.744,-96.187};
         Model batch;
         auto& reports=batch.instruments[GoogleNews];
-        for(int i=0;i<24;++i){
+        for(int i=0;i<60;++i){
             Contact p;p.name=std::to_wstring(i);p.utc=utc-i;p.hasPin=true;
-            p.lat=area.place.lat;p.lon=i<22?area.place.lon:i==22?-117:-75;
+            p.lat=area.place.lat;p.lon=i<58?area.place.lon:i==58?-117:-75;
             reports.points.push_back(p);
         }
         auto view=std::make_unique<FullMapView>();view->windowed=true;view->manual.miles=2000;
         view->resize(1500,900,0);view->collect(batch,area,utc,1000);
-        CHECK(view->targets.size()==10);
+        CHECK(view->targets.size()==30); // Three times the slider in a wide view.
         CHECK(std::count_if(view->targets.begin(),view->targets.end(),
             [](auto& t){return std::abs(t.east)>800;})==2);
     }
@@ -510,6 +597,8 @@ static int testRegionalFeeds(){
         area.windowMinutes=1440;
         CHECK(wall->render(sampleAlerts,area,1240,740,utc+3600,46000) && map.targets.empty());
     }
+    // The story index is optional now. These checks are about it.
+    c.storyIndex=true;c.feeds.clear();
     static std::string sample;
     static wstring path;
     auto read=[](const wchar_t*,const wstring& request){

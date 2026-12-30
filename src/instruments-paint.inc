@@ -41,6 +41,13 @@
                 box(path.back().X-2,path.back().Y-2,4,4,v.warning?red:mint);
                 return;
             }
+            if(!skin && path.size()>2){
+                GraphicsPath area;area.AddLines(path.data(),int(path.size()));
+                area.AddLine(path.back(),PointF(path.back().X,y+height));
+                area.AddLine(PointF(path.back().X,y+height),PointF(path.front().X,y+height));area.CloseFigure();
+                fillPath(area,faded(color,88),faded(color,5),{x,y},{x,y+height});
+                if(&values==&v.trace)ripple(path.back().X,path.back().Y,2,2.2f,faded(color,210),1,3,7870);
+            }
             if(skin && !terminal())for(auto pt:path)stroke(pt.X,pt.Y,pt.X,y+height,faded(color,90),.85f);
             Pen pen(color,1.3f);
             if(path.size()>1)g.DrawLines(&pen,path.data(),int(path.size()));
@@ -166,12 +173,20 @@
                 double y=atan(-cos((lon-v.angle)*deg)/tan(v.phase*deg))/deg;
                 float edge=project(y,lon).Y;
                 float north=cy-90*scale,south=cy+90*scale;
-                box(cx-180*scale+i,v.phase>=0?north:edge,1.05f,v.phase>=0?edge-north:south-edge,faded(hot,93));
+                box(cx-180*scale+i,v.phase>=0?north:edge,1.05f,v.phase>=0?edge-north:south-edge,skin?faded(hot,93):Color(66,255,206,120));
             }
-            auto sun=project(v.phase,std::remainder(v.angle,360.));ring(sun.X,sun.Y,3,hot,2);
+            auto sun=project(v.phase,std::remainder(v.angle,360.));
+            if(skin)ring(sun.X,sun.Y,3,hot,2);
+            else{
+                const Color gold(255,214,110);
+                disk(sun.X,sun.Y,9,faded(gold,40));disk(sun.X,sun.Y,6,faded(gold,70));disk(sun.X,sun.Y,3.4f,gold);
+                ripple(sun.X,sun.Y,4,2.4f,faded(gold,200),1,4,7862);
+            }
         }else paths(v.paths,false);
         auto home=project(config.place.lat,config.place.lon);
         box(home.X-1.7f,home.Y-1.7f,3.4f,3.4f,mint);
+        if(!skin)ripple(home.X,home.Y,2.4f,3,faded(mint,200),1,4,7860);
+        if(!skin && focus<v.points.size()){auto at=project(v.points[focus].lat,v.points[focus].lon);ripple(at.X,at.Y,3,3.4f,faded(hot,230),1.2f,2,7861);}
         for(size_t i=0;i<v.points.size();++i){
             auto& p=v.points[i];auto pt=project(p.lat,p.lon);
             box(pt.X-1.25f,pt.Y-1.25f,2.5f,2.5f,hot);
@@ -247,11 +262,10 @@
     }
     void region(const Instrument& v,size_t focus){
         const bool sky=v.kind==Instrument::Solar;
-        const bool rain=v.kind==Instrument::Precipitation;
         float cx=94+moreX/2,cy=78+moreY/2;
         float radius=43+moreY/2,span=v.range;
         for(auto& row:v.points)span=std::max(span,float(row.miles));
-        if(!rain)for(int n:{5,10,20,35,50,75,100,150,200,250,500})if(span<=n){span=float(n);break;}
+        for(int n:{5,10,20,35,50,75,100,150,200,250,500})if(span<=n){span=float(n);break;}
         auto state=g.Save();g.SetClip(RectF(8,30,172+moreX,95+moreY),CombineModeIntersect);
         vector<PointF> dots;
         for(auto& pt:v.points){
@@ -262,13 +276,6 @@
             auto& map=featureMap?*featureMap:surface.regionalMaps[l.focus];
             auto loaded=backdrop(map,int(round(span)),true);
             if(skin)calibration(26,46,136+moreX,64+moreY);
-            if(rain && !v.frames.empty()){
-                auto& data=v.frames[(model.viewUtc-v.stamp)%v.frames.size()];
-                if(data.size()==256*256){
-                    Bitmap frame(256,256,1024,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(const_cast<uint32_t*>(data.data())));
-                    g.DrawImage(&frame,RectF(cx-2*radius,cy-2*radius,4*radius,4*radius));
-                }
-            }
             if(l.focus==Parks){
                 vector<PointF> line;
                 for(size_t i=0;i<v.points.size();++i)if(auto& area=v.points[i].park){
@@ -285,20 +292,34 @@
                     const auto& area=*v.points[i].restriction;
                     const auto* slot=area.next(model.viewUtc);
                     if(!slot)continue;
-                    auto color=slot->start<=model.viewUtc?red:hot;
+                    const bool live=slot->start<=model.viewUtc;
+                    auto color=live?red:skin?hot:Color(255,190,92);
                     SolidBrush fill(faded(color,i==focus?70:34));
+                    HatchBrush hatch(HatchStyleWideUpwardDiagonal,faded(color,i==focus?120:62),Color(0,0,0,0));
                     Pen edge(faded(color,i==focus?235:155),i==focus?1.2f:.8f);
                     for(const auto& outline:area.outlines){
                         vector<PointF> shape;shape.reserve(outline.size());
                         for(auto pos:outline)shape.emplace_back(cx+radius*pos.east/span,cy-radius*pos.north/span);
                         g.FillPolygon(&fill,shape.data(),int(shape.size()));
+                        if(!skin && live)g.FillPolygon(&hatch,shape.data(),int(shape.size()));
                         g.DrawPolygon(&edge,shape.data(),int(shape.size()));
+                        if(accents() && live && i==focus && !shape.empty()){
+                            // The border of the selected zone breathes.
+                            vector<PointF> border;
+                            const size_t every=(shape.size()+46)/46;
+                            for(size_t k=0;k<shape.size();k+=every)border.push_back(shape[k]);
+                            border.push_back(shape.front());
+                            const auto first=surface.motion.tracks.size();
+                            animatePath(MotionLayer::Pulse,faded(color,230),1.9f,std::move(border),2,7820);
+                            clipTracks(first);
+                        }
                     }
                 }
             }
             if(loaded)cityLabels(map,true,dots.data(),dots.size());
-            for(int i=-3;i<=3;i++)stroke(cx+i*radius/2,31,cx+i*radius/2,125+moreY,faded(ice,68),.6f);
-            for(int i=-2;i<=2;i++)stroke(8,cy+i*radius/2,180+moreX,cy+i*radius/2,faded(ice,68),.6f);
+            if(!skin){if(l.focus!=FlightRestrictions)beam(cx,cy,radius,mint,9,7830);}
+            else for(int i=-3;i<=3;i++)stroke(cx+i*radius/2,31,cx+i*radius/2,125+moreY,faded(ice,68),.6f);
+            if(skin)for(int i=-2;i<=2;i++)stroke(8,cy+i*radius/2,180+moreX,cy+i*radius/2,faded(ice,68),.6f);
             label(format(L"%.0f %ls",span,config.tr(L"MI")),129+moreX,36,49,9.5f,ice,true,L"Consolas");
         }else{
             for(int i=0;i<36;++i){
@@ -307,11 +328,14 @@
             }
             label(L"W",cx-radius-23,cy,15,11,ice);label(L"E",cx+radius+14,cy,15,11,ice);
         }
-        for(float r:{radius/2,radius})ring(cx,cy,r,faded(ice,127),.75f);
-        stroke(cx,31,cx,125+moreY,faded(ice,105),.7f);stroke(8,cy,180+moreX,cy,faded(ice,105),.7f);
+        if(!skin && !sky)bezel(cx,cy,radius);
+        else{
+            for(float r:{radius/2,radius})ring(cx,cy,r,faded(ice,127),.75f);
+            stroke(cx,31,cx,125+moreY,faded(ice,105),.7f);stroke(8,cy,180+moreX,cy,faded(ice,105),.7f);
+        }
         label(L"N",10,37,10,10,ice);stroke(13,44,13,53,ice);
         polygon({{10,47},{13,42},{16,47}},ice);
-        polygon({{cx-3,cy},{cx,cy-3},{cx+3,cy},{cx,cy+3}},mint);
+        if(skin || sky)polygon({{cx-3,cy},{cx,cy-3},{cx+3,cy},{cx,cy+3}},mint);
         if(l.focus==Sun){
             float r=radius*(1-std::abs(v.phase)/90);
             float x=cx+r*sin(v.angle*deg),y=cy-r*cos(v.angle*deg);
@@ -348,7 +372,7 @@
             if(pt.restriction){
                 auto slot=pt.restriction->next(model.viewUtc);
                 if(!slot)continue;
-                tint=slot->start<=model.viewUtc?red:hot;
+                tint=slot->start<=model.viewUtc?red:skin?hot:Color(255,190,92);
             }
             if(!counts.empty() && counts[i]>1){
                 SolidBrush shade(Color(240,10,18,28));
@@ -369,7 +393,10 @@
                 int alpha=255-int(170*std::min(1.f,age/(l.focus==Quakes?86400.f:1800.f)));
                 float r=l.focus==Quakes?float(std::clamp(1.4*pt.strength,1.8,8.)):2;
                 ring(x,y,r,faded(tint,BYTE(alpha)),1.1f);
-                if(active)ring(x,y,r+1+float(model.viewUtc%5)*1.9f,faded(tint,175-30*(model.viewUtc%5)));
+                if(!skin)disk(x,y,r*.55f,faded(tint,BYTE(alpha*.6f)));
+                if(active && accents()){
+                    ripple(x,y,r+1,4.2f,faded(tint,230),1.2f,3,7840);ripple(x,y,r+1,4.2f,faded(tint,150),1,3,7840,1);
+                }else if(active)ring(x,y,r+1+float(model.viewUtc%5)*1.9f,faded(tint,175-30*(model.viewUtc%5)));
             }else if(l.focus==Fires || l.focus==Wildfires){
                 polygon({{x,y-3.2f},{x-3,y+2},{x+3,y+2}},tint);
             }else if(l.focus==Rail||l.focus==Road){
@@ -377,11 +404,24 @@
             }else{
                 SolidBrush dot(tint);g.FillEllipse(&dot,x-2,y-2,4.f,4.f);
             }
+            if(active && accents() && l.focus!=Quakes && l.focus!=Lightning)ripple(x,y,7,1.4f,faded(tint,220),1.1f,3,7841);
             if(active){ring(x,y,7,tint,1.15f);stroke(x-10,y,x-5,y,tint);stroke(x+5,y,x+10,y,tint);}
         }
-        if(l.focus==FlightRestrictions)
-            if(!terminal())box(19,30,109,12,Color(195,9,16,25));
-        if(l.focus==FlightRestrictions && !v.points.empty()){
+        if(l.focus==FlightRestrictions && !skin && !v.points.empty()){
+            if(auto slot=v.points[focus].restriction->next(model.viewUtc)){
+                const bool live=slot->start<=model.viewUtc;
+                const Color ink=live?red:Color(255,190,92);
+                const Tick until=live?slot->end:slot->start,left=until>model.viewUtc?until-model.viewUtc:0;
+                auto text=wstring(live?L"ACTIVE":L"UPCOMING")+(left>=172800?format(live?L" · %llu days left":L" · in %llu days",left/86400):
+                    left>=3600?format(live?L" · %lluh %02llum left":L" · in %lluh %02llum",left/3600,left/60%60):format(live?L" · %llu min left":L" · in %llu min",(left+59)/60));
+                const float w=textWidth(text,9.8f,L"Bahnschrift",FontStyleBold)+(live?20:12);
+                box(20,30.5f,w,13,live?ink:Color(225,9,16,25));
+                if(!live){Pen edge(ink,.9f);g.DrawRectangle(&edge,20.f,30.5f,w,13.f);}
+                if(live){disk(27,37,2.4f,hot);ripple(27,37,2.4f,1.3f,Color(230,255,255,255),1,2,7842);}
+                label(text,live?33:26,37.4f,w,9.8f,live?Color(255,255,255):ink,false,L"Bahnschrift",false,false,FontStyleBold);
+            }
+        }else if(l.focus==FlightRestrictions && !terminal())box(19,30,109,12,Color(195,9,16,25));
+        if(l.focus==FlightRestrictions && skin && !v.points.empty()){
             if(auto slot=v.points[focus].restriction->next(model.viewUtc)){
                 bool live=slot->start<=model.viewUtc;
                 auto text=wstring(config.tr(live?L"ACTIVE":L"UPCOMING"))+L" "+remaining(live?slot->end:slot->start,model.viewUtc);
@@ -390,98 +430,7 @@
         }
         g.Restore(state);
     }
-    void dish(const DsnLink& a,size_t index,size_t count){
-        const auto* mono=L"Consolas";
-        // Elevation view. The rim and hoops are sections of a projected paraboloid.
-        const auto dim=faded(ice,100);
-        auto diagram=g.Save();
-        if(moreY){
-            // Only the antenna schematic uses the expanded drawing scale.
-            float zoom=1+moreY/94;
-            g.TranslateTransform(9,31);
-            g.ScaleTransform(zoom,zoom);
-            g.TranslateTransform(-9,-31);
-        }
-        for(int k=0;k<5;k++)stroke(12,40+k*20,95,40+k*20,faded(ice,36),.75f);
-        for(int k=0;k<5;k++)stroke(14+k*20,37,14+k*20,120,faded(ice,36),.75f);
-        stroke(18,121,88,121,ice);
-        for(float sign:{-1.f,1.f}){
-            stroke(51+sign*5,87,51+sign*18,118,hot,1.7f);
-            stroke(51+sign*13,118,51-sign*9,100,line);
-            stroke(51+sign*9,100,51-sign*4,89,line);
-            box(51+sign*17-6,117,12,3,hot);
-        }
-        stroke(40,100,62,100,line);
-        auto saved=g.Save();
-        g.TranslateTransform(51,85);
-        g.RotateTransform(-float(a.elevation));
-        stroke(0,0,9,0,line,5);
-        g.TranslateTransform(6,0);
-        for(float t:{.33f,.66f,1.f}){
-            float x=14*t*t;
-            Pen hoop(t==1?hot:faded(line,165),t==1?1.4f:.85f);
-            g.DrawEllipse(&hoop,x-7*t,-31*t,14*t,62*t);
-        }
-        for(int k=0;k<12;++k){
-            float dx=7*cos(k*30*deg),dy=31*sin(k*30*deg);
-            Pen rib(k%3?faded(line,191):hot,k%3?.8f:1.35f);
-            g.DrawBezier(&rib,0.f,0.f,dx/3,dy/3,(14+2*dx)/3,2*dy/3,14+dx,dy);
-        }
-        for(float sign:{-1.f,1.f})stroke(14,sign*30,31,0,ice,1.1f);
-        box(28,-2,6,4,hot);
-        if(a.receiving || a.transmitting){
-            int active=config.animate?int(model.viewUtc%3):1;
-            for(int i=0;i<3;i++){
-                int phase=a.receiving?2-i:i;
-                float r=7+4*i;
-                Pen wave(phase==active?mint:faded(mint,127),1.45f);
-                g.DrawArc(&wave,31-r,-r,2*r,2*r,-39.f,78.f);
-            }
-        }
-        g.Restore(saved);
-        ring(51,85,4.5f,hot,1.6f);
-        box(49.5f,83.5f,3,3,ice);
-
-        g.Restore(diagram);
-        if(moreX){
-            const float left=286,right=178+moreX,span=right-left;
-            label(format(L"%02u/%02u",unsigned(index+1),unsigned(count)),left,38,span,10.6f,ice,true,mono);
-            label(a.craft,left,74,span,23,hot,true,L"Bahnschrift",true);
-            stroke(left,96,right,96,dim);
-            label(a.band,left,113,span-65,13,ice,false,mono,true);
-            label(L"RX",right-52,113,18,12,a.receiving?mint:dim,true,mono);
-            label(L"TX",right-18,113,18,12,a.transmitting?mint:dim,true,mono);
-            double level=a.power<0?(a.power+180)/120:a.power/100;
-            for(int i=0;i<32;i++)box(left+span*i/32,135,span/32-2,20,i<level*32?line:faded(line,50));
-            Instrument series;series.trace.assign(a.history.begin(),a.history.end());
-            if(series.trace.empty())series.trace.push_back(a.power);
-            graph(series,left,170,span,127);
-            return;
-        }
-        label(format(L"%02u/%02u",unsigned(index+1),unsigned(count)),105,38,73,10.6f,ice,true,mono);
-        label(a.craft,104,58,74,23,hot,true,L"Bahnschrift",true);
-        stroke(105,73,178,73,dim);
-        label(a.band,105,85,24,13,ice,false,mono,true);
-        label(L"RX",134,85,18,12,a.receiving?mint:dim,true,mono);
-        label(L"TX",160,85,18,12,a.transmitting?mint:dim,true,mono);
-        // Keep the instantaneous meter visible as real five-minute samples arrive.
-        bool trend=a.history.size()>1;
-        double level=a.power<0?(a.power+180)/120:a.power/100;
-        for(int k=0;k<15;k++){
-            box(105+5*k,99,3.5f,trend?6:13,k<level*15?line:faded(line,50));
-            if(!trend)stroke(105+5*k,116,105+5*k,k%5?118:121,dim);
-        }
-        if(trend){
-            for(int k=0;k<3;k++)stroke(105,109+k*6,178,109+k*6,dim,.65f);
-            auto [lo,hi]=std::minmax_element(a.history.begin(),a.history.end());
-            double span=std::max(a.receiving?6.:1.,*hi-*lo);
-            auto y=[&](double p){return float(115-11*(p-(*lo+*hi)/2)/span);};
-            float dx=72.f/(a.history.size()-1);
-            for(size_t i=1;i<a.history.size();++i)
-                stroke(105+(i-1)*dx,y(a.history[i-1]),105+i*dx,y(a.history[i]),ice,1.25f);
-            box(175,y(a.history.back())-2,4,4,mint);
-        }
-    }
+#include "relay-panels.inc"
     void junoPanel(const Instrument& view){
         if(!view.jovian)return;
         const auto& m=*view.jovian;
@@ -813,7 +762,7 @@
         const Color accent=p.cautionUntil>model.viewUtc?red:mint;
         auto face=config.locale().font;
         auto para=[&](const wstring& s,float y,float h,float size,int style,Color color){
-            Font font(face,size,style,UnitPixel);StringFormat fmt;
+            const auto held=savedFont(face,size,style);const auto& font=*held;StringFormat fmt;
             fmt.SetFormatFlags(StringFormatFlagsLineLimit);
             fmt.SetTrimming(StringTrimmingEllipsisWord);
             SolidBrush brush(color);
@@ -828,6 +777,34 @@
         label(p.sources.empty()?v.caption:p.sources.front().title,10,149+moreY,w-78,10,accent,false,face);
         label(config.timeLabel(p.utc,true),10,149+moreY,w,10,ice,true,L"Consolas");
     }
+    // A page of stories. Each one opens its own article.
+    void storyList(const Instrument& v,size_t index){
+        const float w=168+moreX,top=30,bottom=134+moreY;
+        const size_t rows=std::max<size_t>(1,size_t((bottom-top)/49)),n=v.points.size();
+        const float step=(bottom-top)/rows;
+        const size_t first=index/rows*rows;
+        auto face=config.locale().font;
+        for(size_t i=first;i<std::min(n,first+rows);++i){
+            const auto& p=v.points[i];
+            float y=top+(i-first)*step;
+            const Color accent=p.cautionUntil>model.viewUtc?red:mint;
+            if(i!=first)stroke(10,y,10+w,y,faded(ice,62),.6f);
+            if(i==index)box(3,y+5,2,step-10,accent);
+            auto place=p.utc+config.reportAge()<model.viewUtc?L"EARLIER · "+p.subtitle:p.subtitle;
+            if(!p.sources.empty())place+=(place.empty()?L"":L" · ")+p.sources.front().title;
+            label(place,10,y+10,w-78,9.8f,accent,false,face,true);
+            label(config.timeLabel(p.utc,true),10,y+10,w,9.6f,ice,true,L"Consolas");
+            const auto held=savedFont(face,11.6f,FontStyleBold);const auto& font=*held;StringFormat fmt;
+            fmt.SetFormatFlags(StringFormatFlagsLineLimit);
+            fmt.SetTrimming(StringTrimmingEllipsisWord);
+            SolidBrush brush(hot);
+            g.DrawString(p.name.c_str(),-1,&font,RectF(7,y+17,w+3,step-18),&fmt,&brush);
+            recordLink(l.focus,&p,0,y,188+moreX,step);
+        }
+        stroke(10,138+moreY,10+w,138+moreY,faded(ice,112),.7f);
+        label(v.caption,10,149+moreY,w-90,10,mint,false,face,true);
+        label(format(L"%u–%u / %u",unsigned(first+1),unsigned(std::min(n,first+rows)),unsigned(n)),10,149+moreY,w,10,ice,true,L"Consolas");
+    }
     void eventTerminal(const SessionLog& log){
         constexpr auto mono=L"Consolas";
         constexpr float font=10.6f;
@@ -838,8 +815,9 @@
             if(bytes<1073741824)return format(L"%.1f MiB",bytes/1048576.);
             return format(L"%.1f GiB",bytes/1073741824.);
         };
-        auto first=log.first(model.viewUtc);
-        auto stop=std::min(first+SessionLog::visible,log.entries.size());
+        const size_t visible=SessionLog::visible+size_t(moreY/11.75f);
+        auto first=std::min(log.first(model.viewUtc),log.entries.size()>visible?log.entries.size()-visible:0);
+        auto stop=std::min(first+visible,log.entries.size());
         for(auto i=first;i<stop;++i){
             const auto& e=log.entries[i];
             auto t=config.displayTime(e.utc);
@@ -854,6 +832,7 @@
                 label(config.tr(e.source)+L": "+detail,61,y,end-61,font,hot,false,mono,true);
             }
         }
+        if(moreY)g.TranslateTransform(0,moreY);
         stroke(9,136,end,136,faded(line,165));
         label(format(L"RX %llu  /  ",log.responses)+amount(log.bytes),9,147,end-91,11,ice,false,mono,true);
         label(format(L"%02u-%02u / %02u",unsigned(first+1),unsigned(stop),unsigned(log.entries.size())),
@@ -894,8 +873,9 @@
             return;
         }
         if(v.session){eventTerminal(*v.session);return;}
+        if(moreY>40 && newsReading(l.focus) && !v.points.empty()){if(skin)storyList(v,focus);else newsList(v,focus);return;}
         recordLink(l.focus,focus<v.points.size()?&v.points[focus]:nullptr,0,0,188+moreX,165+moreY);
-        if(newsReading(l.focus)){headlines(v,focus);return;}
+        if(newsReading(l.focus)){if(skin || v.points.empty())headlines(v,focus);else newsStory(v,focus);return;}
         if(v.airField){if(quasar())qField(v);else pollutionPanel(v);return;}
         if(skin && !quasar() && !v.offline){
             if(v.kind==Instrument::Lunar||v.kind==Instrument::Jovian||v.kind==Instrument::Solar)
@@ -913,6 +893,24 @@
         auto center=[&](wstring text,float y,float height,Color ink){
             label(text,9,y,170+moreX,height,ink,false,mono,true,true);
         };
+        // Everything known about the current entry, in the added room.
+        auto particulars=[&](float y){
+            if(!moreY)return;
+            vector<const FieldValue*> list;
+            const auto* pt=focus<v.points.size()?&v.points[focus]:nullptr;
+            if(!l.sideCount())for(auto& f:pt && !pt->fields.empty()?pt->fields:v.fields)list.push_back(&f);
+            if(pt)for(auto& f:pt->extraFields)list.push_back(&f);
+            const int cols=moreX>150?2:1;
+            const float width=(170+moreX)/cols;
+            int i=0;
+            for(auto* f:list){
+                float x=9+(i%cols)*width,row=y+i/cols*17;
+                if(row>122+moreY)break;
+                label(config.tr(f->title),x+8,row,width*.46f-8,10.4f,line,false,L"Bahnschrift",true);
+                label(f->text(config)+(f->unit.empty()?L"":L" "+wstring(config.tr(f->unit))),x+width*.46f,row,width*.54f-8,11,ice,true,mono,true);
+                ++i;
+            }
+        };
         switch(v.kind){
         case Instrument::StationTrack:stationPanel(v);return;
         case Instrument::StarDome:skyPanel(v,focus);return;
@@ -920,23 +918,21 @@
         case Instrument::Planetary:planetPanel(v,focus);return;
         case Instrument::Dish:{
             const auto& link=v.links[focus];
-            dish(link,focus,v.links.size());
+            deepSpace(v,focus);
             line1=link.station;line2=link.dish;
             break;
         }
         case Instrument::World:worldPanel(v,focus);break;
-        case Instrument::Precipitation:
-            region(v,focus);
-            if(!v.times.empty())line2=config.timeLabel(v.times[(model.viewUtc-v.stamp)%v.times.size()]);
-            break;
+        case Instrument::Precipitation:rainPanel(v);return;
         case Instrument::Lunar:if(quasar())qLunar(v.phase);else diskOfMoon(v.phase);break;
         case Instrument::Solar:case Instrument::Map:region(v,focus);break;
         case Instrument::Table:{
             auto n=v.points.size();
             bool count=v.deadline>model.viewUtc;
             if(count)center(L"T−"+remaining(v.deadline,model.viewUtc),48,22,hot);
-            for(size_t i=0;i<std::min<size_t>(n,count?3:5);++i){
-                auto index=(i+(n>5?focus:0))%n;auto& pt=v.points[index];
+            const size_t room=(count?3:5)+size_t(moreY/18);
+            for(size_t i=0;i<std::min(n,room);++i){
+                auto index=(i+(n>room?focus:0))%n;auto& pt=v.points[index];
                 row(config.tr(pt.name),pt.description(config),(count?74:39)+i*(count?19:18),index==focus);
             }
             if(!count && n<4 && !v.headline.empty())center(v.headline,109,14,hot);
@@ -944,6 +940,7 @@
                 auto& f=v.points[focus].fields;
                 if(!f.empty())row(config.tr(f.front().title),f.front().text(config)+L" "+f.front().unit,104,false);
             }
+            if(n && n+2<room)particulars((count?74:39)+std::max<size_t>(n,4)*(count?19.f:18.f)+18);
             if(l.focus==HF)line2=L"D / N";
             else if(n && line1.empty())line1=channel(l.focus).source;
             if(n && line2.empty())line2=format(L"%02u/%02u",unsigned(focus+1),unsigned(n));
@@ -989,18 +986,49 @@
             // Keep the percentage together in the large panel, including 100.0%.
             if(l.focus==GridCapacity && unit==L"%"){value+=unit;unit.clear();}
             if(skin){summary(v,value,unit);break;}
-            center(value,unit.empty()?76:64,v.offline?17:v.headline.size()<=6?39:27,hot);
+            const float lift=v.fields.size()+v.points.size()<=2?moreY*.32f:0,grow=1+lift/70;
+            if(l.focus==TotalPlanes || l.focus==TotalSats){
+                // The world these numbers count.
+                const float scale=std::min((174+moreX)/360,(96+moreY)/165),mx=94+moreX/2,my=78+moreY/2+8*scale;
+                SolidBrush land(faded(ice,20));Pen coast(faded(ice,46),.6f);
+                vector<PointF> shape;
+                for(auto& path:continents()){
+                    shape.clear();
+                    for(auto& pt:path)shape.emplace_back(mx+pt.x*.1f*scale,my-pt.y*.1f*scale);
+                    if(shape.size()>2)g.FillPolygon(&land,shape.data(),int(shape.size()));
+                    if(shape.size()>1)g.DrawLines(&coast,shape.data(),int(shape.size()));
+                }
+            }
+            particulars(142+lift*.6f);
+            if(!v.offline){
+                // A soft light behind the number, and a line that keeps running.
+                const float mx=94+moreX/2,rx=78+moreX*.4f;
+                GraphicsPath area;area.AddEllipse(mx-rx,36+lift*.4f,2*rx,80+lift*.6f);
+                PathGradientBrush light(&area);
+                const Color tone=v.warning?red:v.aqi>=0?(v.aqi<=50?mint:Color(255,190,92)):ice;
+                Color rim(0,tone.GetR(),tone.GetG(),tone.GetB());int one=1;
+                light.SetCenterColor(faded(tone,58));light.SetSurroundColors(&rim,&one);
+                g.FillPath(&light,&area);
+                if(accents())animatePath(MotionLayer::Sweep,faded(tone,230),1.6f,{{9,130+moreY},{33,130+moreY}},5,7850,0,{},{146+moreX,0});
+            }
+            center(value,(unit.empty()?76:64)+lift*.6f,(v.offline?17:v.headline.size()<=6?39:27)*grow,hot);
             if(v.aqi>=0){
                 center(unit,92,13,ice);
                 auto status=v.warning?red:v.aqi<=50?mint:hot;
                 center(config.tr(v.airCategory()),114,12.5f,status);
-            }else if(!unit.empty())center(unit,102,16,ice);
-            for(float x:{12.f,176.f})for(int k=0;k<5;++k)box(x-1,38+k*3,2,1.5f,v.aqi>=0?line:mint);
+            }else if(!unit.empty())center(unit,102+lift*.95f,16*std::min(grow,1.3f),ice);
+            for(float x:{12.f,176.f+moreX})for(int k=0;k<5;++k)box(x-1,38+k*3,2,1.5f,v.aqi>=0?line:mint);
             break;
         }
         }
         if(moreY)g.TranslateTransform(0,moreY);
         stroke(9,130,179+moreX,130,faded(line,165));
+        if(!skin && focus<v.points.size() && v.points[focus].restriction)
+            if(auto slot=v.points[focus].restriction->next(model.viewUtc);slot && slot->start<=model.viewUtc && slot->end>slot->start){
+                // How much of the closure has passed.
+                const float t=float(std::min(1.,double(model.viewUtc-slot->start)/double(slot->end-slot->start)));
+                box(9,129,170+moreX,2.4f,faded(red,60));box(9,129,(170+moreX)*t,2.4f,red);
+            }
         if(!v.points.empty() && (v.kind==Instrument::Map || v.kind==Instrument::World)){
             auto& pt=v.points[focus];
             label(config.tr(pt.name),10,140,130+moreX,12.2f,hot,false,L"Bahnschrift",true);

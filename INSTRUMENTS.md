@@ -2,8 +2,6 @@
 
 This guide covers the Default preset, ten category modes and 95 additional readings and layers in NORAD@home. Date, uptime and clock share a rotating wide bar. Provider names, station identifiers and reports retain their original spelling.
 
-![Examples of the Moon, earthquakes, repeaters, daylight, space weather and airports](docs/instrument-preview.png)
-
 ## Try a reading
 
 1. Right-click the tray icon and open **Settings → Readings**.
@@ -13,8 +11,6 @@ This guide covers the Default preset, ten category modes and 95 additional readi
 Locked readings keep updating and stay visible while the other slots rotate. Each grid has separate limits for large panels and wide bars. Date, uptime and clock share one bar. An explicit preview can use a fully locked slot for about 30 seconds before the locked reading returns.
 4. Use **General** to change the city shared by the location-based displays. The HUD uses your PC’s local time in 24-hour format. Enable **General → Use UTC (Zulu)** to switch to UTC. A **Z** suffix marks UTC. Times marked **PT** are Pacific time.
 5. A highlighted marker and its side readings change together. Empty feeds stay out of automatic rotation. A manual view can display **Updating**, **No reports**, **No sensor** or a pass availability message. After starting the app, give the feeds time to load.
-
-![The additional instrument switches in Settings](docs/instrument-settings.png)
 
 **Event priority** can bring a significant nearby earthquake, a nearby wildfire, nearby lightning, a severe weather alert, solar activity, an approaching visible ISS pass or a very close aircraft into view. Confirmed launch countdowns take precedence on the launch strip. With priority on, music and thermal readings can also move forward. **Hold layout** and a manual selection take precedence over automatic focus changes. Optional **Sound effects** start off. **Time and place → Event history** mixes these events with incoming feed updates in a full-width terminal. The last 36 entries stay in memory until you quit.
 
@@ -42,8 +38,6 @@ The top of the window’s **Mode** menu has checkmarks for **Event priority** an
 The [offline maps](third_party/maps/README.md) show terrain, major roads, airports, mountain peaks and US fire lookouts where space allows. These landmarks share the city layer and stay out of the screen saver rotation. Airport weather remains a separate live reading.
 
 In any mode, enable Date, Uptime or Local clock to add the time bar. The enabled fields share its width. Turn off all three to remove it. Older Orbital and Astronomy selections open as Space, Marine and Aviation as Traffic, Weather as Environment, Regional as Local and Power as Hardware.
-
-![Traffic mode selected with aircraft and marine controls and Radio switched off](docs/traffic-mode.png)
 
 **Clear all** applies to the current mode. It turns off every reading, including the time bar, meter, graph, music, public IP and launches. You can start again with one switch. If the HUD is blank, use the tray icon to open **Readings** and check the selected mode. **Turn all on** enables every reading, including optional inputs. Location, map preferences, event priority and sounds keep their current settings.
 
@@ -154,7 +148,7 @@ The existing satellite cache supplies the orbital readings. Running a countdown 
 
 Once an hour, the map sends an 11 × 7 grid of coordinates around your chosen location to [Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) in one request. The grid spans 280 miles from west to east. The HUD interpolates the [Copernicus Atmosphere Monitoring Service (CAMS)](https://atmosphere.copernicus.eu/) estimates between samples, then groups the hexagons into color bands. Nearby city values are regional estimates. Small hexagons do not imply street-level accuracy. The map discards incomplete grids and expires the last good data after two hours.
 
-![Simulated active fire report](docs/fire-alert.png) ![Simulated unhealthy air quality](docs/air-bad.png)
+ 
 
 | Reading | Data and coverage | Refresh |
 | --- | --- | --- |
@@ -183,8 +177,6 @@ Once an hour, the map sends an 11 × 7 grid of coordinates around your chosen lo
 | Subsea cables | [TeleGeography Submarine Cable Map](https://www.submarinecablemap.com/) simplified route geometry for personal review. Distances use sampled route points. Cable data stays in memory. Check provider terms before distribution. | Daily |
 
 ### Infrastructure
-
-![Infrastructure readings with PC sensors and grid data](docs/energy-settings.png)
 
 Choose **Settings → Readings → Infrastructure**. The buttons on the left jump to a section. The operating mode at the top changes the active switches. Click a reading’s name to bring it into view.
 
@@ -219,7 +211,6 @@ The 24-hour clock, Julian date, GPS week, local mean sidereal time, Maidenhead g
 - **Connectivity** tracks Windows internet status and the duration of observed interruptions. **Network latency** sends one ICMP echo to 1.1.1.1 every 15 seconds and tracks loss and jitter. A blocked probe can time out while internet access still works.
 - **Top processes** ranks accessible executable names by CPU and working set every five seconds. **Audio spectrum** samples a short window of the default playback device while shown and computes a 2,048-point FFT. It never uses the microphone or writes audio to disk.
 - **Local inference** checks only loopback every 10 seconds. It reads [Ollama](https://docs.ollama.com/api/ps) loaded model and VRAM on port 11434, [ComfyUI](https://docs.comfy.org/development/comfyui-server/comms_routes) queue count on 8188 and [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) token rate on 8080 when metrics are enabled. A loaded model can be idle. No prompts are requested. Other tools can export a CSV.
-
 
 ## Privacy and optional inputs
 

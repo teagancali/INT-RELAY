@@ -6,15 +6,11 @@ wstring fold(const wstring& value){
     // before comparing so "Sao Paulo" also matches "SÃO PAULO".
     wstring s=value;
     if(std::any_of(s.begin(),s.end(),[](wchar_t ch){return ch>=128;})){
-#ifdef __APPLE__
-        s=mac::decompose(s);
-#else
         int n=FoldStringW(MAP_COMPOSITE,s.data(),int(s.size()),nullptr,0);
         if(n>0){
             wstring decomposed(n,0);
             if(FoldStringW(MAP_COMPOSITE,s.data(),int(s.size()),decomposed.data(),n))s=std::move(decomposed);
         }
-#endif
     }
     CharUpperBuffW(s.data(),DWORD(s.size()));
     s.erase(std::remove_if(s.begin(),s.end(),[](wchar_t ch){
@@ -95,6 +91,65 @@ Results localPlaces(const Atlas& atlas,const Place& origin,const wstring& query)
     std::stable_sort(out.begin(),out.end(),before);
     return out;
 }
+void Replay::record(Metric type,const std::shared_ptr<const Contact>& item,Tick utc){
+    if(!item->trackId || !item->utc || item->utc>utc+60)return;
+    if(!started)started=item->utc>=utc-60?item->utc:utc;
+    auto& track=tracks[{type,item->trackId}];
+    track.item=item;
+    const bool air=type==Aircraft || type==AirEmergency;
+    auto& path=track.path;
+    if(!path.empty() && path.back().stamp+(air?12:45)>item->utc)return;
+    path.push_back({item->utc,float(item->lat),float(item->lon),float(item->course)});
+}
+void Replay::prune(Tick utc){
+    if(utc<pruned+60)return;
+    pruned=utc;
+    for(auto it=tracks.begin();it!=tracks.end();){
+        auto& path=it->second.path;
+        auto old=std::find_if(path.begin(),path.end(),[&](auto& p){return p.stamp+span+120>=utc;});
+        path.erase(path.begin(),old);
+        if(path.empty())it=tracks.erase(it);else ++it;
+    }
+    // The least recently heard go first.
+    if(tracks.size()>maxTracks){
+        vector<Tick> last;
+        for(auto& t:tracks)last.push_back(t.second.path.back().stamp);
+        auto cut=last.begin()+(last.size()-maxTracks);
+        std::nth_element(last.begin(),cut,last.end());
+        for(auto it=tracks.begin();it!=tracks.end();)
+            if(it->second.path.back().stamp<*cut)it=tracks.erase(it);else ++it;
+    }
+}
+std::shared_ptr<const vector<PastTrack>> Replay::at(Tick when)const{
+    auto out=std::make_shared<vector<PastTrack>>();
+    for(const auto& [key,track]:tracks){
+        const auto& path=track.path;
+        const bool air=key.first==Aircraft || key.first==AirEmergency;
+        // A longer silence is a gap, never a guessed route.
+        const Tick gap=air?360:key.first==Rail?660:900,hold=air?60:key.first==Rail?300:600;
+        auto next=std::upper_bound(path.begin(),path.end(),when,[](Tick t,auto& p){return t<p.stamp;});
+        if(next==path.begin())continue;
+        auto before=next-1;
+        PastTrack::Point here=*before;
+        if(next!=path.end() && next->stamp-before->stamp<=gap){
+            float f=float(when-before->stamp)/float(next->stamp-before->stamp);
+            double dx=std::remainder(double(next->lon)-before->lon,360.);
+            here.lat+=f*(next->lat-before->lat);
+            here.lon=float(std::remainder(before->lon+f*dx,360.));
+            if(here.heading>=0 && next->heading>=0)
+                here.heading=float(std::fmod(360.+here.heading+f*std::remainder(double(next->heading)-here.heading,360.),360.));
+        }else if(when-before->stamp>hold)continue;
+        here.stamp=when;
+        PastTrack past{key.first,track.item,{}};
+        const Tick tail=air?300:900;
+        auto start=before;
+        while(start!=path.begin() && (start-1)->stamp+tail>=when && start->stamp-(start-1)->stamp<=gap && before-start<24)--start;
+        past.path.assign(start,before+1);
+        past.path.push_back(here);
+        out->push_back(std::move(past));
+    }
+    return out;
+}
 void History::refresh(const Model& model,const Config& config,ManualMap& manual,Tick utc){
     const auto& fleet=model.marine.feed;
     size_t count=fleet.mapShips.size()+fleet.distantLiners.size();
@@ -148,7 +203,9 @@ void History::refresh(const Model& model,const Config& config,ManualMap& manual,
             p.lat=ll.first;p.lon=ll.second;
         }
         old=std::make_shared<Contact>(std::move(p));
+        if(trackedVehicle(target.type))replay.record(target.type,old,utc);
     }
+    replay.prune(utc);
     // Keep separate budgets so a large traffic batch can't evict every
     // weather station. Static catalogs and prediction grids need no copies.
     std::array<vector<decltype(saved.begin())>,4> buckets;

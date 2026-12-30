@@ -1,9 +1,5 @@
 #pragma once
-#ifdef __APPLE__
-#include "quartz.hpp"
-#else
-#include <gdiplus.h>
-#endif
+#include "saved-font.hpp"
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -37,9 +33,9 @@ inline bool drawCounter(Gdiplus::Graphics& g,const std::wstring& text,const wcha
     static thread_local std::map<std::pair<std::wstring,int>,Metrics> cache;
     if(cache.size()>64)cache.clear();
     auto& metrics=cache[{family,style}];
-    std::optional<Font> probe;
+    SavedFont probe;
     auto measure=[&](const wchar_t* s,int count){
-        if(!probe)probe.emplace(family,100.f,style,UnitPixel);
+        if(!probe)probe=savedFont(family,100.f,style);
         RectF bounds{};
         if(probe->GetLastStatus()!=Ok ||
            g.MeasureString(s,count,&*probe,PointF(0,0),&fmt,&bounds)!=Ok)return 0.f;
@@ -72,7 +68,8 @@ inline bool drawCounter(Gdiplus::Graphics& g,const std::wstring& text,const wcha
     }
     float em=std::min(size,(width-1.f)/total);
     if(em<std::min(size,7.5f))return false;
-    Font face(family,em,style,UnitPixel);
+    const auto held=savedFont(family,em,style);
+    const auto& face=*held;
     if(face.GetLastStatus()!=Ok)return false;
     fmt.SetAlignment(StringAlignmentCenter);
     SolidBrush ink(color);

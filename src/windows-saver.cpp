@@ -9,7 +9,7 @@ namespace hud {
 SaverSetup SaverSetup::beside(const wstring& executable){
     auto end=executable.find_last_of(L"\\/");
     if(end==wstring::npos)return {};
-    return {executable,executable.substr(0,end+1)+L"NORAD@home.scr"};
+    return {executable,executable.substr(0,end+1)+L"INT RELAY.scr"};
 }
 
 bool SaverSetup::available() const {

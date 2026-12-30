@@ -3,12 +3,8 @@
 #include <mutex>
 #include <cstdlib>
 #include <cstring>
-#ifdef __APPLE__
-#include "quartz.hpp"
-#else
 #include <objidl.h>
 #include <gdiplus.h>
-#endif
 
 namespace hud {
 namespace {
@@ -40,19 +36,12 @@ struct Atlas {
     const BYTE* data=nullptr;
     size_t size=0;
     Atlas(int id=3,const char* magic="HUD1"){
-#ifdef __APPLE__
-        auto blob=mac::resource(id);
-        constexpr size_t header=4+4*(rows*cols+1);
-        auto bytes=blob.size();
-        auto base=reinterpret_cast<const BYTE*>(blob.data());
-#else
         auto module=GetModuleHandleW(nullptr);
         auto resource=FindResourceW(module,MAKEINTRESOURCEW(id),RT_RCDATA);
         if(!resource)return;
         constexpr size_t header=4+4*(rows*cols+1);
         auto bytes=SizeofResource(module,resource);
         auto base=static_cast<const BYTE*>(LockResource(LoadResource(module,resource)));
-#endif
         if(!base || bytes<header || std::memcmp(base,magic,4))return;
         index=base+4;data=base+header;size=bytes-header;
     }
@@ -68,8 +57,9 @@ struct Atlas {
 // the observer use the same north-up scale as the flight markers.
 struct Projection {
     double sl,cl,lon,scale;
-    bool globe=false;
+    bool globe=false,flat=false;
     PointF operator()(double latitude,double longitude) const {
+        if(flat)return {float(scale/earth*WorldMap::east(longitude)),float(-scale/earth*WorldMap::north(latitude))};
         double phi=latitude*rad,dl=(longitude-lon)*rad;
         double s=std::sin(phi),c=std::cos(phi),z=c*std::cos(dl);
         double east=c*std::sin(dl),north=cl*s-sl*z;
@@ -278,7 +268,8 @@ Place MapSweep::next(const Config& c,Metric id,double reach){
     const double width=radius*aspect;
     const int nx=std::clamp(int(std::ceil(width/reach)),2,9);
     const int ny=std::clamp(int(std::ceil(radius/reach)),2,7);
-    const Projection project{std::sin(origin.lat*rad),std::cos(origin.lat*rad),origin.lon,earth};
+    const bool flat=c.worldMap();
+    const Projection project{std::sin(origin.lat*rad),std::cos(origin.lat*rad),origin.lon,earth,false,flat};
     struct Anchor {Place place;double x=0,y=0,score=0;};
     vector<Anchor> grid(nx*ny);
     unsigned state=unsigned(GetCurrentProcessId())+7919u*++pass+unsigned(id);
@@ -298,7 +289,7 @@ Place MapSweep::next(const Config& c,Metric id,double reach){
     };
     for(int i=0;i<rows*cols;++i){
         int south=i/cols*step-90,west=i%cols*step-180;
-        if(distanceMiles(origin.lat,origin.lon,south+1.5,west+1.5)>std::hypot(width,radius)+155)continue;
+        if(!flat && distanceMiles(origin.lat,origin.lon,south+1.5,west+1.5)>std::hypot(width,radius)+155)continue;
         Reader r=atlas.tile(i);
         if(r.left()<4)continue;
         unsigned nearBytes=r.word(),farBytes=r.word();
@@ -434,6 +425,7 @@ void search::addPlaces(search::Atlas& out,const Place& origin,double cityMiles,b
 // The orbit feed gives slant range, not distance along the surface.
 // Resolve the line of sight into radial and horizontal components.
 double Satellite::groundMiles() const {
+    if(over>0)return over;
     double angle=elevation*rad;
     return earth*std::atan2(miles*std::cos(angle),earth+miles*std::sin(angle));
 }
@@ -525,7 +517,7 @@ unsigned MapLayer::panelLayers(Metric reading){
         case Satellites:return base|CitiesOnly;
         case Marine:return base|Shipping;
         case Rail:return base|RailLines;
-        case Road:return PanelMap|Highways;
+        case Road:case Radar:return PanelMap|Highways;
         case Aircraft:case FlightRestrictions:case Metar:return base|AirportSites;
         case Fires:case Wildfires:return base|FireSites;
         case Parks:case Volcano:return base|Terrain;
@@ -533,26 +525,27 @@ unsigned MapLayer::panelLayers(Metric reading){
     }
 }
 bool MapLayer::prepare(const Place& place,int miles,int cell,bool satellite,int extraWidth,
-                       std::shared_ptr<const AirField> air,int viewW,int viewH,bool globe,bool wire,bool pixelMap,unsigned networks,size_t skin){
+                       std::shared_ptr<const AirField> air,int viewW,int viewH,bool globe,bool wire,bool pixelMap,unsigned networks,size_t skin,int extraHeight){
     using namespace Gdiplus;
     static const Atlas atlas,context(9,"GEO1"),admin(15,"ADM1"),routes(16,"NET1"),shipping(17,"SEA1"),names(20,"PHY1");
     if(!atlas.data || !place.valid() || miles<1 || cell<1)return false;
     // The larger viewport keeps the same geographic range and aspect
     // ratio around the observer, including the extra area at each side.
-    const int extraHalf=extraWidth>=320?88:0;
+    const int extraHalf=extraHeight>=0?extraHeight/2:extraWidth>=320?88:0;
     const bool wall=viewW>0 && viewH>0;
     const int halfWidth=wall?viewW/2:(air?94:86)+extraWidth/2;
     const int extent=wall?viewH/2:air?halfWidth:(satellite?43:48)+extraHalf;
     const int halfHeight=wall?viewH/2:(air?82:satellite?47:54)+extraHalf;
     const int resolution=wall?320:std::min(cell,960);
     const int w=std::max(1,MulDiv(2*halfWidth,resolution,320)),h=std::max(1,MulDiv(halfHeight*2,resolution,320));
-    if(!globe && width==w && height==h && lat==place.lat && lon==place.lon && range==miles && air==airField && outlines==wire && scope==pixelMap && transport==networks && palette==skin)return true;
-    transport=networks;palette=skin;
+    if(!globe && width==w && height==h && spare==extraHalf && lat==place.lat && lon==place.lon && range==miles && air==airField && outlines==wire && scope==pixelMap && transport==networks && palette==skin)return true;
+    transport=networks;palette=skin;spare=extraHalf;
     scope=pixelMap;
     outlines=wire;
     range=0;cities.clear();regions.clear();physical.clear();summits.clear();lookouts.clear();airports.clear();
     double phi=place.lat*rad;
     Projection project{std::sin(phi),std::cos(phi),place.lon,globe?double(extent):earth*extent/miles,globe};
+    const bool flat=project.flat=wall && !globe && miles>WorldMap::widest && place.lat==WorldMap::lat && place.lon==WorldMap::lon;
     Context detail(project,halfWidth,halfHeight,miles,wall,*this);
     const bool panel=networks&PanelMap;
     const bool citiesOnly=networks&CitiesOnly;
@@ -569,10 +562,10 @@ bool MapLayer::prepare(const Place& place,int miles,int cell,bool satellite,int 
     for(int row=0;row<rows;++row){
         int south=row*step-90;
         double latCenter=(south+step*.5)*rad;
-        if(std::abs(phi-latCenter)>angle)continue;
+        if(!flat && std::abs(phi-latCenter)>angle)continue;
         double a=project.sl*std::sin(latCenter),b=project.cl*std::cos(latCenter);
         for(int col=0;col<cols;++col){
-            if(a+b*dx[col]<bound)continue;
+            if(!flat && a+b*dx[col]<bound)continue;
             if(miles<=1500 && contextVisible && (!panel || (networks&(Terrain|Highways))) && context.data)
                 detail.add(context.tile(row*cols+col),row,col);
             if((networks&Shipping) && shipping.data && miles<(wall?3600:1150) && (!air || wall))

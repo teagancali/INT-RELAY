@@ -1,7 +1,5 @@
 #include "instruments.hpp"
-#ifndef __APPLE__
 #include <shellscalingapi.h>
-#endif
 #include <numeric>
 
 namespace hud {
@@ -722,12 +720,6 @@ void Model::showSystemInfo(Tick now){
     nextRowAt=now+4000;
 }
 
-void Model::showWeekly(Tick now){
-    if(sample.week.empty())return;
-    layout.focus=Weekly;
-    layout.focusAt=now+layout.delay(6);
-}
-
 void Model::showAircraft(Tick now){
     layout.focus=Aircraft;
     layout.focusAt=now+layout.delay(6);
@@ -827,7 +819,7 @@ bool Model::update(const Config& c,Sample input,Tick now,bool record,bool next) 
         if(levels.size()>12)levels.pop_front();
     }
     if(!c.on(SystemInfo))input.info={};
-    if(!c.on(Weekly))input.week.clear();
+    if(!c.on(Weekly) && !c.keepOld)input.week.clear();
     const bool entering=!layout.shows(SystemInfo)||input.info.rows.size()!=sample.info.rows.size();
     const bool enabled=sample.info.rows.empty()&&!input.info.rows.empty();
     sample=std::move(input);
@@ -907,7 +899,6 @@ RECT anchor(RECT work,int width,int height,int corner,int margin){
     int y=(corner&2)?work.bottom-my-height:work.top+my;
     return {x,y,x+width,y+height};
 }
-#ifndef __APPLE__
 static BOOL CALLBACK monitorCallback(HMONITOR m,HDC,LPRECT,LPARAM ptr){
     MONITORINFOEXW info{};
     info.cbSize=sizeof(info);
@@ -924,5 +915,4 @@ vector<Screen> screens(){
     std::stable_partition(list.begin(),list.end(),[](auto& m){return m.primary;});
     return list;
 }
-#endif
 }

@@ -12,6 +12,7 @@ inline Tick newsHorizon(const Config& c){
 constexpr size_t newsGoal=22; // Roughly five minutes at the normal popup pace.
 inline int localNewsMiles(const Config& c){
     if(!c.browsingMap)return 50;
+    if(c.worldMap())return 12450;
     return int(std::clamp(std::ceil(c.windowRadius*std::hypot(1.,c.windowAspect)),2.,12450.));
 }
 // One query per scheduled check. This cursor belongs to the viewport,
@@ -269,6 +270,20 @@ struct Instruments {
     Language parkLanguage=Language::English;
     bool parkWindow=false;
     std::array<std::pair<double,double>,EndMetric> requestCenters{};
+    // What the Readings page and the map each had when they were left, so going
+    // back shows it at once instead of downloading it again.
+    struct Parked {
+        Place place;
+        unsigned filter=0;
+        double range=0;
+        Series views;
+        std::array<Tick,EndMetric> due{},expires{},received{};
+        std::array<int,EndMetric> coverage{};
+        std::array<wstring,EndMetric> notices{};
+    } parked[2];
+    double shownRange=0;
+    void park(const Series& views);
+    void unpark(Series& views,const Config& c,Tick utc);
     ReadingSet waitingOnMap(const Config& c)const;
     std::array<Tick,EndMetric> lastRequest{};
     void refreshMapFeeds(const Config& c,Tick utc,bool moved);
@@ -281,6 +296,13 @@ struct Instruments {
     bool logChanged=false;
     LocalReader reader;
     std::future<Series> pcTask;
+    std::array<Tick,EndMetric> received{}; // Last good answer.
+    std::array<uint8_t,EndMetric> failures{};
+    static bool network(Metric feed);
+    bool keepLate(const Config& c,Metric id,Tick utc) const;
+    void markLate(Model& model,const Config& c,Tick utc);
+    void retry(Metric id);
+    wstring feedList;
     void note(wstring title,wstring text,Tick utc,Tick eventAt=0);
     void collectReceipts();
     void show(Model& model,Metric id,Tick tick);

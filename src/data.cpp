@@ -1,9 +1,7 @@
 #include "map-search.hpp"
-#ifndef __APPLE__
 #include <shlobj.h>
 #include <shellapi.h>
 #include <winhttp.h>
-#endif
 #include <mutex>
 #include <picojson.h>
 
@@ -27,11 +25,9 @@ bool reportUrl(const wstring& url){
     }
     return true;
 }
-#ifndef __APPLE__
 void openReport(HWND owner,const wstring& url){
     if(reportUrl(url))ShellExecuteW(owner,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
 }
-#endif
 // Keep persisted IDs independent of category order, including the old themed presets.
 static constexpr int modeIds[]{0,1,15,11,6,7,2,4,14,16,17};
 static_assert(std::size(modeIds)==ModeCount);
@@ -72,15 +68,19 @@ static wstring str(const Json& obj,const char* key){
 }
 #include "skins.inc"
 
+// Addresses and lists of them can be longer than a label.
+static wstring longText(const Json& obj,const char* key){
+    const auto& v=obj.get(key);
+    return v.is<string>()?wide(v.get<string>()).substr(0,8192):wstring();
+}
 static Place location(const Json& obj){
     return {str(obj,"name"), num(obj,"latitude",999),num(obj,"longitude",999),str(obj,"region")};
 }
-#ifndef __APPLE__
 wstring settingsPath(bool fallback){
     if(fallback) {
         wchar_t folder[MAX_PATH]{};
         if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,folder)))return {};
-        return wstring(folder)+L"\\norad-at-home.json";
+        return wstring(folder)+L"\\norad-custom.json";
     }
     wchar_t exe[32768]{};
     GetModuleFileNameW(nullptr,exe,32768);
@@ -112,7 +112,7 @@ wstring restorePreferences(const wstring& portable,const wstring& local,Config& 
         if(file!=local && !local.empty() && CopyFileW(old.c_str(),local.c_str(),TRUE))return local;
         return file;
     }
-    c.color=c.skinPrimary();
+    c.color=c.skinPrimary();c.firstRun=true;
     return portable;
 }
 // A reader may briefly hold the previous settings file open after a save.
@@ -123,13 +123,10 @@ static bool retryFileAccess(DWORD error,unsigned attempt){
     Sleep(5u<<attempt);
     return true;
 }
-#endif
 static bool loadObject(const wstring& path,Json& obj){
     FILE* f=_wfopen(path.c_str(),L"rb");
-#ifndef __APPLE__
     for(unsigned i=0;!f && retryFileAccess(GetLastError(),i);++i)
         f=_wfopen(path.c_str(),L"rb");
-#endif
     if(!f)return false;
     // Allow settings saved by v1.5.0 with ten fully populated mode selections.
     string bytes(65536,'\0');
@@ -142,9 +139,6 @@ static bool loadObject(const wstring& path,Json& obj){
 static bool saveObject(const wstring& path,const picojson::object& obj){
     if(path.empty())return false;
     auto encoded=Json(obj).serialize(true);
-#ifdef __APPLE__
-    return mac::writeFile(path,encoded);
-#else
     auto tmp=path+format(L".%lu.tmp",GetCurrentProcessId());
     HANDLE f=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(f==INVALID_HANDLE_VALUE)return false;
@@ -156,7 +150,6 @@ static bool saveObject(const wstring& path,const picojson::object& obj){
         if(!retryFileAccess(GetLastError(),i))break;
     }
     DeleteFileW(tmp.c_str());return false;
-#endif
 }
 
 void EnergyMeter::load(const wstring& file){
@@ -216,6 +209,30 @@ static void loadDisplay(const Json& obj,DisplayOptions& c,int initialScale){
     c.mapHighlights=integer("mapHighlights",int(mapHighlightLimit),1,int(mapFeedLimit));
 }
 
+vector<NewsFeed> NewsFeed::defaults(){
+    // The first start adds one local feed for the chosen city.
+    return {
+        {L"BBC",L"https://feeds.bbci.co.uk/news/world/rss.xml",World},
+        {L"Al Jazeera",L"https://www.aljazeera.com/xml/rss/all.xml",World},
+        {L"Guardian",L"https://www.theguardian.com/world/rss",World},
+        {L"NY Times",L"https://rss.nytimes.com/services/xml/rss/nyt/World.xml",World},
+        {L"France 24",L"https://www.france24.com/en/rss",World},
+        {L"Sky News",L"https://feeds.skynews.com/feeds/rss/world.xml",World},
+        {L"NPR World",L"https://feeds.npr.org/1004/rss.xml",World},
+        {L"CBS World",L"https://www.cbsnews.com/latest/rss/world",World},
+        {L"BBC Middle East",L"https://feeds.bbci.co.uk/news/world/middle_east/rss.xml",Conflict},
+        {L"Guardian Middle East",L"https://www.theguardian.com/world/middleeast/rss",Conflict},
+        {L"Guardian Ukraine",L"https://www.theguardian.com/world/ukraine/rss",Conflict},
+        {L"Kyiv Independent",L"https://kyivindependent.com/news-archive/rss/",Conflict},
+        {L"Defense News",L"https://www.defensenews.com/arc/outboundfeeds/rss/",Conflict},
+        {L"Military Times",L"https://www.militarytimes.com/arc/outboundfeeds/rss/",Conflict},
+        {L"BleepingComputer",L"https://www.bleepingcomputer.com/feed/",Cyber},
+        {L"The Hacker News",L"https://feeds.feedburner.com/TheHackersNews",Cyber},
+        {L"The Record",L"https://therecord.media/feed",Cyber},
+        {L"SecurityWeek",L"https://www.securityweek.com/feed/",Cyber},
+        {L"CyberScoop",L"https://cyberscoop.com/feed/",Cyber}
+    };
+}
 bool loadConfig(const wstring& path, Config& c){
     Json obj;
     if(!loadObject(path,obj))return false;
@@ -258,6 +275,7 @@ bool loadConfig(const wstring& path, Config& c){
     c.windowed=true;c.windowMaximized=false;
     flag("windowed",c.windowed);flag("windowMaximized",c.windowMaximized);
     c.windowDensity=integer("windowDensity",defaultDensity,10,maxDensity);
+    c.panelDensity=integer("panelDensity",0,0,maxDensity);if(c.panelDensity<10)c.panelDensity=0;
     int minutes=integer("windowMinutes",defaultReportMinutes,5,maxReportMinutes);
     if(std::find(std::begin(reportMinutes),std::end(reportMinutes),minutes)!=std::end(reportMinutes))
         c.windowMinutes=minutes;
@@ -284,6 +302,36 @@ bool loadConfig(const wstring& path, Config& c){
     flag("marineMap",c.marineMap);
     flag("hideStationary",c.hideStationary);
     flag("alertsOnly",c.alertsOnly);
+    flag("openReadings",c.openReadings);flag("panelsLocked",c.panelsLocked);
+    flag("blackMap",c.blackMap);flag("tidyMap",c.tidyMap);flag("mapLog",c.mapLog);flag("openNews",c.openNews);flag("militaryMap",c.militaryMap);flag("storyIndex",c.storyIndex);
+    c.wireOff=longText(obj,"wireOff");
+    flag("nightMode",c.nightMode);flag("nightAuto",c.nightAuto);flag("nightRed",c.nightRed);
+    c.panelLayout=str(obj,"panelLayout");
+    if(obj.get("places").is<picojson::array>()){
+        c.places.clear();
+        for(const auto& item:obj.get("places").get<picojson::array>()){
+            if(!item.is<picojson::object>() || c.places.size()>=12)continue;
+            SavedPlace p{location(item),std::clamp(num(item,"miles",60),1.,20000.)};
+            if(p.place.valid())c.places.push_back(p);
+        }
+    }
+    if(obj.get("newsFeeds").is<picojson::array>()){
+        c.feeds.clear();
+        for(const auto& item:obj.get("newsFeeds").get<picojson::array>()){
+            if(!item.is<picojson::object>() || c.feeds.size()>=40)continue;
+            NewsFeed f;f.name=str(item,"title");f.url=longText(item,"url");
+            f.topic=std::clamp(int(num(item,"topic",0)),0,NewsFeed::TopicCount-1);
+            if(item.get("on").is<bool>())f.on=item.get("on").get<bool>();
+            f.area=location(item);
+            if(!f.name.empty() && reportUrl(f.url))c.feeds.push_back(f);
+        }
+        // Once: named world and conflict outlets take over from the index.
+        if(num(obj,"newsSet",1)<2){
+            for(const auto& f:NewsFeed::defaults())
+                if((f.topic==NewsFeed::World || f.topic==NewsFeed::Conflict) && c.feeds.size()<40 &&
+                   std::none_of(c.feeds.begin(),c.feeds.end(),[&](const NewsFeed& o){return o.url==f.url;}))c.feeds.push_back(f);
+        }
+    }
     flag("topography",c.topography);flag("waterways",c.waterways);
     flag("eventPriority",c.priority);flag("instrumentTones",c.tones);
     flag("useUtc",c.useUtc);
@@ -411,6 +459,7 @@ bool saveConfig(const wstring& path,const Config& c){
     obj["columns"]=Json(double(c.columns));obj["rows"]=Json(double(c.rows));
     obj["windowed"]=Json(c.windowed);obj["windowMaximized"]=Json(c.windowMaximized);
     obj["windowDensity"]=Json(double(c.windowDensity));
+    obj["panelDensity"]=Json(double(c.panelDensity));
     obj["windowMinutes"]=Json(double(c.windowMinutes));
     obj["windowDisplay"]=Json(utf8(c.windowDisplay));
     obj["windowLeft"]=Json(double(c.windowLeft));obj["windowTop"]=Json(double(c.windowTop));
@@ -433,6 +482,29 @@ bool saveConfig(const wstring& path,const Config& c){
     obj["marineMap"]=Json(c.marineMap);
     obj["hideStationary"]=Json(c.hideStationary);
     obj["alertsOnly"]=Json(c.alertsOnly);
+    obj["openReadings"]=Json(c.openReadings);obj["panelsLocked"]=Json(c.panelsLocked);
+    obj["blackMap"]=Json(c.blackMap);obj["tidyMap"]=Json(c.tidyMap);obj["mapLog"]=Json(c.mapLog);obj["openNews"]=Json(c.openNews);
+    obj["wireOff"]=Json(utf8(c.wireOff));
+    obj["nightMode"]=Json(c.nightMode);obj["nightAuto"]=Json(c.nightAuto);obj["nightRed"]=Json(c.nightRed);
+    obj["panelLayout"]=Json(utf8(c.panelLayout));
+    auto place=[](picojson::object& item,const Place& p){
+        if(!p.valid())return;
+        item["name"]=Json(utf8(p.name));item["region"]=Json(utf8(p.region));
+        item["latitude"]=Json(p.lat);item["longitude"]=Json(p.lon);
+    };
+    picojson::array places,feeds;
+    for(const auto& p:c.places){
+        picojson::object item;place(item,p.place);item["miles"]=Json(p.miles);
+        places.push_back(Json(item));
+    }
+    for(const auto& f:c.feeds){
+        picojson::object item;place(item,f.area);
+        item["title"]=Json(utf8(f.name));item["url"]=Json(utf8(f.url));
+        item["topic"]=Json(double(f.topic));item["on"]=Json(f.on);
+        feeds.push_back(Json(item));
+    }
+    obj["newsSet"]=Json(2.);obj["storyIndex"]=Json(c.storyIndex);obj["militaryMap"]=Json(c.militaryMap);
+    obj["places"]=Json(places);obj["newsFeeds"]=Json(feeds);
     obj["topography"]=Json(c.topography);obj["waterways"]=Json(c.waterways);
     obj["eventPriority"]=Json(c.priority);obj["instrumentTones"]=Json(c.tones);
     obj["useUtc"]=Json(c.useUtc);
@@ -521,7 +593,43 @@ Report parseWeather(const string& body){
     double temp=num(current,"temperature_2m",999), code=num(current,"weather_code",999);
     double lo=numberAt("temperature_2m_min",0),hi=numberAt("temperature_2m_max",0);
     if(std::abs(temp)>110 || std::abs(lo)>110 || std::abs(hi)>110 || hi<lo || code<0 || code>99)return r;
-    r.weather={temp,lo,hi,chance(0),sky(int(code)),utcSeconds()};
+    r.weather.temp=temp;r.weather.low=lo;r.weather.high=hi;r.weather.rain=chance(0);
+    r.weather.sky=sky(int(code));r.weather.fetched=utcSeconds();
+    {
+        auto& w=r.weather;
+        auto within=[](double x,double low,double high){return x>=low && x<=high?x:999.;};
+        w.feels=within(num(current,"apparent_temperature",999),-110,110);
+        w.humidity=within(num(current,"relative_humidity_2m",999),0,100);
+        w.wind=within(num(current,"wind_speed_10m",999),0,500);w.gust=within(num(current,"wind_gusts_10m",999),0,500);
+        w.windFrom=within(num(current,"wind_direction_10m",999),0,360);
+        w.uv=within(numberAt("uv_index_max",0),0,30);
+        w.offset=int(std::clamp(num(obj,"utc_offset_seconds",0),-50400.,50400.));
+        auto minutes=[&](const char* key){
+            const auto& v=daily.get(key);
+            if(!v.is<picojson::array>() || v.get<picojson::array>().empty() || !v.get(0).is<string>())return -1;
+            int h=-1,m=-1;const auto& s=v.get(0).get<string>();
+            return s.size()>=16 && sscanf(s.c_str()+11,"%2d:%2d",&h,&m)==2 && h>=0 && h<24 && m>=0 && m<60?h*60+m:-1;
+        };
+        w.sunrise=minutes("sunrise");w.sunset=minutes("sunset");
+        const auto& hourly=obj.get("hourly");
+        if(hourly.is<picojson::object>() && hourly.get("time").is<picojson::array>()){
+            const auto& times=hourly.get("time").get<picojson::array>();
+            auto value=[&](const char* key,size_t i){
+                const auto& v=hourly.get(key);
+                return v.is<picojson::array>() && i<v.get<picojson::array>().size() && v.get(i).is<double>()?v.get(i).get<double>():999.;
+            };
+            for(size_t i=0;i<std::min<size_t>(24,times.size());++i){
+                if(!times[i].is<string>() || times[i].get<string>().size()<16)break;
+                auto at=parseLaunchTime(wide(times[i].get<string>().substr(0,16))+L":00Z");
+                double t=within(value("temperature_2m",i),-110,110),rain=within(value("precipitation_probability",i),0,100),sky=within(value("weather_code",i),0,99);
+                if(!at || t==999)break;
+                const long long hour=(long long)(at-116444736000000000ull/10000000)/3600;
+                if(w.hours.empty())w.firstHour=hour;
+                else if(hour!=w.firstHour+(long long)i)break;
+                w.hours.push_back({int(hour%24),t,rain==999?-1:int(std::lround(rain)),sky==999?-1:int(sky)});
+            }
+        }
+    }
     r.weather.currentCode=int(code);
     r.weather.source=body;
     const auto& dates=daily.get("time");
@@ -585,7 +693,7 @@ bool WeatherCache::load(const wstring& path,const Place& place,Tick utc){
 
 // Fixed HTTPS endpoints only. Never block the tray thread or allow a redirect
 // to send a location to a different service.
-static string download(const wchar_t* host,const wstring& path,bool schedule=false,unsigned* retrySeconds=nullptr,size_t cap=0,bool quick=false){
+static string download(const wchar_t* host,const wstring& path,bool schedule=false,unsigned* retrySeconds=nullptr,size_t cap=0,bool quick=false,[[maybe_unused]] bool follow=false){
     const bool orbit=!wcscmp(host,L"celestrak.org");
     const bool marine=!wcscmp(host,L"ais.openwaters.io");
     // Share provider backoff across concurrent workers, including search
@@ -607,19 +715,8 @@ static string download(const wchar_t* host,const wstring& path,bool schedule=fal
         }
     }
     const size_t limit=cap?cap:orbit?8*1024*1024:marine?4*1024*1024:schedule?3*1024*1024:retrySeconds?1024*1024:262144;
-#ifdef __APPLE__
-    unsigned retry=0;
-    auto data=mac::download(host,path,limit,schedule,&retry,quick);
-    if(retry){
-        if(retrySeconds)*retrySeconds=retry;
-        std::lock_guard<std::mutex> lock(gate);
-        blocked[host]=std::max(blocked[host],utcSeconds()+retry);
-    }
-    if(!data.empty())recordReceipt(host,path,data.size());
-    return data;
-#else
     using Handle=std::unique_ptr<void,decltype(&WinHttpCloseHandle)>;
-    Handle session(WinHttpOpen(L"norad-at-home/1.11 (https://github.com/ChrisToumanian/norad-at-home)",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0),WinHttpCloseHandle);
+    Handle session(WinHttpOpen(L"INT-RELAY/" APP_VERSION,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0),WinHttpCloseHandle);
     if(!session)return {};
     // Assembling the 100-event global schedule can take tens of seconds.
     // This call runs on the dedicated launch worker, independent of weather.
@@ -632,13 +729,13 @@ static string download(const wchar_t* host,const wstring& path,bool schedule=fal
     const bool trains=!wcscmp(host,L"rata.digitraffic.fi") && path==L"/api/v2/graphql/graphql";
     Handle req(WinHttpOpenRequest(conn.get(),trains?L"POST":L"GET",path.c_str(),nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE),WinHttpCloseHandle);
     if(!req)return {};
-    DWORD policy=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    DWORD policy=follow?WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP:WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
     WinHttpSetOption(req.get(),WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof(policy));
     if(schedule||retrySeconds||orbit||cap){
         DWORD compression=WINHTTP_DECOMPRESSION_FLAG_GZIP;
         WinHttpSetOption(req.get(),WINHTTP_OPTION_DECOMPRESSION,&compression,sizeof(compression));
     }
-    const wchar_t* headers=trains?L"Content-Type: application/json\r\nDigitraffic-User: ZIPFX/NORAD-at-home\r\n":nullptr;
+    const wchar_t* headers=trains?L"Content-Type: application/json\r\nDigitraffic-User: INT-RELAY\r\n":nullptr;
     DWORD bytes=trains?sizeof(railQuery)-1:0;
     if(!WinHttpSendRequest(req.get(),headers,trains?DWORD(-1):0,trains?const_cast<char*>(railQuery):nullptr,bytes,bytes,0) ||
        !WinHttpReceiveResponse(req.get(),nullptr))return {};
@@ -678,7 +775,6 @@ static string download(const wchar_t* host,const wstring& path,bool schedule=fal
         data.append(block,n);
     }
     return {};
-#endif
 }
 string wikiData(const wstring& path,unsigned& retry){
     return download(L"www.wikidata.org",path,false,&retry,3*1024*1024,true);
@@ -711,6 +807,10 @@ string terrainData(int z,int x,int y,unsigned& retry){
 }
 string streetData(const wstring& path,unsigned& retry){
     return download(L"tiles.openfreemap.org",path,false,&retry,3*1024*1024,true);
+}
+// Only for news feed addresses the user typed into Settings.
+string downloadUserFeed(const wstring& host,const wstring& path){
+    return download(host.c_str(),path,false,nullptr,4*1024*1024,false,true);
 }
 string downloadFeed(const wchar_t* host,const wstring& path){
     // Fixed provider allowlist at call sites. Never follow externally supplied URLs.
@@ -840,9 +940,6 @@ AircraftFeed parseAircraft(const string& body,bool regional,int density){
 AircraftFeed search::flightPositions(const string& body,const Place& center){
     return readAircraft(body,true,maxDensity,&center);
 }
-AircraftFeed fetchAircraft(Place center,bool regional){
-    return fetchMapAircraft(center,regional,0);
-}
 AircraftFeed fetchMapAircraft(Place center,bool regional,int density){
     if(!center.valid())return {};
     // Widen an existing request rather than making a second API call.
@@ -852,6 +949,125 @@ AircraftFeed fetchMapAircraft(Place center,bool regional,int density){
     auto feed=parseAircraft(download(L"api.adsb.lol",path,false,&delay,density?4*1024*1024:0),regional,density);
     feed.retrySeconds=delay;
     return feed;
+}
+// One anonymous request covers every aircraft in the air, but only a hundred
+// fit in a day. Start quickly, then spread what is left over the day.
+static Tick skyWait(const wstring& ledger,Tick utc,bool take,bool blank){
+    constexpr size_t daily=96,brisk=40;
+    vector<Tick> sent;
+    if(HANDLE file=CreateFileW(ledger.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);file!=INVALID_HANDLE_VALUE){
+        Tick t=0;DWORD n=0;
+        while(sent.size()<daily && ReadFile(file,&t,sizeof(t),&n,nullptr) && n==sizeof(t))if(t<=utc && t+86400>utc)sent.push_back(t);
+        CloseHandle(file);
+    }
+    if(!sent.empty()){
+        Tick gap=300;
+        if(sent.size()>=daily)return sent.front()+86400-utc;
+        if(sent.size()>=brisk)gap=std::max<Tick>(300,(sent.front()+86400-utc)/(daily-sent.size()));
+        if(blank)gap=60; // Nothing to show yet, such as after a restart.
+        if(sent.back()+gap>utc)return sent.back()+gap-utc;
+    }
+    if(!take)return 0;
+    sent.push_back(utc);
+    HANDLE file=CreateFileW(ledger.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(file==INVALID_HANDLE_VALUE)return 600; // Never ask without keeping count.
+    DWORD n=0;
+    const DWORD size=DWORD(sent.size()*sizeof(Tick));
+    const bool ok=WriteFile(file,sent.data(),size,&n,nullptr) && n==size;
+    CloseHandle(file);
+    return ok?0:600;
+}
+AircraftFeed fetchWideAircraft(Place center,MapArea area,wstring ledger,bool military){
+    struct Craft {Flight plane;double lat,lon;Tick seen;};
+    static std::mutex gate;
+    static vector<Craft> sky;
+    static Tick taken=0;
+    std::lock_guard<std::mutex> lock(gate);
+    AircraftFeed result;result.wide=true;
+    if(!center.valid() || ledger.empty())return result;
+    auto utc=utcSeconds();
+    unsigned retry=0;
+    if(!skyWait(ledger,utc,true,sky.empty())){
+        Json root;
+        auto body=download(L"opensky-network.org",L"/api/states/all",false,&retry,6*1024*1024);
+        if(!body.empty() && picojson::parse(root,body).empty() && root.is<picojson::object>() && root.get("states").is<picojson::array>()){
+            vector<Craft> next;
+            for(const auto& item:root.get("states").get<picojson::array>()){
+                if(!item.is<picojson::array>())continue;
+                const auto& row=item.get<picojson::array>();
+                if(row.size()<15)continue;
+                auto number=[&](size_t i,double none){return row[i].is<double>()?row[i].get<double>():none;};
+                auto text=[&](size_t i){
+                    wstring s;
+                    if(row[i].is<string>())for(char ch:row[i].get<string>())if(ch>' ' && ch<127)s+=wchar_t(ch);
+                    return s;
+                };
+                // The feed counts from 1970, this program from 1601.
+                const double seen=number(3,-11644473600.)+11644473600.,lon=number(5,999),lat=number(6,999);
+                if(!(std::abs(lat)<=90 && std::abs(lon)<=180) || seen<=0 || seen+300<utc ||
+                   !row[8].is<bool>() || row[8].get<bool>())continue;
+                auto call=text(1);
+                Flight plane{call.empty()?wstring(L"—"):call.substr(0,8),0,0,number(10,-1)};
+                if(plane.track<0 || plane.track>360)plane.track=-1;
+                auto hex=text(0);
+                if(hex.size()==6 && hex.find_first_not_of(L"0123456789abcdefABCDEF")==wstring::npos)
+                    plane.address=unsigned(std::wcstoul(hex.c_str(),nullptr,16));
+                double feet=number(7,number(13,-9999))*3.28084,knots=number(9,-1)*1.943844,climb=number(11,-9999)*196.8504;
+                if(feet>-2000 && feet<120000)plane.altitudeFt=int(std::round(feet));
+                if(knots>=0 && knots<2500)plane.groundSpeedKt=int(std::round(knots));
+                if(std::abs(climb)<30000)plane.verticalFpm=int(std::round(climb));
+                auto squawk=text(14);
+                if(squawk.size()==4)plane.squawk=squawk;
+                // The block of addresses set aside for the US military.
+                plane.identify({},{},{},plane.address>=0xADF7C8 && plane.address<=0xAFFFFF);
+                next.push_back({std::move(plane),lat,lon,std::min(utc,Tick(seen))});
+            }
+            if(!next.empty()){sky=std::move(next);taken=utcSeconds();}
+        }
+    }
+    utc=utcSeconds();
+    result.retrySeconds=retry;
+    result.nextSeconds=unsigned(std::clamp<Tick>(skyWait(ledger,utc,false,sky.empty()),20,3600));
+    // Volunteers keep a list of military aircraft from every country, with
+    // their types. It is small, so it can be read far more often.
+    static string force;
+    static Tick forceAt=0;
+    if(military && forceAt+55<utc){
+        auto body=download(L"api.adsb.lol",L"/v2/mil",false,nullptr,4*1024*1024);
+        forceAt=utc;
+        if(!body.empty())force=std::move(body);
+    }
+    if(military)result.nextSeconds=std::min(result.nextSeconds,60u);
+    std::set<unsigned> listed;
+    if(!force.empty()){
+        for(auto& plane:readAircraft(force,true,maxDensity,&center).mapPlanes){
+            plane.age+=unsigned(utc-forceAt);
+            if(plane.age>1200 || area.polar(plane.miles,plane.bearing)==MapArea::outside)continue;
+            plane.government=true;listed.insert(plane.address);
+            result.alternateMap.push_back(std::move(plane));
+        }
+    }
+    if((sky.empty() || taken+1800<utc) && listed.empty())return result;
+    if(taken+1800>=utc)for(const auto& craft:sky){
+        auto plane=craft.plane;
+        plane.miles=distanceMiles(center.lat,center.lon,craft.lat,craft.lon);
+        plane.bearing=bearingTo(center,craft.lat,craft.lon);
+        plane.age=unsigned(utc-std::min(utc,craft.seen));
+        if(area.polar(plane.miles,plane.bearing)==MapArea::outside)continue;
+        if(plane.government && !listed.count(plane.address))result.alternateMap.push_back(plane);
+        result.mapPlanes.push_back(std::move(plane));
+    }
+    for(auto* list:{&result.mapPlanes,&result.alternateMap}){
+        if(list->size()<=area.limit)continue;
+        std::stable_sort(list->begin(),list->end(),[](const Flight& a,const Flight& b){
+            if(a.emergencyCode()!=b.emergencyCode())return a.emergencyCode();
+            return MapArea::shuffle(a.address)<MapArea::shuffle(b.address);
+        });
+        MapArea::spread(*list,[&](const Flight& f){return area.polar(f.miles,f.bearing);});
+        list->resize(area.limit);
+    }
+    result.ok=true;
+    return result;
 }
 static MarineFeed readMarine(const string& body,const Place& center,Tick utc,const vector<unsigned>* cruise,size_t capacity=mapFeedLimit,int radius=MarineGrid::radius,bool searchOnly=false){
     Json root;
@@ -971,9 +1187,6 @@ MarineFeed parseMarine(const string& body,const Place& center,Tick utc,size_t ca
 MarineFeed parseCruiseReports(const string& body,const Place& center,Tick utc,const vector<unsigned>& ids){
     return readMarine(body,center,utc,&ids);
 }
-MarineFeed fetchMarine(Place center){
-    return fetchMapMarine(center,mapFeedLimit);
-}
 MarineFeed fetchMapMarine(Place center,size_t capacity,int radius){
     MarineFeed all;
     for(const auto& path:marineQueries(center,radius)){
@@ -1058,12 +1271,14 @@ Report searchPlaces(wstring city,Language language){
 }
 Report forecast(Place p){
     wstring path=format(L"/v1/forecast?latitude=%.4f&longitude=%.4f",p.lat,p.lon);
-    path+=L"&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max&timezone=auto&forecast_days=7";
+    path+=L"&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+          L"&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=24"
+          L"&daily=weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=7";
     return parseWeather(download(L"api.open-meteo.com",path));
 }
 void applyWeather(Sample& out,const WeatherData& data,const Config& c,Tick utc){
     auto& r=out[Weather];
-    r={};out.week.clear();out.cachedWeek=false;out.weatherCode=-1;
+    r={};out.week.clear();out.cachedWeek=false;out.weatherCode=-1;out.forecast.reset();
     if(!c.wantsWeather() || !data.fetched || utc<data.fetched)return;
     const auto age=utc-data.fetched;
     if(c.on(Weekly) && age<24*WeatherCache::hour){
@@ -1073,6 +1288,10 @@ void applyWeather(Sample& out,const WeatherData& data,const Config& c,Tick utc){
     if(!c.on(Weather)||age>=2*WeatherCache::hour)return;
     r.title=L"WEATHER";r.shortName=L"WX";
     out.weatherCode=data.currentCode;
+    {
+        auto copy=std::make_shared<WeatherData>(data);
+        copy->source.clear();out.forecast=std::move(copy);
+    }
     r.value=c.degrees(data.temp);r.digits=std::to_wstring(int(r.value));
     r.unit=c.temperatureUnit();
     r.detail=data.sky;
