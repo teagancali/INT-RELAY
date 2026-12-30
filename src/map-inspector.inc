@@ -17,6 +17,8 @@
         const bool air=id==PollutionMap && view.pollution;
         auto note=active && id==Aprs?active->item.aprs.get():nullptr;
         auto face=c.language==Language::English?L"Segoe UI Variable Text":c.locale().font;
+        // Windows 10 doesn't have that one, and GDI+ draws nothing without it.
+        if(savedFont(face,14.f)->GetLastStatus()!=Ok)face=L"Segoe UI";
         const SavedFont held[]{savedFont(face,14.f),savedFont(face,12.6f),savedFont(face,14.f,FontStyleBold),savedFont(face,18.f,FontStyleBold)};
         const Font &normal=*held[0],&small=*held[1],&heading=*held[2],&nameFont=*held[3];
         auto text=[&](const wstring& value,const Font& font,Color color,float x,float y,float width,

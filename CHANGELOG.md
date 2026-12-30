@@ -27,6 +27,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 **Fixed**
 
+- Windows 10: the info box on the map shows its text
 - Reset panel layout goes back to the arrangement INT RELAY starts with
 - The Default layout stays in the title bar after you move a panel and restart
 - Aircraft that send no call sign show a dash or their registration instead of "@@@@@@@@"
