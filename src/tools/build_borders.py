@@ -1,6 +1,6 @@
 """Build the optional Natural Earth political overlay from four 1:10m cultural ZIPs.
 
-Usage and attribution in third_party/maps/README.md. Keep the same tile grid,
+Usage and attribution in src/third_party/maps/README.md. Keep the same tile grid,
 projection inputs, integer precision and delta coding as the land atlas.
 """
 import struct

@@ -1,5 +1,5 @@
 #pragma once
-// A few more Windows calls, which only the shared tests in tests/ use.
+// A few more Windows calls, which only the shared tests in src/tests/ use.
 #include "win32-private.hpp"
 #include <future>
 #include <thread>

@@ -1,6 +1,6 @@
 // A separate executable keeps the private update operations out of the HUD API.
 // No network, real installation, settings or tray process are used here.
-#include "../src/updater.cpp"
+#include "../updater.cpp"
 #include <iostream>
 #include <cassert>
 

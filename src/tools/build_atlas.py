@@ -3,7 +3,7 @@
 Pass a directory containing these two unmodified downloads:
 https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_land.zip
 https://download.geonames.org/export/dump/cities15000.zip
-Requires Python 3.10+ and Shapely 2.1. See third_party/maps/README.md for credits.
+Requires Python 3.10+ and Shapely 2.1. See src/third_party/maps/README.md for credits.
 """
 import math
 import struct

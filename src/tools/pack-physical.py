@@ -1,5 +1,5 @@
 """Pack physical labels with the same three-degree index as the city atlas.
-See third_party/maps/README.md for inputs. Only Python's standard library is needed.
+See src/third_party/maps/README.md for inputs. Only Python's standard library is needed.
 """
 import collections
 import json
@@ -122,6 +122,6 @@ for tile in range(7200):
     for _, record in sorted(tiles[tile], reverse=True):
         blob += record
 index += struct.pack("<I", len(blob))
-path = pathlib.Path("third_party/maps/physical.bin")
+path = pathlib.Path("src/third_party/maps/physical.bin")
 path.write_bytes(index + blob)
 print(sum(map(len, tiles.values())), "labels,", path.stat().st_size, "bytes")

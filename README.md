@@ -17,7 +17,7 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 **[Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0-mac.zip)**
 
-[Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](CHANGELOG.md)
+[Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](docs/CHANGELOG.md)
 
 </div>
 
@@ -119,7 +119,7 @@ The data comes from free public services, so it can be late, incomplete or brief
 | [Map details](docs/map-details.md) | Map layers, search and object reports |
 | [Skins](docs/skins.md) | Changing a skin or making your own |
 | [Mac](macos/README.md) | What differs on a Mac, and how that version works |
-| [What changed](CHANGELOG.md) | The history of each version |
+| [What changed](docs/CHANGELOG.md) | The history of each version |
 
 Found a bug or have an idea? [Open an issue](https://github.com/teagancali/INT-RELAY/issues).
 
@@ -128,7 +128,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/teagancali/INT-R
 **Windows:** INT RELAY is written in C++17. Put the `bin` folder of a 64-bit MinGW-w64 POSIX toolchain on PATH, then run:
 
 ```powershell
-.\build.ps1 -Test
+.\windows\build.ps1 -Test
 ```
 
 The program is written to `dist\INT RELAY.exe`. A copy with the extension `.scr` is the screen saver. Add `-Package` to also make a ZIP with everything needed to run it on another PC.
@@ -151,7 +151,7 @@ INT RELAY is open source under the [MIT License](LICENSE), like NORAD@home. Use 
 
 ## Sources and credits
 
-INT RELAY depends on the people and organizations who share their data and code. The [reading directory](docs/readings.md) lists sources by category, and the [station catalog notes](third_party/stations/README.md) cover the offline data.
+INT RELAY depends on the people and organizations who share their data and code. The [reading directory](docs/readings.md) lists sources by category, and the [station catalog notes](src/third_party/stations/README.md) cover the offline data.
 
 The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Finance](https://finance.yahoo.com/) and [Coinbase](https://www.coinbase.com/) for prices, [Forex Factory](https://www.forexfactory.com/) for the economic calendar, [IMF PortWatch](https://portwatch.imf.org/) for shipping, [adsb.lol](https://www.adsb.lol/) for military aircraft, and the [US State Department](https://travel.state.gov/) and [CISA](https://www.cisa.gov/) for official notices. World flights come from [adsb.lol](https://www.adsb.lol/) and the [OpenSky Network](https://opensky-network.org/). Headlines belong to their publishers.
 
@@ -166,11 +166,11 @@ The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Fi
 | City and postal code search | [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) · [GeoNames](https://www.geonames.org/) | Place names, regions and coordinates for the shared weather, aircraft, vessel, satellite and launch location. |
 | Postal codes and places the search above does not find | [Nominatim](https://nominatim.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Asked once, only when you press Search. |
 | Windowed and full-size widget map detail | [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) · [OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | [Land and ocean contours, waterways and close-up streets](docs/map-details.md#map-backgrounds). |
-| Offline maps | [Natural Earth](https://www.naturalearthdata.com/) · [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) · [OurAirports](https://ourairports.com/data/) | The [atlas](third_party/maps/README.md) contains city names, coastlines, country and state borders, region labels, terrain, major roads and summits. The [station catalog](third_party/stations/README.md) adds airports, US peaks and lookout sites. |
+| Offline maps | [Natural Earth](https://www.naturalearthdata.com/) · [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) · [OurAirports](https://ourairports.com/data/) | The [atlas](src/third_party/maps/README.md) contains city names, coastlines, country and state borders, region labels, terrain, major roads and summits. The [station catalog](src/third_party/stations/README.md) adds airports, US peaks and lookout sites. |
 | Aircraft positions, flight IDs and telemetry | [adsb.lol](https://www.adsb.lol/) · [ADS-B API](https://www.adsb.lol/docs/open-data/api) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | The HUD filters airborne reports, converts nautical miles to miles and reads the selected aircraft’s altitude, ground speed, vertical speed and track from the same snapshot. |
 | Vessel positions and details | Data: [AISHub contributors](https://www.aishub.net/) · [Terms](https://www.aishub.net/terms) · [Open Waters AIS](https://openwaters.io/api/ais/) | Anonymous snapshots for personal, noncommercial use. Distance, bearing and type labels are calculated locally. |
-| Star chart | [D3-Celestial](https://github.com/ofrohn/d3-celestial) © 2015 Olaf Frohn · [BSD-3-Clause license](third_party/sky/LICENSE) · [Astronomy Engine](https://github.com/cosinekitty/astronomy) | The [catalog tool](tools/sky-catalog.mjs) packs bright stars and constellation outlines into a [small table](third_party/sky/catalog.inc). The HUD calculates local positions and planetary brightness offline. |
-| Infrastructure | [California ISO](https://www.caiso.com/todays-outlook) · [Open-Meteo](https://open-meteo.com/en/docs) · [Global Power Plant Database, WRI et al., 2021](third_party/energy/README.md) (reduced offline catalog, CC BY 4.0) | Grid demand, and the locations and fuel types of power plants. |
+| Star chart | [D3-Celestial](https://github.com/ofrohn/d3-celestial) © 2015 Olaf Frohn · [BSD-3-Clause license](src/third_party/sky/LICENSE) · [Astronomy Engine](https://github.com/cosinekitty/astronomy) | The [catalog tool](src/tools/sky-catalog.mjs) packs bright stars and constellation outlines into a [small table](src/third_party/sky/catalog.inc). The HUD calculates local positions and planetary brightness offline. |
+| Infrastructure | [California ISO](https://www.caiso.com/todays-outlook) · [Open-Meteo](https://open-meteo.com/en/docs) · [Global Power Plant Database, WRI et al., 2021](src/third_party/energy/README.md) (reduced offline catalog, CC BY 4.0) | Grid demand, and the locations and fuel types of power plants. |
 | Satellite orbits and names | [CelesTrak](https://celestrak.org/) · [General Perturbations data](https://celestrak.org/NORAD/documentation/gp-data-formats.php) | Active satellites in CSV format, including six-digit catalog numbers. All positions and distances are estimates calculated locally. |
 | Upcoming rocket launches | [The Space Devs](https://thespacedevs.com/) · [Launch Library 2](https://thespacedevs.com/llapi) | Mission names, launch providers, pads, schedules and status. The HUD computes distances, countdowns and the ten-minute warning locally. |
 | Now playing | [Windows media sessions](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager) · [Windows audio meter](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nf-endpointvolume-iaudiometerinformation-getpeakvalue) | The active player supplies the metadata. Windows provides the output level. |
@@ -187,8 +187,8 @@ The HUD assigns purpose labels locally from recognized catalog names or IDs. Exa
 - The visual design draws on the instruments in [*Neon Genesis Evangelion*](https://www.evangelion.jp/). [Walabe8](https://www.youtube.com/@walabe8)'s [HUD/GUI 2 video](https://www.youtube.com/watch?v=Y2hiCw8EnnE&t=3s) was a reference for the graph and its guide marks.
 - [Winamp](https://winamp.com/) inspired the segmented timer, level bars and scrolling track display.
 - [Neofetch](https://github.com/dylanaraps/neofetch) by Dylan Araps inspired the terminal-style **System info** block.
-- The C++ [SGP4 implementation by aholinch](https://github.com/aholinch/sgp4/tree/master/src/cpp) is bundled with its [public domain license](third_party/sgp4/LICENSE).
-- [picojson 1.3.0](https://github.com/kazuho/picojson/tree/v1.3.0) by Cybozu Labs and Kazuho Oku parses JSON. Its [license and copyright notice](third_party/picojson-LICENSE.txt) ship in the executable under **About & credits**.
+- The C++ [SGP4 implementation by aholinch](https://github.com/aholinch/sgp4/tree/master/src/cpp) is bundled with its [public domain license](src/third_party/sgp4/LICENSE).
+- [picojson 1.3.0](https://github.com/kazuho/picojson/tree/v1.3.0) by Cybozu Labs and Kazuho Oku parses JSON. Its [license and copyright notice](src/third_party/picojson-LICENSE.txt) ship in the executable under **About & credits**.
 - The Windows build uses [MinGW-w64](https://www.mingw-w64.org/), [GCC](https://gcc.gnu.org/) and [GNU Binutils](https://sourceware.org/binutils/).
 
 **[All readings and data sources by category](docs/readings.md)**

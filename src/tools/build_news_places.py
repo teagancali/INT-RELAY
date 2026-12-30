@@ -1,5 +1,5 @@
 """Build the supplemental city index from the same GeoNames dump as world.bin.
-Usage: python tools/build_news_places.py path/to/cities15000.zip
+Usage: python src/tools/build_news_places.py path/to/cities15000.zip
 GeoNames cities15000, CC BY 4.0, https://www.geonames.org/
 """
 from collections import defaultdict

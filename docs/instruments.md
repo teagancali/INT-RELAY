@@ -35,7 +35,7 @@ The top of the window’s **Mode** menu has checkmarks for **Event priority** an
 | [Infrastructure](readings.md#infrastructure) | PC power, energy consumption, battery health, UPS, California grid, nearby plants, local solar potential, reservoirs and national economies |
 | [News](readings.md#news) | World headlines, Local news, Conflict reports, Cyber incidents and Google News |
 
-The [offline maps](../third_party/maps/README.md) show terrain, major roads, airports, mountain peaks and US fire lookouts where space allows. These landmarks share the city layer and stay out of the screen saver rotation. Airport weather remains a separate live reading.
+The [offline maps](../src/third_party/maps/README.md) show terrain, major roads, airports, mountain peaks and US fire lookouts where space allows. These landmarks share the city layer and stay out of the screen saver rotation. Airport weather remains a separate live reading.
 
 In any mode, enable Date, Uptime or Local clock to add the time bar. The enabled fields share its width. Turn off all three to remove it. Older Orbital and Astronomy selections open as Space, Marine and Aviation as Traffic, Weather as Environment, Regional as Local and Power as Hardware.
 
@@ -160,7 +160,7 @@ Once an hour, the map sends an 11 × 7 grid of coordinates around your chosen lo
 | Air pollution map | Regional US AQI estimates from [CAMS](https://atmosphere.copernicus.eu/) via [Open-Meteo](https://open-meteo.com/en/docs/air-quality-api), interpolated locally over the built-in coastline and city atlas. | Hourly |
 | Weather radar | [RainViewer](https://www.rainviewer.com/api.html) up to four recent radar frames where covered. The timestamp follows the current frame. The map projection is approximate. The full-size map also requests a 77-point [Open-Meteo cloud cover](https://open-meteo.com/en/docs) grid for the selected region while this reading is enabled. Cloud cover is a model estimate. | 15 min for radar, hourly for clouds |
 | Volcanoes | [USGS Volcano Hazards Program](https://volcanoes.usgs.gov/) monitored US volcanoes at elevated alert levels. | Hourly |
-| Parks | [OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The [offline atlas](../third_party/maps/README.md#parks) supplies simplified outlines and names. Small parks may be missing. The outlines work offline. Selecting a park can look up its public name on Wikidata. The pin represents a point in the mapped area and may be far from an entrance. |
+| Parks | [OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The [offline atlas](../src/third_party/maps/README.md#parks) supplies simplified outlines and names. Small parks may be missing. The outlines work offline. Selecting a park can look up its public name on Wikidata. The pin represents a point in the mapped area and may be far from an entrance. |
 | Ocean buoys | [NOAA NDBC](https://www.ndbc.noaa.gov/) latest nearby marine observations including water temperature, waves, period and wind. When available the closest wave buoy uses a separate spectral swell report. | Hourly |
 | Tides | [NOAA CO-OPS](https://tidesandcurrents.noaa.gov/) next high and low and a 48-hour predicted curve in feet relative to MLLW. Uses the nearest supported gauge within 120 miles. | 6 h |
 | Weather alerts | [US National Weather Service](https://www.weather.gov/documentation/services-web-api) active alerts at the selected point. Local severe and extreme reports receive priority. Windowed Map adds national reports with available boundaries. | 10 min |
@@ -188,7 +188,7 @@ Choose **Settings → Readings → Infrastructure**. The buttons on the left jum
 | Generation mix | CAISO solar, wind, nuclear, gas, combined hydro and other generation. Both percentage views count positive generation and exclude batteries and imports. | 15 min |
 | Grid capacity | CAISO demand divided by demand plus unloaded capacity available within four hours. | 15 min |
 | Grid forecast | Remaining CAISO day-ahead forecast from the latest demand interval to midnight, with peak MW and time in Pacific time. | 15 min |
-| Power plants | [WRI’s 2021 inventory](../third_party/energy/README.md) of plants rated at least 10 MW. Highlights up to eight within 250 miles. Capacity is historical nameplate capacity. | Offline |
+| Power plants | [WRI’s 2021 inventory](../src/third_party/energy/README.md) of plants rated at least 10 MW. Highlights up to eight within 250 miles. Capacity is historical nameplate capacity. | Offline |
 | Solar potential | [Open-Meteo](https://open-meteo.com/en/docs) hourly horizontal irradiance for your location. Estimates the current hour and next 23 hours for a flat 1 kWp array with 20% losses, capped at 1 kW. Panel orientation, local shade and actual equipment will change production. | Hourly |
 | Reservoirs | [California DWR / CDEC](https://cdec.water.ca.gov/) storage in thousands of acre-feet and percentage of capacity. | 6 h |
 
@@ -247,4 +247,4 @@ The widget and the full-size screen saver map show each station on one page. The
 
 For an optional receive-only APRS-IS connection, enable **APRS traffic** and put your own unique amateur callsign and SSID on the first line of `HUD-sources/aprs-call.txt`. A fresh `aprs.csv` takes precedence. For local-only use, keep `aprs.csv` and omit the callsign file. Both inputs accept stations within 500 miles. The optional connection sends the identifier and an 820 km filter around coordinates rounded to one decimal place in **cleartext** to a regional Tier 2 server on port 14580, with passcode −1. It samples for up to 12 seconds per refresh, accepts uncompressed position reports and transmits no beacons. This is a sample of recent packets and may miss many stations.
 
-See [embedded sources](../third_party/stations/README.md) for station snapshot dates, attribution and build instructions. The runtime also includes [Astronomy Engine](../third_party/astronomy/LICENSE) by Don Cross.
+See [embedded sources](../src/third_party/stations/README.md) for station snapshot dates, attribution and build instructions. The runtime also includes [Astronomy Engine](../src/third_party/astronomy/LICENSE) by Don Cross.

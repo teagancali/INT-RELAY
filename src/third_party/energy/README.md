@@ -7,7 +7,7 @@ The HUD uses a reduced snapshot from the [archived WRI repository](https://githu
 To rebuild `plants.bin`, download the [pinned CSV](https://raw.githubusercontent.com/wri/global-power-plant-database/7a91cfbb2a4e272597acbc00506d61fc1ec73b3d/output_database/global_power_plant_database.csv), then run the following from the project root.
 
 ```powershell
-node tools/pack-plants.mjs path/to/global_power_plant_database.csv
+node src/tools/pack-plants.mjs path/to/global_power_plant_database.csv
 ```
 
 The generator checks the input SHA-256 and writes little-endian float32 latitude, longitude and MW, a fuel index, a one-byte name length and UTF-8 name bytes for each plant. The Windows resource compiler embeds the result in the executable. Normal builds use the checked-in catalog and need no CSV download or Node.js.

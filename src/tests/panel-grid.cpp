@@ -1,6 +1,6 @@
 // Layout rules for the Readings panels. Build and run:
-//   g++ -std=c++17 -O2 -static tests/panel-grid.cpp -o build/panel-grid.exe
-#include "../src/panel-grid.hpp"
+//   g++ -std=c++17 -O2 -static src/tests/panel-grid.cpp -o build/panel-grid.exe
+#include "../panel-grid.hpp"
 #include <cstdio>
 #include <random>
 using namespace hud::panelGrid;

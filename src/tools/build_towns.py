@@ -1,6 +1,6 @@
 """Build the close-up town labels from GeoNames cities500 (CC BY 4.0).
 
-Usage: python tools/build_towns.py path/to/cities500.zip path/to/cities15000.zip
+Usage: python src/tools/build_towns.py path/to/cities500.zip path/to/cities15000.zip
 Both archives are from https://download.geonames.org/export/dump/.
 """
 from collections import defaultdict

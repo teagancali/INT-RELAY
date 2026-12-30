@@ -19,7 +19,7 @@ To regenerate the file, put the following inputs in one folder.
 - Download `ne_10m_land`, `ne_10m_geography_marine_polys`, `ne_10m_geography_regions_points` and `ne_10m_geography_regions_polys` from [Natural Earth GeoJSON](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson). Remove the `ne_10m_` prefix and change the extension to `.json`.
 - Save [the national names archive](https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_National_Text.zip) as `DomesticNames_National_Text.zip`. Leave it zipped.
 
-Run `python tools/pack-physical.py <folder>` from the repository root. The packer uses only the Python standard library. [Windowed Map tile sources](../../docs/map-details.md#map-backgrounds) supply the finer street, water and elevation overlays at runtime.
+Run `python src/tools/pack-physical.py <folder>` from the repository root. The packer uses only the Python standard library. [Windowed Map tile sources](../../../docs/map-details.md#map-backgrounds) supply the finer street, water and elevation overlays at runtime.
 
 ## Transport layers
 
@@ -50,7 +50,7 @@ $lanes = Get-Content -Raw "$dir/lanes.geojson" | ConvertFrom-Json -AsHashtable
 if (!$lanes.features.Count -or $lanes.exceededTransferLimit -or $lanes.properties.exceededTransferLimit) {
     throw 'Incomplete shipping lane response'
 }
-node tools/pack-map-context.mjs build/transport-inputs third_party/maps/transport.bin --transport
+node src/tools/pack-map-context.mjs build/transport-inputs src/third_party/maps/transport.bin --transport
 ```
 
 ### International shipping routes
@@ -65,7 +65,7 @@ New-Item -ItemType Directory -Force -Path $dir
 $file = "$dir/marnet_plus_5km.gpkg"
 Invoke-WebRequest "https://raw.githubusercontent.com/eurostat/searoute/88a2e568a8e0144d1f5a81c3931a7bc2bcce6901/modules/core/src/main/resources/marnet/marnet_plus_5km.gpkg" -OutFile $file
 if ((Get-FileHash -LiteralPath $file).Hash -ne "75CA6CC130B3748F568196A9CAF62889E9F096EC358F65223B4095AC070BE0E7") { throw "Unexpected network snapshot" }
-node tools/pack-map-context.mjs build/transport-inputs third_party/maps/marnet.bin --sea
+node src/tools/pack-map-context.mjs build/transport-inputs src/third_party/maps/marnet.bin --sea
 ```
 
 ## Parks
@@ -79,8 +79,8 @@ The [build tool](../../tools/pack-parks.mjs) uses the existing land index, filte
 To generate a new snapshot, use Node.js 22 or later. Run the first command once for fresh inputs in an empty directory. The second rebuilds from cached files with no network requests. The tool uses a unique app user agent, three concurrent requests and a 48 MB transfer ceiling. Check [offline download limits](https://openfreemap.org/quick_start/) before updating.
 
 ```powershell
-node tools/pack-parks.mjs build/park-inputs --download
-node tools/pack-parks.mjs build/park-inputs
+node src/tools/pack-parks.mjs build/park-inputs --download
+node src/tools/pack-parks.mjs build/park-inputs
 ```
 
 ## Optional data refresh
@@ -90,12 +90,12 @@ Download [ne_10m_land.zip](https://naturalearth.s3.amazonaws.com/10m_physical/ne
 ```powershell
 python -m venv build/map-tools
 .\build\map-tools\Scripts\python.exe -m pip install shapely==2.1.2
-.\build\map-tools\Scripts\python.exe tools/build_atlas.py build/map-inputs
-.\build\map-tools\Scripts\python.exe tools/build_news_places.py build/map-inputs/cities15000.zip
+.\build\map-tools\Scripts\python.exe src/tools/build_atlas.py build/map-inputs
+.\build\map-tools\Scripts\python.exe src/tools/build_news_places.py build/map-inputs/cities15000.zip
 .\build.ps1 -Test
 ```
 
-To regenerate the optional background detail, extract [SR_HR.zip](https://naturalearth.s3.amazonaws.com/10m_raster/SR_HR.zip), [ne_10m_roads.zip](https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_roads.zip) and [ne_10m_geography_regions_elevation_points.zip](https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_geography_regions_elevation_points.zip) into the same input folder. Place `SR_HR.tif` and the two pairs of `.dbf` and `.shp` files directly in that folder. With Node.js 22, run `node tools/pack-map-context.mjs build/map-inputs` from the repository root before building. No npm packages are needed.
+To regenerate the optional background detail, extract [SR_HR.zip](https://naturalearth.s3.amazonaws.com/10m_raster/SR_HR.zip), [ne_10m_roads.zip](https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_roads.zip) and [ne_10m_geography_regions_elevation_points.zip](https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_geography_regions_elevation_points.zip) into the same input folder. Place `SR_HR.tif` and the two pairs of `.dbf` and `.shp` files directly in that folder. With Node.js 22, run `node src/tools/pack-map-context.mjs build/map-inputs` from the repository root before building. No npm packages are needed.
 
 To rebuild the borders, save these four ZIPs in `build/map-inputs` without extracting them. The [generator](../../tools/build_borders.py) uses the same coordinate grid as the coastlines.
 
@@ -106,10 +106,10 @@ To rebuild the borders, save these four ZIPs in `build/map-inputs` without extra
 
 ```powershell
 .\build\map-tools\Scripts\python.exe -m pip install pyshp==2.3.1
-.\build\map-tools\Scripts\python.exe tools/build_borders.py build/map-inputs
+.\build\map-tools\Scripts\python.exe src/tools/build_borders.py build/map-inputs
 ```
 
-At 30 miles or closer, `towns.bin` adds 194,982 settlements from [GeoNames](https://www.geonames.org/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The compact index groups names by tile, country and US state. Positions are rounded to the atlas grid and names are uppercased. It omits places already in the larger-city file, neighborhoods, abandoned places and historic sites. The same labels support local news matching. To rebuild, run `python tools/build_towns.py cities500.zip cities15000.zip` with the [GeoNames downloads](https://download.geonames.org/export/dump/).
+At 30 miles or closer, `towns.bin` adds 194,982 settlements from [GeoNames](https://www.geonames.org/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The compact index groups names by tile, country and US state. Positions are rounded to the atlas grid and names are uppercased. It omits places already in the larger-city file, neighborhoods, abandoned places and historic sites. The same labels support local news matching. To rebuild, run `python src/tools/build_towns.py cities500.zip cities15000.zip` with the [GeoNames downloads](https://download.geonames.org/export/dump/).
 
 The supplemental `news-places.bin` uses the same [GeoNames](https://www.geonames.org/) city archive under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It adds country codes, US state abbreviations, a shared-name flag and selected native spellings to support offline city matching.
 
@@ -138,6 +138,6 @@ The `ADM1` index uses the same offsets and deltas as `HUD1`. Three 16-bit byte c
 
 The `HUD1` header precedes 7,201 little-endian 32-bit offsets for 120 × 60 three-degree tiles in row order from the southwest. Offsets are relative to the end of the index. Identical consecutive offsets represent an empty ocean tile. Each nonempty tile starts with two 16-bit byte lengths, followed by the fine and coarse polygon rings and the city records.
 
-Each ring has a 16-bit vertex count and pairs of signed, zigzag-encoded coordinate deltas in units of 1/4096 degree, measured from the tile origin. The high bit of the first byte indicates that the value continues in a second byte. Each city record stores two unsigned 16-bit coordinates followed by priority, UTF-8 byte count and the name itself. Priority and name length each occupy one byte. See [the generator](../../tools/build_atlas.py) and [the renderer](../../src/map.cpp).
+Each ring has a 16-bit vertex count and pairs of signed, zigzag-encoded coordinate deltas in units of 1/4096 degree, measured from the tile origin. The high bit of the first byte indicates that the value continues in a second byte. Each city record stores two unsigned 16-bit coordinates followed by priority, UTF-8 byte count and the name itself. Priority and name length each occupy one byte. See [the generator](../../tools/build_atlas.py) and [the renderer](../../map.cpp).
 
-The [context generator](../../tools/pack-map-context.mjs) writes a separate `GEO1` index with the same tile layout. A nonempty tile begins with a 16-bit byte length and a hillshade grid of 30 or 60 samples per side packed into two bits per sample with zero runs. A 16-bit count precedes the summit records with coordinates, elevation in meters and UTF-8 names. Road polylines follow, each with a 16-bit vertex count whose high bit identifies principal routes. Coordinates are in units of 1/2048 of a tile. Road vertices use zigzag deltas. The [renderer](../../src/map-context.inc) decodes only tiles near the current view.
+The [context generator](../../tools/pack-map-context.mjs) writes a separate `GEO1` index with the same tile layout. A nonempty tile begins with a 16-bit byte length and a hillshade grid of 30 or 60 samples per side packed into two bits per sample with zero runs. A 16-bit count precedes the summit records with coordinates, elevation in meters and UTF-8 names. Road polylines follow, each with a 16-bit vertex count whose high bit identifies principal routes. Coordinates are in units of 1/2048 of a tile. Road vertices use zigzag deltas. The [renderer](../../map-context.inc) decodes only tiles near the current view.

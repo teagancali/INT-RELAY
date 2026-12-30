@@ -110,10 +110,10 @@ The Windows app asks GitHub for the project's latest release and expects a file 
 
 ## Checks
 
-- `tests/panel-grid.cpp` is plain C++ and should run on the Mac as it is: `clang++ -std=c++17 tests/panel-grid.cpp -o /tmp/panel-grid && /tmp/panel-grid`
-- `tests/updater.cpp` is Windows only. Its release checks are worth copying for a Mac updater.
+- `src/tests/panel-grid.cpp` is plain C++ and should run on the Mac as it is: `clang++ -std=c++17 src/tests/panel-grid.cpp -o /tmp/panel-grid && /tmp/panel-grid`
+- `src/tests/updater.cpp` is Windows only. Its release checks are worth copying for a Mac updater.
 - `macos/build.sh --test` runs the old Mac self-test. `--smoke` on the built program opens and closes its windows.
-- After changing shared files in `src/`, build and test on Windows again with `build.ps1`.
+- After changing shared files in `src/`, build and test on Windows again with `windows/build.ps1`.
 
 ## Opening the app
 

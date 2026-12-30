@@ -1,8 +1,8 @@
 // Build the optional offline relief, highway and named summit layer.
-// See third_party/maps/README.md for the three Natural Earth archives.
+// See src/third_party/maps/README.md for the three Natural Earth archives.
 import fs from 'node:fs';
 import path from 'node:path';
-const [, , folder, output='third_party/maps/context.bin']=process.argv;
+const [, , folder, output='src/third_party/maps/context.bin']=process.argv;
 const read=name=>fs.readFileSync(path.join(folder,name));
 const tiles=Array.from({length:120*60},()=>({roads:[],summits:[]}));
 const clamp=(x,hi)=>Math.max(0,Math.min(hi,x));

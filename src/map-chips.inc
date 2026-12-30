@@ -51,7 +51,7 @@ void MapWindow::layoutChips(){
     RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
 }
 // A small dish and the name in the middle of the title bar, wherever the
-// chips leave room. Same shape as tools/make-icon.ps1.
+// chips leave room. Same shape as src/tools/make-icon.ps1.
 void MapWindow::drawBrand(HDC dc){
     const wchar_t name[]=L"INT RELAY";
     auto old=SelectObject(dc,normal);

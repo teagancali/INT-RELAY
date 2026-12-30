@@ -19,9 +19,9 @@ The HUD includes a compact snapshot prepared on December 16, 2026. The runtime r
 Save the linked inputs with the names above in a local directory such as `build/stations`. Extract `US.txt` there and run these commands from the repository root with Node.js 22 and MinGW-w64 installed.
 
 ```powershell
-node tools/stations.mjs build/stations
-g++ -O2 tools/pack-stations.cpp -lcabinet -o build/pack-stations.exe
-./build/pack-stations.exe build/stations/catalog.tsv third_party/stations/catalog.bin
+node src/tools/stations.mjs build/stations
+g++ -O2 src/tools/pack-stations.cpp -lcabinet -o build/pack-stations.exe
+./build/pack-stations.exe build/stations/catalog.tsv src/third_party/stations/catalog.bin
 ```
 
 The prep script filters and joins station records before packing. Inputs change over time. The catalog is an offline reference and cannot verify licenses, operating hours, tower access, station status or the availability of an airport service.

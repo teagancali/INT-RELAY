@@ -10,6 +10,6 @@ https://opendatacommons.org/licenses/odbl/1-0/
 
 Snapshot 20261214_190122_pt. The NORAD@home project extracted park
 polygons, retained localized names and regrouped overlapping features.
-The database and build instructions are in third_party/maps and
-tools/pack-parks.mjs in the corresponding source distribution.
+The database and build instructions are in src/third_party/maps and
+src/tools/pack-parks.mjs in the corresponding source distribution.
 https://github.com/ChrisToumanian/norad-at-home/tree/main/third_party/maps

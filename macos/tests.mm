@@ -1,4 +1,4 @@
-// The tests of the Mac copy: the shared ones from tests/, then those for the Mac layer.
+// The tests of the Mac copy: the shared ones from src/tests/, then those for the Mac layer.
 // build.sh links them into a separate program, never into the app itself.
 #include "test-support.hpp"
 #include "updater-mac.hpp"
@@ -10,7 +10,7 @@
 #include <iostream>
 #include <csignal>
 
-int sharedTests(int,char**); // tests/test.cpp
+int sharedTests(int,char**); // src/tests/test.cpp
 
 std::string mac::testPng(const uint32_t* pixels,int w,int h){
     auto rgb=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);

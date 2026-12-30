@@ -1,8 +1,8 @@
-// From the repository root run node tools/pack-plants.mjs path/to/global_power_plant_database.csv
+// From the repository root run node src/tools/pack-plants.mjs path/to/global_power_plant_database.csv
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
-// WRI Global Power Plant Database v1.3.0, CC BY 4.0. See third_party/energy/README.md.
+// WRI Global Power Plant Database v1.3.0, CC BY 4.0. See src/third_party/energy/README.md.
 const input = readFileSync(process.argv[2])
 if (createHash('sha256').update(input).digest('hex') !== '4b1f93e0fd93664f18684d9b05d0a52ed9658c6a8cf0d21ff2520791379ba7fc')
   throw Error('Expected the pinned WRI CSV')
@@ -25,6 +25,6 @@ for (const line of input.toString('utf8').split(/\r?\n/).slice(1)) {
   row[13] = bytes.length
   records.push(row,bytes)
 }
-mkdirSync('third_party/energy',{recursive:true})
-writeFileSync('third_party/energy/plants.bin',Buffer.concat(records))
+mkdirSync('src/third_party/energy',{recursive:true})
+writeFileSync('src/third_party/energy/plants.bin',Buffer.concat(records))
 console.log(records.length / 2,'power plants')

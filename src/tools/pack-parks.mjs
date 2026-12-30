@@ -8,7 +8,7 @@ const dir=process.argv[2]||'build/park-inputs';
 fs.mkdirSync(dir,{recursive:true});
 const url='https://tiles.openfreemap.org/planet/';
 const agent='NORAD-at-home/1.24 (https://www.zipfx.net/norad-at-home.html)';
-const world=fs.readFileSync('third_party/maps/world.bin');
+const world=fs.readFileSync('src/third_party/maps/world.bin');
 const land=new Set();
 for(let i=0;i<120*60;i++){
     if(world.readUInt32LE(4+i*4)===world.readUInt32LE(8+i*4))continue;
@@ -184,4 +184,4 @@ for(const [file,data] of groups){
 }
 const output=Buffer.concat(blocks);
 console.log(used.size,'parks,',states,'state parks,',national,'national park matches,',output.length,'bytes');
-fs.writeFileSync('third_party/maps/parks.bin',output);
+fs.writeFileSync('src/third_party/maps/parks.bin',output);

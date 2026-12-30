@@ -1,4 +1,4 @@
-// Run with Node 22 and the raw input folder described in third_party/stations/README.md.
+// Run with Node 22 and the raw input folder described in src/third_party/stations/README.md.
 import fs from 'node:fs';
 import readline from 'node:readline';
 import path from 'node:path';

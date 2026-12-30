@@ -2,7 +2,7 @@
 param([switch]$Test, [switch]$TestWeather, [switch]$Package)
 
 $ErrorActionPreference = 'Stop'
-Push-Location -LiteralPath $PSScriptRoot
+Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
     foreach ($tool in 'g++','gcc','windres','objdump') {
         if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
@@ -12,14 +12,14 @@ try {
     if ((& g++ -dumpmachine) -notmatch '^x86_64-w64-mingw32') { throw 'An x64 MinGW-w64 compiler is required.' }
     foreach ($dir in 'build','dist') { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     $flags = @('-std=c++17','-Os','-Wall','-Wextra','-DUNICODE','-D_UNICODE',
-               '-Isrc','-isystem','third_party','-finput-charset=UTF-8','-fexec-charset=UTF-8',
+               '-Isrc','-isystem','src/third_party','-finput-charset=UTF-8','-fexec-charset=UTF-8',
                '-ffunction-sections','-fdata-sections')
     $libs = @('-static','-Wl,--gc-sections','-lgdiplus','-liphlpapi','-lwinhttp','-lpdh','-lcomctl32','-lcomdlg32',
               '-lshcore','-ldwmapi','-luxtheme','-lgdi32','-lshell32','-lole32','-luuid','-lws2_32','-lruntimeobject','-loleaut32','-lwbemuuid','-lcabinet','-lwinmm','-lsetupapi','-lpowrprof','-lshlwapi','-lxmllite','-ldxgi','-lversion','-lbcrypt')
     $common = @('build/updater.o','build/wire.o','build/map-window.o','build/map-search.o','build/windows-saver.o','build/full-map.o','build/screensaver.o','build/instruments.o','build/energy.o','build/restrictions.o','build/cruises.o','build/ephemeris.o','build/feeds.o','build/dsn.o','build/juno.o','build/receivers.o','build/stations.o','build/telemetry.o','build/astronomy.o','build/layout.o','build/metrics.o','build/cooling.o','build/media.o','build/render.o','build/map.o','build/data.o','build/launch.o','build/aircraft.o','build/marine.o','build/satellites.o','build/language.o','build/startup.o','build/system.o')
     & windres -I . src/hud.rc -O coff -o build/resources.o
     if ($LASTEXITCODE) { throw 'Windows resources failed to compile.' }
-    & gcc -std=c11 -Os -ffunction-sections -fdata-sections -c third_party/astronomy/astronomy.c -o build/astronomy.o
+    & gcc -std=c11 -Os -ffunction-sections -fdata-sections -c src/third_party/astronomy/astronomy.c -o build/astronomy.o
     if ($LASTEXITCODE) { throw 'Astronomy Engine compilation failed.' }
     foreach ($file in 'updater','windows-saver','wire','full-map','screensaver','instruments','energy','ephemeris','feeds','restrictions','cruises','dsn','juno','receivers','stations','telemetry','layout','metrics','cooling','media','render','map','data','launch','aircraft','marine','satellites','language','startup','system','settings','desktop','main','map-window','map-search') {
         Write-Host "Compiling $file.cpp"
@@ -36,15 +36,15 @@ try {
     $imports = & objdump -p build/norad-at-home.exe
     if ($LASTEXITCODE -or ($imports -match 'DLL Name: lib(gcc|stdc|winpthread)')) { throw 'Static runtime check failed.' }
     if ($Test -or $TestWeather) {
-        & g++ @flags tests/test.cpp -o build/tests.exe build/settings.o build/resources.o @common @libs
+        & g++ @flags src/tests/test.cpp -o build/tests.exe build/settings.o build/resources.o @common @libs
         if ($LASTEXITCODE) { throw 'Test compilation failed.' }
         if ($TestWeather) { & .\build\tests.exe --weather } else { & .\build\tests.exe }
         if ($LASTEXITCODE) { throw 'HUD tests failed.' }
-        & g++ @flags -Wno-maybe-uninitialized tests/updater.cpp build/language.o build/resources.o -o build/test-updater.exe @libs
+        & g++ @flags -Wno-maybe-uninitialized src/tests/updater.cpp build/language.o build/resources.o -o build/test-updater.exe @libs
         if ($LASTEXITCODE) { throw 'Updater test compilation failed.' }
         & .\build\test-updater.exe
         if ($LASTEXITCODE) { throw 'Updater tests failed.' }
-        & g++ @flags tests/desktop.cpp build/desktop.o -static -o build/desktop-test.exe
+        & g++ @flags src/tests/desktop.cpp build/desktop.o -static -o build/desktop-test.exe
         if ($LASTEXITCODE) { throw 'Desktop test compilation failed.' }
     }
     Copy-Item -LiteralPath build/norad-at-home.exe -Destination "dist/INT RELAY.exe" -Force
@@ -56,11 +56,11 @@ try {
         if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
         New-Item -ItemType Directory -Force -Path "$folder/licenses" | Out-Null
         foreach ($name in 'INT RELAY.exe','INT RELAY.scr') { Copy-Item -LiteralPath "dist/INT RELAY.exe" -Destination "$folder/$name" }
-        Copy-Item -LiteralPath Skins -Destination $folder -Recurse
-        Copy-Item -LiteralPath LICENSE,CHANGELOG.md -Destination $folder
+        Copy-Item -LiteralPath src/Skins -Destination $folder -Recurse
+        Copy-Item -LiteralPath LICENSE,docs/CHANGELOG.md -Destination $folder
         $licenses = @{ Parks='maps/Parks-LICENSE.txt'; SeaRoute='maps/SeaRoute-LICENSE.txt'; astronomy='astronomy/LICENSE'
                        picojson='picojson-LICENSE.txt'; sgp4='sgp4/LICENSE'; sky='sky/LICENSE' }
-        foreach ($name in $licenses.Keys) { Copy-Item -LiteralPath "third_party/$($licenses[$name])" -Destination "$folder/licenses/$name.txt" }
+        foreach ($name in $licenses.Keys) { Copy-Item -LiteralPath "src/third_party/$($licenses[$name])" -Destination "$folder/licenses/$name.txt" }
         $zip = "dist/INT-RELAY-$version.zip"
         Compress-Archive -LiteralPath $folder -DestinationPath $zip -Force
         Get-Item -LiteralPath $zip | Select-Object FullName,Length

@@ -29,7 +29,7 @@ plutil -lint -s macos/Info.plist
 cp macos/Info.plist "$app/Contents/"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
-rsync -a --delete Skins "$resources/"
+rsync -a --delete src/Skins "$resources/"
 # The same icon as on Windows.
 if [[ ! -f "$resources/$name.icns" || src/hud.ico -nt "$resources/$name.icns" ]]; then
     set=build/mac/icon.iconset; mkdir -p "$set"
@@ -39,16 +39,16 @@ if [[ ! -f "$resources/$name.icns" || src/hud.ico -nt "$resources/$name.icns" ]]
     done
     iconutil -c icns "$set" -o "$resources/$name.icns"
 fi
-cp third_party/maps/*.bin third_party/energy/plants.bin third_party/stations/catalog.bin "$resources/"
+cp src/third_party/maps/*.bin src/third_party/energy/plants.bin src/third_party/stations/catalog.bin "$resources/"
 cp LICENSE "$resources/"
-cp third_party/sgp4/LICENSE "$resources/SGP4.txt"
-cp third_party/astronomy/LICENSE "$resources/Astronomy.txt"
-cp third_party/sky/LICENSE "$resources/Sky.txt"
-cp third_party/picojson-LICENSE.txt third_party/maps/SeaRoute-LICENSE.txt third_party/maps/Parks-LICENSE.txt "$resources/"
+cp src/third_party/sgp4/LICENSE "$resources/SGP4.txt"
+cp src/third_party/astronomy/LICENSE "$resources/Astronomy.txt"
+cp src/third_party/sky/LICENSE "$resources/Sky.txt"
+cp src/third_party/picojson-LICENSE.txt src/third_party/maps/SeaRoute-LICENSE.txt src/third_party/maps/Parks-LICENSE.txt "$resources/"
 
 # The updater, the installed screen saver and the hardware readings work
 # differently on Windows. macos/ has its own versions of those.
-sources=(third_party/astronomy/astronomy.c
+sources=(src/third_party/astronomy/astronomy.c
     macos/{app,platform,metrics,media,text,win32-gdi,win32-user,updater}.mm
     src/{aircraft,cooling,cruises,data,desktop,dsn,energy,ephemeris,feeds,full-map,instruments,juno,language,launch,layout,main,map,map-search,map-window,marine,receivers,render,restrictions,satellites,screensaver,settings,stations,wire}.cpp)
 compile() {
@@ -62,10 +62,10 @@ compile() {
         $fresh && [[ $out -nt macos/build.sh ]] && return 0
     fi
     if [[ $source = *.c ]]; then clang $ARCH_FLAGS -O2 -std=c11 -MMD -MF "$out.d" -c "$source" -o "$out"; return; fi
-    local flags=(-O2 -std=c++20 -isysroot "$SDK" -isystem "$SDK/usr/include/libxml2" -Imacos/shim -Imacos -Isrc -isystem third_party
+    local flags=(-O2 -std=c++20 -isysroot "$SDK" -isystem "$SDK/usr/include/libxml2" -Imacos/shim -Imacos -Isrc -isystem src/third_party
         -Wall -Wno-deprecated-declarations -Wno-c++11-narrowing -Wno-deprecated-enum-enum-conversion -Wno-deprecated-anon-enum-enum-conversion)
     if [[ $source = *.mm ]]; then flags+=(-fobjc-arc); fi
-    if [[ $source = tests/* ]]; then flags+=(-O1 -Dmain=sharedTests -include macos/test-support.hpp); fi
+    if [[ $source = src/tests/* ]]; then flags+=(-O1 -Dmain=sharedTests -include macos/test-support.hpp); fi
     clang++ $ARCH_FLAGS "${flags[@]}" -MMD -MF "$out.d" -c "$source" -o "$out" || { rm -f "$out"; return 1; }
 }
 export -f compile
@@ -86,7 +86,7 @@ if $tests; then
     mkdir -p "$copy/Contents/MacOS"
     ln -sfn "../../$name.app/Contents/Resources" "$copy/Contents/Resources"
     cp "$app/Contents/Info.plist" "$copy/Contents/"
-    printf '%s\n' tests/test.cpp macos/tests.mm | xargs -P 2 -n 1 /bin/bash -c 'compile "$1"' _
+    printf '%s\n' src/tests/test.cpp macos/tests.mm | xargs -P 2 -n 1 /bin/bash -c 'compile "$1"' _
     clang++ $ARCH_FLAGS -isysroot "$SDK" "${objects[@]}" "$OBJ/test.cpp.o" "$OBJ/tests.mm.o" -o "$copy/Contents/MacOS/tests" "${frameworks[@]}"
     result=0; "$copy/Contents/MacOS/tests" --data "$folder" --test || result=$?
     rm -rf "$folder"
