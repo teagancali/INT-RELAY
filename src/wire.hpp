@@ -16,7 +16,10 @@ struct WireClock {wstring city,time;};
 vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc);
 struct WireReply {bool answered=false;vector<WireStory> stories;}; // A quiet feed still answers.
 struct WireGate {wstring name;Tick day=0;double total=0,tankers=0,mean=0;vector<double> days;};
-struct WireCraft {wstring call,type;double lat=0,lon=0;int feet=0,knots=0;bool backup=false;};
+struct WireCraft {
+    wstring call,type;double lat=0,lon=0;int feet=0,knots=0;bool backup=false;
+    double heading=-1;Glyph glyph=Glyph::Generic;
+};
 struct WireQuote {wstring symbol;double price=0,change=0;vector<double> line;};
 struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,order=0;};
 struct WireOdds {

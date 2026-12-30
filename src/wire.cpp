@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <objidl.h>
 #include <gdiplus.h>
+#include "map-symbols.hpp"
 
 // Custom build: the News page. Everything is drawn with GDI into one bitmap,
 // at most once a second. The two moving strips are drawn once and then slid.

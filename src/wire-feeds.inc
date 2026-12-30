@@ -347,6 +347,9 @@ vector<WireCraft> fetchMilitary(){
         if(height>0 && height<100000)a.feet=int(height);
         if(speed>0 && speed<3000)a.knots=int(speed);
         a.backup=backup;
+        a.heading=num(row,"track",-1);
+        Flight kind;kind.typeCode=a.type;kind.category=str(row,"category");kind.classify();
+        a.glyph=kind.glyph;
         out.push_back(std::move(a));
     }
     return out;

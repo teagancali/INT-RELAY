@@ -1913,7 +1913,7 @@ static int testMapSearch(){
             const auto when=parseLaunchTime(L"2026-12-16T20:00:00Z");
             Model sky;sky.satellites.sky=orbits.predict(world.place,when);
             FullMapView follow;follow.windowed=true;follow.manual.miles=100;follow.resize(640,360,0);
-            auto station=std::make_shared<Highlight>();station->key={CrewStations,25544};station->name=L"ISS";
+            auto station=std::make_shared<Highlight>();station->key={CrewStations,25544,{}};station->name=L"ISS";
             follow.manual.found=station;
             follow.collect(sky,world,when,0);
             vector<uint32_t> pixels;MapPicks first,later;follow.paint(pixels,0,&first);

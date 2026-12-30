@@ -3,6 +3,26 @@
 // only moves along the longitude, so it costs very little to keep spinning.
 namespace {
 constexpr double globeTilt=22*3.14159265358979323846/180,turn=3.14159265358979323846/180;
+
+// Aircraft, jamming and notes are small pictures drawn once for each shape
+// and heading and then copied, so hundreds of them cost little per frame.
+struct GlobeSprites {
+    int size=0;
+    std::map<unsigned,vector<uint32_t>> made;
+    const vector<uint32_t>& get(unsigned key,const std::function<void(Gdiplus::Graphics&,float)>& draw){
+        auto& pixels=made[key];
+        if(pixels.empty()){
+            pixels.assign(size_t(size)*size,0);
+            Gdiplus::Bitmap image(size,size,size*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(pixels.data()));
+            Gdiplus::Graphics g(&image);
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            g.TranslateTransform(size*.5f,size*.5f);
+            draw(g,size/22.f);
+        }
+        return pixels;
+    }
+};
+
 }
 void Wire::spin(const Config& c){
     if(!page || view!=GlobeView || IsRectEmpty(&globeArea))return;
@@ -72,18 +92,66 @@ void Wire::globeView(const RECT& all,const Config& c){
         x=left+int((u+1)*side/2);y=top+int((1-v)*side/2);
         return z>0;
     };
+    static GlobeSprites sprites;
+    const int icon=px(22)&~1;
+    if(sprites.size!=icon){sprites.size=icon;sprites.made.clear();}
+    GdiFlush();
+    auto stamp=[&](const vector<uint32_t>& art,int cx,int cy){
+        const int x0=cx-icon/2,y0=cy-icon/2;
+        for(int j=std::max(0,int(all.top)-y0);j<icon && y0+j<std::min(height,int(all.bottom));++j){
+            if(y0+j<0)continue;
+            for(int i=std::max(0,-x0);i<icon && x0+i<width;++i){
+                const uint32_t src=art[size_t(j)*icon+i],alpha=src>>24;
+                if(!alpha)continue;
+                uint32_t& dst=bits[size_t(y0+j)*width+x0+i];
+                const uint32_t keep=255-alpha;
+                dst=0xff000000u|((src&0xffffffu)+
+                    ((((dst&0xff00ffu)*keep)>>8)&0xff00ffu)+((((dst&0x00ff00u)*keep)>>8)&0x00ff00u));
+            }
+        }
+    };
+    using Gdiplus::Color;using Gdiplus::PointF;
     int x=0,y=0;
-    auto dot=[&](int size,COLORREF color){fill({x-size,y-size,x+size,y+size},color);};
-    if(jam)for(const auto& cell:jam->cells)
-        if(!cell.ring.empty() && cell.share>.10f && place(cell.ring[0].first,cell.ring[0].second,x,y))dot(px(2),RGB(255,97,89));
-    for(const auto& a:craft)if(place(a.lat,a.lon,x,y))dot(px(2),RGB(255,196,64));
+    if(jam){
+        // Jamming: a struck-through signal, not another square.
+        const auto& art=sprites.get(1,[](Gdiplus::Graphics& g,float u){
+            Gdiplus::Pen halo(Color(220,20,0,0),3.6f*u),pen(Color(255,255,97,89),1.8f*u);
+            for(auto p:{&halo,&pen}){
+                g.DrawEllipse(p,-6*u,-6*u,12*u,12*u);g.DrawLine(p,-4.2f*u,4.2f*u,4.2f*u,-4.2f*u);
+            }
+        });
+        for(const auto& cell:jam->cells)
+            if(!cell.ring.empty() && cell.share>.10f && place(cell.ring[0].first,cell.ring[0].second,x,y))stamp(art,x,y);
+    }
+    for(const auto& a:craft)if(place(a.lat,a.lon,x,y)){
+        const int step=a.heading>=0?int(std::lround(a.heading/10))%36:36;
+        const auto glyph=a.glyph;
+        stamp(sprites.get(16+unsigned(glyph)*64+step,[&](Gdiplus::Graphics& g,float u){
+            if(step<36)g.RotateTransform(float(step*10));
+            g.ScaleTransform(1.25f*u,1.25f*u);
+            const Color dark(230,10,8,0),amberInk(255,255,196,64);
+            // A dark edge first, so the shape reads on cloud and on sea.
+            const auto shape=glyph==Glyph::Generic?Glyph::Jet:glyph;
+            for(PointF shift:{PointF(-1,0),PointF(1,0),PointF(0,-1),PointF(0,1)}){
+                auto state=g.Save();g.TranslateTransform(shift.X,shift.Y);
+                geography::vehicle(g,shape,dark);g.Restore(state);
+            }
+            geography::vehicle(g,shape,amberInk);
+        }),x,y);
+    }
     for(const auto& note:c.notes)if(place(note.lat,note.lon,x,y)){
-        dot(px(3),RGB(96,205,255));
-        text(small,note.text,x+px(7),y-px(8),px(220),px(16),RGB(96,205,255));
+        stamp(sprites.get(2,[](Gdiplus::Graphics& g,float u){
+            Gdiplus::SolidBrush ink(Color(255,96,205,255)),dark(Color(255,4,14,23));
+            const PointF tail[]={{-4*u,-3*u},{4*u,-3*u},{0,3*u}};
+            g.FillPolygon(&ink,tail,3);g.FillEllipse(&ink,-5*u,-9*u,10*u,10*u);
+            g.FillEllipse(&dark,-2*u,-6*u,4*u,4*u);
+        }),x,y);
+        text(small,note.text,x+px(9),y-px(14),px(220),px(16),RGB(96,205,255));
+        GdiFlush();
     }
     text(title,L"INT RELAY  ·  WORLD",all.left+px(14),all.top+px(10),px(320),px(28),bright);
-    wstring key=format(L"AMBER: %d MILITARY AIRCRAFT REPORTING",int(craft.size()));
-    if(jam)key+=L"   ·   RED: HEAVY GPS JAMMING "+jam->day;
+    wstring key=format(L"AMBER PLANES: %d MILITARY AIRCRAFT REPORTING",int(craft.size()));
+    if(jam)key+=L"   ·   RED BARRED CIRCLES: HEAVY GPS JAMMING "+jam->day;
     text(small,key,all.left+px(14),all.top+px(40),w-px(28),px(16),quiet);
     text(small,picture?L"PICTURE: NASA GIBS, VIIRS, "+picture->day+L"  (A DAY OLD, NOT LIVE)":wstring(L"WAITING FOR THE SATELLITE PICTURE…"),
          all.left+px(14),all.bottom-px(22),w-px(160),px(16),quiet);
