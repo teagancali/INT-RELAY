@@ -4,7 +4,7 @@
 
 # INT RELAY
 
-**The world's live public data on one screen.**
+**A situation monitoring dashboard for Windows. The world's live public data on one screen.**
 
 Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and breaking news, on a live map, a dashboard you arrange yourself, and a newsroom-style wire.
 
@@ -20,7 +20,7 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 ![World map covered with live aircraft, satellites, ships, lightning, earthquakes, fires and news](images/world.png)
 
-INT RELAY is a free, open source Windows program. It gathers information that is already public, from flight trackers and weather services to space agencies and news feeds, and keeps it updating in one place. You don't need an account or an API key.
+INT RELAY is a free, open source Windows program built for optimal passive situation monitoring. Leave it running on a spare monitor or as your screen saver, and see what is happening with a glance. It gathers information that is already public, from flight trackers and weather services to space agencies and news feeds, and keeps it updating in one place. You don't need an account or an API key.
 
 ## Features
 
@@ -58,6 +58,8 @@ INT RELAY is a free, open source Windows program. It gathers information that is
 See what people are betting on Polymarket about conflict, politics and the economy, with seven-day charts and daily moves. These are bets, not facts, and nothing here is financial advice.
 
 ### 🖥️ Screen saver, widget and night mode
+
+![Screen saver with world clocks above weather, radar, space, news, ship and flight restriction panels](images/screensaver.png)
 
 - **Screen saver** that matches your Dashboard, with world clocks along the top. Give it its own layout, or switch to a full size map or the classic wall.
 - **Desktop widget** that keeps your chosen readings on the desktop.
