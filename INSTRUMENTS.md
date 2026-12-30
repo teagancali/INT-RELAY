@@ -1,6 +1,6 @@
-# NORAD@home instrument guide
+# INT RELAY instrument guide
 
-This guide covers the Default preset, ten category modes and 95 additional readings and layers in NORAD@home. Date, uptime and clock share a rotating wide bar. Provider names, station identifiers and reports retain their original spelling.
+This guide covers the Default preset, ten category modes and 95 additional readings and layers in INT RELAY. Date, uptime and clock share a rotating wide bar. Provider names, station identifiers and reports retain their original spelling.
 
 ## Try a reading
 

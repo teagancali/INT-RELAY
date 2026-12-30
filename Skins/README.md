@@ -1,4 +1,4 @@
-# NORAD@home skins
+# INT RELAY skins
 
 Choose from eight built-in designs in **Settings → Widget → Skin** and **Settings → Screen Saver → Skin**. Each view remembers its own choice.
 
