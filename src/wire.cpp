@@ -609,7 +609,13 @@ void Wire::riskPane(const RECT& all){
     for(int i=0;i<int(risk.size());++i)order.push_back(i);
     std::stable_sort(order.begin(),order.end(),[&](int a,int b){return risk[a].score>risk[b].score;});
     const int w=r.right-r.left,x=r.left+px(9),foot=px(18);
+#ifdef __APPLE__
+    // In a narrow column the names matter more than the small charts.
+    const bool charts=w>=px(400);
+    const int name=w-px(charts?280:202);
+#else
     const int name=w-px(280);
+#endif
     text(small,L"PLACE",x,r.top,name,px(16),faint);
     text(small,L"RISK",x+name,r.top,px(84),px(16),faint);
     text(small,L"24H",x+name+px(88),r.top,px(32),px(16),faint,DT_RIGHT);
@@ -633,6 +639,9 @@ void Wire::riskPane(const RECT& all){
         const bool up=v.recent*4>v.day*5/4 && v.recent>1;
         text(mono,format(up?L"▲%d":L"%d",v.recent),left+px(122),y,px(30),step,up?red:normal,DT_RIGHT);
         text(mono,format(L"%d%%",v.conflict),left+px(154),y,px(36),step,normal,DT_RIGHT);
+#ifdef __APPLE__
+        if(charts)
+#endif
         spark({left+px(198),y+px(3),r.right-px(8),y+step-px(3)},vector<double>(v.hours.begin(),v.hours.end()),color,true);
         hits.push_back({line,Region,i});
         y+=step;
@@ -655,12 +664,22 @@ void Wire::militaryPane(const RECT& all){
         if(a.type.rfind(L"B52",0)==0 || a.type==L"B1" || a.type==L"B2" || a.type==L"U2" || a.type==L"Q4")rank+=60;
         if(rank)picks.push_back({rank,&a,role,place});
     }
+#ifdef __APPLE__
+    // Keep room for the names in a narrow column.
+    const int row=px(17),cell=std::clamp((w-px(118))/6,px(38),px(56)),name=w-6*cell+px(8);
+    int y=r.top;
+#else
     const int row=px(17),cell=px(56),name=w-6*cell+px(8);
     int y=r.top;
+#endif
     for(int p=0;p<5;++p)text(small,places[p],x+name+p*cell,y,cell-px(4),row,faint,DT_RIGHT);
     text(small,L"ALL",x+w-cell+px(8),y,cell-px(8),row,faint,DT_RIGHT);
     y+=row;
+#ifdef __APPLE__
+    for(int k=0;k<RoleCount && y+row<=r.bottom;++k){
+#else
     for(int k=0;k<RoleCount;++k){
+#endif
         int sum=0;
         text(mono,roleNames[k],x,y,name,row,normal);
         for(int p=0;p<5;++p){
@@ -670,6 +689,9 @@ void Wire::militaryPane(const RECT& all){
         text(strong,std::to_wstring(sum),x+w-cell+px(8),y,cell-px(8),row,ice,DT_RIGHT);
         y+=row;
     }
+#ifdef __APPLE__
+    if(y+px(4)<r.bottom)
+#endif
     y+=px(4);fill({r.left,y,r.right,y+1},edge);y+=px(3);
     std::stable_sort(picks.begin(),picks.end(),[](const Pick& a,const Pick& b){return a.rank>b.rank;});
     depth[Military]=std::max<int>(0,int(picks.size())-std::max<int>(0,(r.bottom-y)/row));
@@ -906,7 +928,12 @@ void Wire::gatePane(const RECT& all,const Config& c){
         order.push_back({at,&g});
     }
     std::stable_sort(order.begin(),order.end(),[](auto& a,auto& b){return a.first<b.first;});
+#ifdef __APPLE__
+    const bool charts=w>=px(400);
+    const int name=w-px(charts?250:158);
+#else
     const int name=w-px(250);
+#endif
     text(small,L"PASSAGE",x,r.top,name,px(16),faint);
     text(small,L"SHIPS",x+name,r.top,px(44),px(16),faint,DT_RIGHT);
     text(small,L"TANKERS",x+name+px(48),r.top,px(54),px(16),faint,DT_RIGHT);
@@ -923,6 +950,9 @@ void Wire::gatePane(const RECT& all,const Config& c){
         text(strong,format(L"%.0f",g.total),x+name,y,px(44),row,bright,DT_RIGHT);
         text(mono,format(L"%.0f",g.tankers),x+name+px(48),y,px(54),row,normal,DT_RIGHT);
         text(mono,format(L"%+.0f%%",change),x+name+px(104),y,px(50),row,color,DT_RIGHT);
+#ifdef __APPLE__
+        if(charts)
+#endif
         spark({x+name+px(164),y+px(3),r.right-px(9),y+row-px(3)},g.days,color,true);
     }
 }

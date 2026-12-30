@@ -205,6 +205,10 @@ vector<WireCraft> fetchMilitary(){
         a.lat=num(row,"lat",999);a.lon=num(row,"lon",999);
         if(!(std::abs(a.lat)<=90 && std::abs(a.lon)<=180) || num(row,"seen_pos",0)>300)continue;
         a.type=str(row,"t");a.call=str(row,"flight");
+#ifdef __APPLE__
+        // Some transponders send only filler.
+        if(a.call.find(L'@')!=wstring::npos)a.call.clear();
+#endif
         while(!a.call.empty() && a.call.back()==L' ')a.call.pop_back();
         if(a.call.empty())a.call=str(row,"r");
         auto height=num(row,"alt_baro",0),speed=num(row,"gs",0);

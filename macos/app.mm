@@ -36,6 +36,8 @@ bool StartupShortcut::upgradeLegacyLink(const StartupShortcut&) const{return fal
 bool StartupShortcut::enabled() const{return SMAppService.mainAppService.status==SMAppServiceStatusEnabled;}
 bool StartupShortcut::setEnabled(bool on) const{
     @autoreleasepool {
+        // A copy running on test data must never change what opens at login.
+        if([NSProcessInfo.processInfo.arguments containsObject:@"--data"])return false;
         auto item=SMAppService.mainAppService;
         return on?[item registerAndReturnError:nil]:[item unregisterAndReturnError:nil];
     }

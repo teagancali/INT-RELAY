@@ -302,12 +302,19 @@ struct PanelBoard {
         LARGE_INTEGER t;QueryPerformanceCounter(&t);
         return 1000.*double(t.QuadPart)/double(frequency.QuadPart);
     }
+#ifdef __APPLE__
+    bool inView(const Tile& t) const{const RECT r=bounds(t);return r.bottom>0 && r.top<height;}
+#endif
     void paint(Tile& t,double cell){
         int size=std::clamp(int(std::lround(cell)),40,4000);
         double began=now();
         if(!t.art)t.art=std::make_unique<Surface>();
         t.art->motion.live=false;t.art->motion.panels=config.animate && !config.theme();
         const bool blend=t.art->motion.panels && active<0 && t.art->pixels && t.art->size==size && !t.art->slewing &&
+#ifdef __APPLE__
+                         // A panel out of view or on the move changes at once.
+                         settled() && inView(t) &&
+#endif
                          (began-t.painted>1800 || t.panel.focus==Radar);
         if(blend){
             if(!t.art->motion.saved.empty())t.art->motion.restore(t.art->pixels,t.art->grid.width());
@@ -544,9 +551,29 @@ struct PanelBoard {
     }
     // Draw what changed, a few panels per frame, so the window never stalls.
     // Returns true while more is waiting.
+#ifdef __APPLE__
+    // The board often scrolls here. Only panels in view, or about to be, need
+    // new content. The others get one picture and then wait until they are near.
+    bool near(const Tile& t) const{
+        const RECT r=bounds(t);
+        return maxScroll()<=0 || t.slot.key==active || (r.bottom>-height/3 && r.top<height+height/3);
+    }
+    bool waiting(const Tile& t) const{return t.dirty() && (near(t) || !t.art);}
+#endif
     bool refresh(double budget){
         const double began=now();
         bool any=false;
+#ifdef __APPLE__
+        for(int pass=0;pass<3;++pass)for(auto& t:tiles)if(waiting(t)){
+            const RECT r=bounds(t);
+            if(pass!=(r.bottom>0 && r.top<height?0:near(t)?1:2))continue;
+            if(const double spent=now()-began;spent>=budget || (any && spent+t.drawMs>budget))return true;
+            if(t.slot.key==active || t.cell!=cellFor(t,t.slot.w))continue;
+            paint(t,t.cell);t.drawn=t.wanted;any=true;
+            damage.push_back(r);
+        }
+        return false;
+#else
         for(auto& t:tiles)if(t.dirty()){
             // Stop before a slow one. It goes first next time.
             if(const double spent=now()-began;spent>=budget || (any && spent+t.drawMs>budget))return true;
@@ -556,6 +583,7 @@ struct PanelBoard {
             damage.push_back(bounds(t));
         }
         return false;
+#endif
     }
     bool settled() const{
         if(scroll!=scrollTarget)return false;
@@ -805,6 +833,13 @@ struct PanelBoard {
             return running=more;
         }
         whole=true;
+#ifdef __APPLE__
+        // Finish any cross-fade, so half of one never scrolls by.
+        for(auto& t:tiles)if(t.fading() && t.art && t.fresh.size()==t.art->pixelCount()){
+            t.art->motion.restore(t.art->pixels,t.art->grid.width());
+            t.fadeStart=now()-1000;fade(t);drawAccents(t);
+        }
+#endif
         ease(scroll,scrollTarget);
         for(auto& item:tiles){
             if(item.slot.key!=active || !moved){
@@ -820,8 +855,15 @@ struct PanelBoard {
                 paint(item,item.cell);
                 if(settled)item.drawn=item.wanted=signature(item);
             }
+#ifdef __APPLE__
+            busy|=waiting(item);
+#else
             busy|=item.dirty();
+#endif
         }
+#ifdef __APPLE__
+        if(active<0)refresh(frameBudget); // Fresh as they scroll into view.
+#endif
         compose();
         running=busy;
         return busy;

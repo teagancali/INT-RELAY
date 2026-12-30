@@ -102,7 +102,11 @@ void placeFields(HWND);
 void present(HWND);
 
 // ---- Screens ----
-struct Display {NSScreen* __strong screen;RECT area,work;CGFloat scale;};
+struct Display {
+    NSScreen* __strong screen;RECT area,work;CGFloat scale;
+    // Laptops show everything an eighth larger than a desk monitor, so small text stays readable.
+    UINT dpi()const{return UINT(std::lround(96*scale*(screen.frame.size.width<1900?1.125:1)));}
+};
 std::vector<Display> displays(){
     std::vector<Display> list;
     NSArray<NSScreen*>* screens=NSScreen.screens;
@@ -882,7 +886,7 @@ void startApplication(){
     if(EqualRect(&r,&w->rect))return;
     const bool size=r.right-r.left!=w->rect.right-w->rect.left || r.bottom-r.top!=w->rect.bottom-w->rect.top;
     w->rect=r;
-    const UINT dpi=UINT(std::lround(96*d.scale));
+    const UINT dpi=d.dpi();
     if(dpi!=w->dpi){
         w->dpi=dpi;w->hosts[0].scale=d.scale;
         SendMessageW(w,WM_DPICHANGED,MAKEWPARAM(int(dpi),int(dpi)),LPARAM(&r));
@@ -1539,7 +1543,7 @@ HWND CreateWindowExW(DWORD ex,LPCWSTR cls,LPCWSTR text,DWORD style,int x,int y,i
     else{
         w->owner=parent;S.tops.insert(S.tops.begin(),w);
         auto list=displays();
-        if(!list.empty())w->dpi=UINT(std::lround(96*list[displayFor(list,w->rect)].scale));
+        if(!list.empty())w->dpi=list[displayFor(list,w->rect)].dpi();
         w->canvas.size(int(whole(w).right),int(whole(w).bottom));
         if(w->layered)std::fill(w->canvas.own.begin(),w->canvas.own.end(),0);
     }
@@ -1660,7 +1664,7 @@ bool SetWindowPos(HWND w,HWND after,int x,int y,int width,int height,UINT f){
     w->rect=r;
     if(moved || size){
         auto list=displays();
-        if(!list.empty()){const UINT dpi=UINT(std::lround(96*list[displayFor(list,r)].scale));if(!w->visible)w->dpi=dpi;}
+        if(!list.empty()){const UINT dpi=list[displayFor(list,r)].dpi();if(!w->visible)w->dpi=dpi;}
         if(!w->zoomed && !w->iconic)w->normal=r;
         syncFrame(w);
     }
@@ -2080,7 +2084,7 @@ HWND CreateDialogParamW(HINSTANCE instance,LPCWSTR,HWND owner,DLGPROC proc,LPARA
 
 // ---- Screens and system values ----
 UINT GetDpiForWindow(HWND w){w=root(w);return w?w->dpi:96;}
-UINT GetDpiForSystem(){auto l=displays();return l.empty()?96:UINT(std::lround(96*l[0].scale));}
+UINT GetDpiForSystem(){auto l=displays();return l.empty()?96:l[0].dpi();}
 static size_t monitorIndex(HMONITOR m){return size_t(uintptr_t(m))-1;}
 HMONITOR MonitorFromRect(const RECT* r,DWORD how){
     auto l=displays();if(l.empty())return nullptr;
@@ -2113,7 +2117,7 @@ bool EnumDisplayMonitors(HDC,const RECT*,MONITORENUMPROC proc,LPARAM p){
 }
 HRESULT GetDpiForMonitor(HMONITOR m,int,UINT* x,UINT* y){
     auto l=displays();const auto i=monitorIndex(m);if(i>=l.size())return -1;
-    *x=*y=UINT(std::lround(96*l[i].scale));return 0;
+    *x=*y=l[i].dpi();return 0;
 }
 int GetSystemMetrics(int which){
     auto l=displays();RECT all{};
