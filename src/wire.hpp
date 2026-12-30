@@ -14,6 +14,10 @@ namespace hud {
 struct WireStory {Tick utc=0;wstring title,brief,link;};
 struct WireClock {wstring city,time;};
 vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc);
+// The home clocks and then UTC, as many as fit in `room`. A home city whose
+// name is too long is called HOME, and UTC only shows once the home clocks do.
+vector<WireClock> fittingClocks(const vector<WireClock>& homes,const wstring& utcTime,int room,
+                                const std::function<int(const WireClock&)>& width,int gap);
 struct WireReply {bool answered=false;vector<WireStory> stories;}; // A quiet feed still answers.
 struct WireGate {wstring name;Tick day=0;double total=0,tankers=0,mean=0;vector<double> days;};
 struct WireCraft {

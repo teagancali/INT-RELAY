@@ -1814,6 +1814,25 @@ static int testZoomAnchor(){
     }
     return 0;
 }
+// A narrow Newswire keeps the home clock in preference to UTC.
+static int testClocks(){
+    const auto width=[](const WireClock& c){return int(c.city.size()+c.time.size())*10;};
+    const vector<WireClock> home{{L"JERUSALEM",L"12:00:00"}},away{{L"LOCAL",L"05:00:00"},{L"JERUSALEM",L"12:00"}};
+    auto names=[&](const vector<WireClock>& homes,int room){
+        wstring out;
+        for(const auto& c:fittingClocks(homes,L"10:00",room,width,10))out+=c.city+L" ";
+        return out;
+    };
+    CHECK(names(home,500)==L"JERUSALEM UTC ");
+    CHECK(names(home,180)==L"JERUSALEM ");
+    CHECK(names(home,130)==L"HOME ");   // Too narrow for the name, not for the clock.
+    CHECK(names(home,100).empty());     // Nor is UTC shown in its place.
+    CHECK(names(away,500)==L"LOCAL JERUSALEM UTC ");
+    CHECK(names(away,260)==L"LOCAL HOME ");
+    CHECK(names(away,150)==L"LOCAL ");
+    CHECK(names({{L"UTC",L"10:00:00"}},500)==L"UTC ");
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4850,6 +4869,7 @@ int main(int argc,char** argv){
     CHECK(testRegionalFeeds()==0);
     CHECK(testMapSearch()==0);
     CHECK(testZoomAnchor()==0);
+    CHECK(testClocks()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);

@@ -981,6 +981,20 @@ vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc)
     if(there==t.wHour*60+t.wMinute)return {{upperCase(c.place.name),here}};
     return {{L"LOCAL",here},{upperCase(c.place.name),format(L"%02d:%02d",there/60,there%60)}};
 }
+vector<WireClock> fittingClocks(const vector<WireClock>& homes,const wstring& utcTime,int room,
+                                const std::function<int(const WireClock&)>& width,int gap){
+    vector<WireClock> out;
+    bool all=true;
+    auto add=[&](const WireClock& clock){
+        const int w=width(clock);
+        if(w>room)return false;
+        room-=w+gap;out.push_back(clock);return true;
+    };
+    for(const auto& home:homes)
+        if(!add(home) && !(home.city!=L"LOCAL" && home.city!=L"UTC" && add({L"HOME",home.time})))all=false;
+    if(all && !(homes.size()==1 && homes.front().city==L"UTC"))add({L"UTC",utcTime});
+    return out;
+}
 void Wire::header(const RECT& r,const Config& c){
     const auto utc=utcSeconds();
     const int h=r.bottom-r.top;
@@ -992,10 +1006,21 @@ void Wire::header(const RECT& r,const Config& c){
     fill({x,r.top+px(6),x+px(4),r.bottom-px(6)},amber);
     text(title,L"NEWSWIRE",x+px(12),r.top,px(140),h,bright);
     x+=px(130);
+    auto width=[&](const WireClock& clock){
+        SIZE a{},b{};
+        SelectObject(page,small);GetTextExtentPoint32W(page,clock.city.c_str(),int(clock.city.size()),&a);
+        SelectObject(page,strong);GetTextExtentPoint32W(page,clock.time.c_str(),int(clock.time.size()),&b);
+        return int(a.cx+b.cx)+px(8);
+    };
+    const auto homes=homeClocks(c,homeOffset,utc);
+    // The counts give way to the home clocks on a narrow window.
+    int homeRoom=0;
+    for(const auto& home:homes)homeRoom+=width(home)+px(13);
     auto stat=[&](const wstring& value,const wchar_t* name,COLORREF color){
         SIZE a{},b{};
         SelectObject(page,strong);GetTextExtentPoint32W(page,value.c_str(),int(value.size()),&a);
         SelectObject(page,small);GetTextExtentPoint32W(page,name,lstrlenW(name),&b);
+        if(x+a.cx+b.cx+px(18)+homeRoom>r.right)return;
         text(strong,value,x,r.top,a.cx+2,h,color);
         text(small,name,x+a.cx+px(6),r.top,b.cx+2,h,quiet);
         x+=a.cx+b.cx+px(18);
@@ -1015,10 +1040,11 @@ void Wire::header(const RECT& r,const Config& c){
         text(strong,time,right-b.cx,r.top,b.cx+2,h,color);
         right-=w+px(13);
     };
-    const auto homes=homeClocks(c,homeOffset,utc);
-    for(const auto& home:homes)clock(home.city,home.time,&home==&homes.front()?amber:bright);
     SYSTEMTIME z{};GetSystemTime(&z);
-    clock(L"UTC",format(L"%02d:%02d",z.wHour,z.wMinute),bright);
+    bool first=true;
+    for(const auto& one:fittingClocks(homes,format(L"%02d:%02d",z.wHour,z.wMinute),right-x,width,px(13))){
+        clock(one.city,one.time,first?amber:bright);first=false;
+    }
     vector<const Zone*> shown;
     int room=right-x;
     for(const auto& zone:zones){
