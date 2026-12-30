@@ -13,13 +13,13 @@ inline constexpr int readings[]{Clock,Uptime,Weather,Aircraft,Satellites,LocalDa
     Quakes,Wildfires,Lightning,AirQuality,Radar,Radiation,Iss,TrainsSky,Dsn,CrewStations,Vram,DiskIO,TotalPlanes,Outages,
     Road,EventLog,FlightRestrictions,PollutionMap,Orbitals,AirEmergency,WorldNews,LocalNews,ConflictNews,CyberNews,LaunchBar};
 #endif
-struct Spot {int key,x,y,w,unitW,unitH;};
+struct Spot {int key,x,y,w,unitW,unitH;bool compact=false;};
 // Keys as in PanelBoard::submit: the reading times eight, or 8000 and up for bars.
 #ifdef __APPLE__
 #include "starter-mac.inc"
 #else
 inline constexpr Spot spots[]{
-    {8368,0,0,8,8,6},{8384,8,0,8,8,6},{8376,16,0,8,8,6},{8840,24,0,8,8,6},{8864,32,0,8,8,6},
+    {8368,0,0,8,8,6},{8384,8,0,8,8,6},{8376,16,0,8,8,6},{8864,24,0,8,8,6},
     {Weather*8,0,6,8,5,22},{Radar*8,0,42,8,5,22},{AirQuality*8,0,78,8,8,22},{PollutionMap*8,0,100,8,8,22},{EventLog*8,0,122,8,8,22},
     {Marine*8,8,6,6,8,22},{Quakes*8,8,23,6,8,22},{Wildfires*8,8,40,6,8,22},{TrainsSky*8,8,57,6,8,22},
     {Dsn*8,14,6,12,8,22},{CrewStations*8,14,39,12,8,22},{Orbitals*8,14,72,12,8,22},{Iss*8,14,105,8,8,22},{TotalPlanes*8,22,108,8,8,22},

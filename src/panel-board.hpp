@@ -125,29 +125,31 @@ struct PanelBoard {
         std::fclose(f);
     }
 
+    // The arrangement a new copy starts with.
+    static Named standard(){
+#ifdef __APPLE__
+        const auto plan=starter::plan(MulDiv(GetSystemMetrics(SM_CXSCREEN),96,int(GetDpiForSystem())));
+        const auto& spots=plan;const int columns=plan.columns;
+#else
+        const auto& spots=starter::spots;const int columns=starter::columns;
+#endif
+        Named item{starter::name,{{},columns,starter::density,{std::begin(starter::readings),std::end(starter::readings)}}};
+        for(const auto& spot:spots){
+            panelGrid::Slot s{spot.key,spot.x,spot.y,spot.w,0,spot.unitW,spot.unitH,spot.compact};
+            panelGrid::resize(s,s.w);
+            item.step.slots.push_back(s);
+        }
+        return item;
+    }
+    void take(const Named& item){saved=item.step.slots;savedColumns=item.step.columns;savedDensity=item.step.density;}
     // No saved layouts yet: offer Default. Nothing is written until a change.
     // Panels that were already moved stay where they are, and Default is there
     // to go back to.
     void begin(){
         if(GetFileAttributesW(layoutsFile().c_str())!=INVALID_FILE_ATTRIBUTES)return;
         const bool moved=GetFileAttributesW(file().c_str())!=INVALID_FILE_ATTRIBUTES;
-#ifdef __APPLE__
-        const auto plan=starter::plan(MulDiv(GetSystemMetrics(SM_CXSCREEN),96,int(GetDpiForSystem())));
-        Named first{starter::name,{{},plan.columns,starter::density,{std::begin(starter::readings),std::end(starter::readings)}}};
-        for(const auto& spot:plan){
-#else
-        Named first{starter::name,{{},starter::columns,starter::density,{std::begin(starter::readings),std::end(starter::readings)}}};
-        for(const auto& spot:starter::spots){
-#endif
-            panelGrid::Slot s{spot.key,spot.x,spot.y,spot.w,0,spot.unitW,spot.unitH};
-            panelGrid::resize(s,s.w);
-            first.step.slots.push_back(s);
-        }
-#ifdef __APPLE__
-        if(!moved){saved=first.step.slots;savedColumns=plan.columns;savedDensity=starter::density;}
-#else
-        if(!moved){saved=first.step.slots;savedColumns=starter::columns;savedDensity=starter::density;}
-#endif
+        auto first=standard();
+        if(!moved)take(first);
         layouts.push_back(std::move(first));
     }
     // The slider position a saved layout was made with.
@@ -678,7 +680,8 @@ struct PanelBoard {
         const RECT r=bounds(t);
         const int w=MulDiv(66,dpi,96),h=MulDiv(20,dpi,96),gap=MulDiv(9,dpi,96);
         if(r.right-r.left<w+4*gap)return {};
-        return {r.left+gap,r.bottom-gap-h,r.left+gap+w,r.bottom-gap};
+        // Over the city or the time in the title, where it hides nothing else.
+        return {r.right-gap-w,r.top+gap+MulDiv(2,dpi,96),r.right-gap,r.top+gap+MulDiv(2,dpi,96)+h};
     }
     void drawToggle(const Tile& t){
         RECT box=toggleBox(t);
@@ -1154,9 +1157,8 @@ struct PanelBoard {
         return true;
     }
     void resetAll(){
-        if(saved.empty())return;
         record();
-        saved.clear();savedColumns=0;scrollTarget=0;
+        take(standard());scrollTarget=0;
         save();
     }
     bool wheel(int delta){

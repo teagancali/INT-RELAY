@@ -5041,7 +5041,7 @@ int main(int argc,char** argv){
         const auto plan=starter::plan(points);
         panelGrid::Slots spots;
         for(const auto& p:plan){
-            panelGrid::Slot s{p.key,p.x,p.y,p.w,0,p.unitW,p.unitH};panelGrid::resize(s,s.w);
+            panelGrid::Slot s{p.key,p.x,p.y,p.w,0,p.unitW,p.unitH,p.compact};panelGrid::resize(s,s.w);
             CHECK(!panelGrid::blocker(spots,s) && !panelGrid::find(spots,s.key) && s.x+s.w<=plan.columns);
             if(p.key<8000)CHECK(read.readingOn(Metric(p.key/8)));
             spots.push_back(s);
@@ -5068,7 +5068,7 @@ int main(int argc,char** argv){
 #else
         panelGrid::Slots spots;
         for(const auto& p:starter::spots){
-            panelGrid::Slot s{p.key,p.x,p.y,p.w,0,p.unitW,p.unitH};panelGrid::resize(s,s.w);
+            panelGrid::Slot s{p.key,p.x,p.y,p.w,0,p.unitW,p.unitH,p.compact};panelGrid::resize(s,s.w);
             CHECK(!panelGrid::blocker(spots,s) && !panelGrid::find(spots,s.key) && s.x+s.w<=starter::columns);
             if(p.key<8000)CHECK(read.readingOn(Metric(p.key/8)));
             spots.push_back(s);
@@ -5085,6 +5085,32 @@ int main(int argc,char** argv){
             CHECK(kept.x==full.x && kept.y==full.y && kept.w==full.w && kept.unitW==8);
         }
 #endif
+    }
+    {
+        // Closing the gaps, and bringing a new panel into view, never overlap or lose one.
+        auto clear=[](const panelGrid::Slots& list,int columns){
+            for(size_t a=0;a<list.size();++a){
+                if(list[a].x<0 || list[a].y<0 || list[a].x+list[a].w>columns)return false;
+                for(size_t b=0;b<a;++b)if(panelGrid::hits(list[a],list[b]))return false;
+            }
+            return true;
+        };
+        panelGrid::Slots page;
+        for(int i=0;i<18;++i){panelGrid::Slot s{8*i,8*(i%3),40*(i/3),8,0,5,22,i%2==0};panelGrid::resize(s,s.w);page.push_back(s);}
+        for(int columns:{24,40,51}){
+            const auto tight=panelGrid::packed(page,columns);
+            CHECK(tight.size()==page.size() && clear(tight,columns) && panelGrid::bottom(tight)<=panelGrid::bottom(page));
+            for(const auto& s:page){auto same=panelGrid::find(const_cast<panelGrid::Slots&>(tight),s.key);CHECK(same && same->w==s.w && same->compact==s.compact);}
+        }
+        for(int top:{0,57,120}){
+            const auto shown=panelGrid::reveal(page,8*17,24,top,77);
+            CHECK(shown.size()==page.size() && clear(shown,24));
+            for(const auto& s:shown)if(s.key==8*17)CHECK(s.y>=top && s.y<top+77);
+        }
+        auto wide=c;wide.railWidth=333;wide.infoWidth=402;wide.infoHeight=510;wide.mapInfo=false;wide.worldStrip=true;
+        Config back;
+        CHECK(!back.worldStrip && back.mapInfo && saveConfig(path,wide) && loadConfig(path,back));
+        CHECK(back.railWidth==333 && back.infoWidth==402 && back.infoHeight==510 && !back.mapInfo && back.worldStrip);
     }
     c.feeds.clear();
     CHECK(saveConfig(path,c) && loadConfig(path,read) && read.feeds.empty()); // Removing every feed is remembered.

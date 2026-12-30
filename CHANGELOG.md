@@ -4,6 +4,15 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 ## Next version
 
+- INT RELAY runs on Macs with Apple silicon, macOS 13 or later
+- Map: the panel on the right is now a small box that grows and shrinks with what is in view. Drag it to move it or change its size
+- The menu on the left can be dragged wider or narrower, keeps its place when you switch something, and has an "All off" button
+- Dashboard panels have a Compact button that hides the numbers on the side. The View menu does it for all of them, and can close the gaps
+- A panel you turn on appears in the part of the Dashboard you are looking at
+- The date, uptime and local time are a thin strip above the Dashboard, and world clocks can be a second one. Both are in the View menu
+- City search suggests places as you type and finds small towns and postal codes worldwide
+- Local news follows your home base in any country, in its own language, and widens to the region when a town has little news
+- Reset panel layout goes back to the arrangement INT RELAY starts with
 - The Default Dashboard layout stays in the title bar after you move a panel and restart
 - Aircraft that send no call sign show a dash or their registration instead of "@@@@@@@@"
 - Icons and names on the map keep their place instead of flickering, most of all on the National and World views

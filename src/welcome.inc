@@ -148,7 +148,7 @@ struct Welcome {
             text(large,fg,L"A quick tour",32,24,516,34);
             constexpr const wchar_t* lines[][2]{
                 {L"Map",L"Planes, ships, fires, quakes and news around you. Switch between Local, National and World at the top, and click anything for details."},
-                {L"Dashboard",L"Live panels. Drag a panel to move it and drag its edge to resize it. Lock keeps everything where you put it."},
+                {L"Dashboard",L"Live panels. Drag a panel to move it and drag its edge to resize it. Compact hides its side numbers. Lock keeps everything where you put it."},
                 {L"Newswire",L"Headlines, prediction market odds, the economic calendar and travel advisories. Click a feed on the left to switch it off."},
                 {L"Save your views",L"On the map, the arrow on Local holds your places. On the Dashboard, + saves the layout."},
 #ifdef __APPLE__

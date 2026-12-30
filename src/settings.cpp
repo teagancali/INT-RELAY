@@ -644,7 +644,7 @@ void Settings::build(){
         locationSearch(329);
         text(L"",20,407,420,40,Status);
         divider(20,449);
-        text(tr(L"Open-Meteo receives searches and weather coordinates, adsb.lol receives flight coordinates and Open Waters receives the marine search area. Launch and satellite distances stay local."),20,460,420,70);
+        text(tr(L"Open-Meteo receives searches and weather coordinates, OpenStreetMap receives searches Open-Meteo cannot answer, adsb.lol receives flight coordinates and Open Waters receives the marine search area. Launch and satellite distances stay local."),20,460,420,70);
         button(NewsFeeds,L"News feeds…",20,534,134,34);
         updates(162,534,164);
     }else if(tab==SaverPage && styleOf(cfg->screenSaver)==DashboardStyle){
