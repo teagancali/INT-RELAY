@@ -4,6 +4,34 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## Next version (not released yet)
+
+**INT RELAY is now INTMON.** Same logo, same program, new name. Copies from 0.6.0 on can still update from inside the app, and settings, layouts, saved places and notes carry over. An updated copy keeps its old file or app name, which you can leave as it is.
+
+**New**
+
+- Map: a spinning globe that uses the drawn map instead of satellite pictures, and you can drag any spinning globe
+- Map: satellite pictures of home, Israel or wherever you are looking, with the date they were taken and arrows to step back through up to 60 days
+- Map: an X on news pop-ups
+- Newswire: click a place in Risk watch to narrow every box to it, with a bar across the page to show everything again
+- Newswire: trending Google searches for your country, the United States and Israel
+- Newswire: more sources in other languages, shown in English and marked as translated, with the original a hover away (needs the optional AI model)
+- Israel: seven-digit postcodes work as a home base and in search (town level), Jerusalem Post and Haaretz headlines, the shekel and the Tel Aviv 35, and town names on wider map views
+
+**Fixed**
+
+- A place you search for stays marked and can be found again until you clear it
+- World view shows both space stations
+- Globe icons no longer turn into plain boxes
+- Zooming with a trackpad or wheel keeps the spot under the pointer still
+- A narrow Newswire window keeps your home clock rather than UTC
+
+**Faster**
+
+- The spinning globe is only redrawn when it has moved
+
+Israel Home Front Command red alerts are not included. The official feed does not answer from outside Israel and publishes no permission for other apps, and the best known relay service does not allow use of its data without permission.
+
 ## 0.8.0 (2026-12-30)
 
 **New**
