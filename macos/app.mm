@@ -22,7 +22,7 @@ int runPreview(HINSTANCE,HWND){return 0;}
 
 // Open at login, through the switch in System Settings.
 StartupShortcut StartupShortcut::currentUser(){return {L"login item",L""};}
-bool StartupShortcut::upgradeLegacyLink(const StartupShortcut&) const{return false;}
+bool StartupShortcut::upgradeLegacyLink(const StartupShortcut&,const wchar_t*) const{return false;}
 bool StartupShortcut::enabled() const{return SMAppService.mainAppService.status==SMAppServiceStatusEnabled;}
 bool StartupShortcut::setEnabled(bool on) const{
     @autoreleasepool {
