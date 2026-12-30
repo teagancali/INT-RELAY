@@ -2552,6 +2552,17 @@ static int testMapComments(){
     CHECK(render() && v.comments.size()==1 && !v.current());
     CHECK(v.targets[v.comments.front().target].item.name==L"TEST-1");
     Tick opened=now;
+    {
+        // Each popup carries an X, and a closed one stays closed.
+        const auto story=v.comments.front().story;
+        vector<uint32_t> drawn;MapPicks picks;
+        v.paint(drawn,now+1000,&picks);
+        CHECK(!story.empty() && picks.closes.size()==1 && picks.closes.front().second==story);
+        v.manual.closed=std::make_shared<std::set<wstring>>(std::set<wstring>{story});
+        CHECK(render() && v.comments.empty());
+        v.manual.closed.reset();
+        CHECK(render() && v.comments.size()==1);
+    }
     feed.mapExtras={report(L"TEST-2",utc-6,16,165,L"Harbor report"),
                      report(L"TEST-3",utc-1,32,180,L"Outside view"),
                      report(L"TEST-4",utc-2,10,90,L"    ")};

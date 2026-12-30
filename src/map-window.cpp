@@ -1384,6 +1384,17 @@ const MapPicks::Mark* MapWindow::pick(POINT p) const{
     float sx=float(image.width)/(area.right-area.left),sy=float(image.height)/(area.bottom-area.top);
     return image.picks.nearest((p.x-area.left)*sx,(p.y-area.top)*sy,px(10)*std::min(sx,sy));
 }
+bool MapWindow::closePopup(POINT p){
+    for(const auto& [box,story]:map.image.picks.closes)if(inInspector(p,box)){
+        auto closed=std::make_shared<std::set<wstring>>();
+        if(manual.closed)*closed=*manual.closed;
+        closed->insert(story);
+        manual.closed=std::move(closed);
+        PostMessageW(host,mapEvent,RedrawMap,0);
+        return true;
+    }
+    return false;
+}
 RECT MapWindow::plotRect()const{
     const auto& image=map.image;
     if(image.pixels.empty())return {};
@@ -1631,6 +1642,7 @@ bool MapWindow::placeAt(POINT p,Place& out){
     return true;
 }
 void MapWindow::select(POINT p){
+    if(closePopup(p))return;
     if(manual.measuring || manual.drawing || manual.noting){
         Place at;
         if(!placeAt(p,at))return;

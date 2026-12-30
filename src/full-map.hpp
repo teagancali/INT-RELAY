@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include "layers.hpp"
 #include "instruments.hpp"
 #include <future>
@@ -108,6 +109,9 @@ struct Highlight {
 };
 struct ManualMap {
     std::shared_ptr<const Highlight> found;
+    // Popups closed with their X; they stay closed until the app restarts.
+    // Replaced, never changed, since the map worker reads its own copy.
+    std::shared_ptr<const std::set<wstring>> closed;
     std::shared_ptr<BulletinHistory> bulletins=std::make_shared<BulletinHistory>();
     std::shared_ptr<const StreetRaster> streets,contours;
     RecentFixes recent{};
@@ -161,6 +165,7 @@ struct MapPicks {
     };
     vector<Mark> marks;
     vector<std::pair<RECT,Mark>> callouts;
+    vector<std::pair<RECT,wstring>> closes; // The X on each popup, and which story it closes.
     MapKey selected;
     MapSubject subject;
     Place found; // Where the searched item is now, for the Search box.
@@ -289,6 +294,7 @@ struct FullMapView {
         size_t target;
         float left,top,width,height;
         Tick opened,until;
+        wstring story; // What the X closes.
         static constexpr Tick reveal=320,retract=360;
         bool transitioning(Tick now)const{return now<opened+reveal || now+retract>=until;}
     };

@@ -1341,7 +1341,7 @@ void FullMapView::placeComments(Tick now){
                     y>=other.top-10*s && y<=other.top+other.height+10*s))overlap=true;
             }
             if(overlap)continue;
-            comments.push_back({i,l,top,w,h,opened,until});
+            comments.push_back({i,l,top,w,h,opened,until,identity(t)});
             active[kind]=true;return true;
         }
         return false;
@@ -1362,6 +1362,7 @@ void FullMapView::placeComments(Tick now){
         if(!inFrame(t) || (windowed && manual.spot!=Count && t.type!=manual.spot))continue;
         // Avoid rescanning alert text on every animation frame between cues.
         auto key=identity(t);
+        if(manual.closed && manual.closed->count(key))continue;
         auto it=played.find(key);
         if(now<nextCue && it==played.end())continue;
         if(kind==3 && !eventBulletin(t.type,p,utc)){
@@ -2915,6 +2916,17 @@ struct Plot {
             label(lines[first+i]+(more?L"…":L""),l,r.top+(30+16*i)*s,w,12*s,paper,false,true);
         }
     }
+    // An X on the corner of a popup, outside its text.
+    void closeMark(const FullMapView::CommentCard& r){
+        const float s=std::max(.95f,u),half=9*s;
+        const float x=std::min(r.left+r.width-2*s,width-half-s),y=std::max(r.top+2*s,half+s);
+        SolidBrush fill(Color(255,32,40,50));g.FillEllipse(&fill,x-half,y-half,2*half,2*half);
+        circle(x,y,half,Color(255,150,166,180),s);
+        line(x-3.4f*s,y-3.4f*s,x+3.4f*s,y+3.4f*s,Color(255,255,255,255),1.6f*s);
+        line(x-3.4f*s,y+3.4f*s,x+3.4f*s,y-3.4f*s,Color(255,255,255,255),1.6f*s);
+        if(picks)picks->closes.emplace_back(RECT{view.left+int(x-half),view.top+int(y-half),
+            view.left+int(x+half)+1,view.top+int(y+half)+1},r.story);
+    }
     void commentCards(Tick now){
         for(auto& r:view.comments){
             auto& t=view.targets[r.target];
@@ -2939,6 +2951,7 @@ struct Plot {
             else if(t.type==Aircraft || t.type==Marine || t.type==AirEmergency)craftCard(t,r);
             else headlineCard(t,r);
             g.Restore(saved);
+            if(mix>.5f)closeMark(r);
         }
     }
     // Every answer from every feed, newest first, with a light that shows
@@ -3841,7 +3854,7 @@ vector<double> FullMapView::groundKey() const{
 }
 void FullMapView::paint(vector<uint32_t>& pixels,Tick now,MapPicks* picks){
     if(picks){
-        picks->marks.clear();picks->callouts.clear();
+        picks->marks.clear();picks->callouts.clear();picks->closes.clear();
         picks->links.clear();picks->inspector={};picks->scrollTrack={};picks->scrollThumb={};
         picks->maxScroll=picks->scrollPage=0;picks->found={};
         picks->plot={left,top,left+mapWidth,top+mapHeight};

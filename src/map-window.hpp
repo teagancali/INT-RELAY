@@ -81,6 +81,7 @@ private:
     static LRESULT CALLBACK searchControl(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
     void startSearch();
     void clearFound();
+    bool closePopup(POINT p); // True if the point was on a popup's X.
     void showFound();
     void stopSearch();
     void typeSearch();
