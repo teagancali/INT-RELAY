@@ -327,6 +327,24 @@ void FullMapView::prepareRoutes(){
     }
 }
 
+// Follow the searched item: its newest report while there is one, the orbit
+// for a space station even with its layer off, else where it was last seen.
+void FullMapView::locateFound(const Model& model,Tick utc){
+    if(!windowed || !manual.found){foundAt={};return;}
+    const auto& f=*manual.found;
+    if(foundAt.name!=f.name || !foundAt.valid())foundAt=f.place;
+    foundAt.name=f.name;
+    if(f.key.type==Count)return;
+    for(const auto& t:targets)if(t.type==f.key.type && t.key()==f.key){
+        const auto [lat,lon]=coordinates(config,t.east,t.north);
+        foundAt.lat=lat;foundAt.lon=lon;
+        return;
+    }
+    if(f.key.track==25544 || f.key.track==48274)
+        for(const auto& pass:stationPasses(model.satellites.sky,config.place,utc,false))
+            if(pass.contact.trackId==f.key.track){foundAt.lat=pass.contact.lat;foundAt.lon=pass.contact.lon;}
+}
+
 void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now,bool forSearch){
     // A new search region may omit a selected ship or aircraft. Preserve
     // just its last observation until a report with the same ID returns.
@@ -747,6 +765,7 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
     }
     // A search snapshot includes names outside the current density cutoff.
     if(forSearch)return;
+    locateFound(model,utc);
     if(windowed && !replaying && manual.searchReport && c.readingOn(manual.selected.type) &&
        (!pin || (manual.selected.type==Marine && manual.searchReport->utc>pin->item.utc))){
         Contact p=*manual.searchReport;
@@ -822,6 +841,10 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
             auto& t=targets[i];
             if(selected==SIZE_MAX && t.type==manual.selected.type && t.key()==manual.selected){
                 selected=i;chosen.push_back(i);continue;
+            }
+            // The searched item is never thinned out of a crowded layer.
+            if(manual.found && t.type==manual.found->key.type && t.key()==manual.found->key){
+                chosen.push_back(i);continue;
             }
             cells[i]=area.cell(t.east,t.north);
             layers[t.type].push_back(i);
@@ -3319,6 +3342,45 @@ struct Plot {
         for(int y=r.top;y<r.bottom;++y)
             std::copy_n(pixels+size_t(view.top+y)*view.width+view.left+r.left,w,kept.under.data()+size_t(y-r.top)*w);
     }
+    // The searched item. A ring and its name over everything else, or an
+    // arrow at the edge of the map that points the way to it.
+    void foundMark(){
+        const auto& mark=view.manual.found;
+        if(!mark || !view.foundAt.valid())return;
+        const FullMapView::Target* live=nullptr;
+        if(mark->key.type!=Count)for(const auto& t:view.targets)
+            if(t.type==mark->key.type && t.key()==mark->key){live=&t;break;}
+        Satellite::Offset at;
+        if(live)at={live->plotted.east,live->plotted.north};
+        else at=placed(c,view.foundAt.lat,view.foundAt.lon);
+        float x=cx+float(at.east)*scale,y=cy-float(at.north)*scale;
+        if(picks)picks->found=view.foundAt;
+        const float edge=36*u;
+        const bool off=x<edge || x>width-edge || y<edge || y>height-edge;
+        const Color ink(255,255,255,255),halo(230,4,10,16),accent(255,255,122,214);
+        if(off){
+            const float dx=x-cx,dy=y-cy;
+            const float reach=std::min((cx-edge)/std::max(1.f,std::abs(dx)),(cy-edge)/std::max(1.f,std::abs(dy)));
+            x=cx+dx*reach;y=cy+dy*reach;
+            const float length=std::max(1.f,std::hypot(dx,dy)),ex=dx/length,ey=dy/length;
+            PointF head[]={{x+ex*32*u,y+ey*32*u},{x+ex*19*u-ey*9*u,y+ey*19*u+ex*9*u},{x+ex*19*u+ey*9*u,y+ey*19*u-ex*9*u}};
+            SolidBrush brush(accent);g.FillPolygon(&brush,head,3);
+        }
+        circle(x,y,14*u,halo,5*u);circle(x,y,14*u,accent,2.4f*u);
+        if(!live || off){
+            const Metric kind=mark->key.type==Count?Position:mark->key.type;
+            if(kind==Position){circle(x,y,4*u,ink,2*u);}
+            else symbol(kind,x,y,-1,ink,1.1f*u,mark->glyph);
+        }
+        // Always named, whatever else is near.
+        const auto caption=upper(mark->name.size()>26?mark->name.substr(0,25)+L"…":mark->name);
+        const float size=12*u,w=std::min(width*.44f,size*(caption.size()*.62f+1.2f)),h=size*1.7f;
+        const float left=x+20*u+w<width?x+20*u:x-20*u-w,top=std::clamp(y-h*.5f,2.f,std::max(2.f,height-h-2));
+        box(left,top,w,h,accent);
+        label(caption,left+2*u,top+h*.5f,w-4*u,size,Color(255,12,4,10),false,true);
+        reserved.emplace_back(left,top,w,h);
+        if(picks && mark->key.type!=Count)picks->marks.push_back({x+view.left,y+view.top,-1,mark->key,false,false,mark->glyph});
+    }
     void draw(Tick now,uint32_t* pixels){
         auto saved=g.Save();
         g.SetClip(RectF(0,0,width,height),CombineModeIntersect);
@@ -3336,6 +3398,7 @@ struct Plot {
             contacts();measurement();
             raster={};
             if(view.windowed)commentCards(now);
+            if(view.windowed)foundMark();
             toolHints();
         }
         if(view.windowed && picks){
@@ -3746,7 +3809,7 @@ void FullMapView::paint(vector<uint32_t>& pixels,Tick now,MapPicks* picks){
     if(picks){
         picks->marks.clear();picks->callouts.clear();
         picks->links.clear();picks->inspector={};picks->scrollTrack={};picks->scrollThumb={};
-        picks->maxScroll=picks->scrollPage=0;
+        picks->maxScroll=picks->scrollPage=0;picks->found={};
         picks->plot={left,top,left+mapWidth,top+mapHeight};
     }
     auto before=featured;

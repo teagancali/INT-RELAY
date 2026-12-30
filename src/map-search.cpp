@@ -290,6 +290,12 @@ Results reports(const Model& model,const Config& config,const wstring& query,Rec
 }
 void center(ManualMap& manual,Place& location,const Result& hit,const MapPicks& frame){
     manual.setSelection(hit.key);
+    auto found=std::make_shared<Highlight>();
+    found->key=hit.key;found->name=hit.place.name;
+    if(hit.kind!=Catalog)found->place=hit.place;
+    if(hit.report)found->glyph=hit.report->glyph;
+    else if(hit.kind==Catalog)found->glyph=Glyph::Cruise;
+    manual.found=std::move(found);
     if(hit.kind==Catalog){
         manual.catalogShip=hit.place.name;
         return; // A name alone must never place a marker at 0°, 0°.

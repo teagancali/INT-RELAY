@@ -80,6 +80,8 @@ private:
     search::History history;
     static LRESULT CALLBACK searchControl(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
     void startSearch();
+    void clearFound();
+    void showFound();
     void stopSearch();
     void typeSearch();
     void checkSearch();

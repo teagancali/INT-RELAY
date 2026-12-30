@@ -1872,6 +1872,36 @@ static int testMapSearch(){
         CHECK(view.miles==25);
         CHECK(view.namedPin.valid() && pin.name==L"Mariposa" && std::abs(pin.lat-37.48494)<.00001);
         CHECK(std::abs(pin.lon+119.96628)<.00001 && view.selected.type==Count);
+        // What was searched stays marked when the selection goes, however far
+        // the map is zoomed or moved, and an off-screen place is still found.
+        CHECK(view.found && view.found->name==L"Mariposa" && view.found->key.type==Count);
+        view.setSelection();
+        CHECK(view.found);
+        {
+            Config away;away.setAllReadings(false);away.place={L"Tel Aviv",32.08,34.78};
+            away.browsingMap=true;away.windowRadius=40;
+            FullMapView distant;distant.windowed=true;distant.manual=view;distant.manual.miles=40;distant.resize(640,360,0);
+            Model none;distant.collect(none,away,parseLaunchTime(L"2026-12-16T20:00:00Z"),0);
+            vector<uint32_t> pixels;MapPicks picks;distant.paint(pixels,0,&picks);
+            CHECK(picks.found.valid() && std::abs(picks.found.lat-37.48494)<.00001);
+            distant.manual.found.reset();distant.paint(pixels,0,&picks);
+            CHECK(!picks.found.valid());
+        }
+        {
+            // A space station is followed along its orbit with its layer off.
+            OrbitCatalog orbits;CHECK(orbits.load(stationElements)>0);
+            Config world;world.setAllReadings(false);world.place={L"Tel Aviv",32.08,34.78};
+            const auto when=parseLaunchTime(L"2026-12-16T20:00:00Z");
+            Model sky;sky.satellites.sky=orbits.predict(world.place,when);
+            FullMapView follow;follow.windowed=true;follow.manual.miles=100;follow.resize(640,360,0);
+            auto station=std::make_shared<Highlight>();station->key={CrewStations,25544};station->name=L"ISS";
+            follow.manual.found=station;
+            follow.collect(sky,world,when,0);
+            vector<uint32_t> pixels;MapPicks first,later;follow.paint(pixels,0,&first);
+            follow.collect(sky,world,when+300,0);follow.paint(pixels,0,&later);
+            CHECK(first.found.valid() && later.found.valid());
+            CHECK(distanceMiles(first.found.lat,first.found.lon,later.found.lat,later.found.lon)>500);
+        }
         search::Result vessel{{L"Mariposa",33,-118},search::Report};
         vessel.key.type=Marine;
         search::combine(rows,{vessel});

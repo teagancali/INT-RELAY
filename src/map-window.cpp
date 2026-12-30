@@ -990,7 +990,11 @@ void MapWindow::chrome(HDC dc){
             Gdiplus::Pen pen(Gdiplus::Color(169,168,173),1.45f*dpi/96);
             g.DrawArc(&pen,int(b.left)+px(10),center-px(6),px(12),px(12),float(GetTickCount64()%950)*360/950,244.f);
         }else icon(L"\ue721",b.left+px(15),center,muted);
-        if(!f.active)label(dc,normal,tr(L"Search"),{b.left+px(30),b.top,b.right-px(5),b.bottom},muted);
+        // What was found stays named here, with its own way to clear it.
+        if(!f.active && manual.found){
+            label(dc,bold,manual.found->name.c_str(),{b.left+px(30),b.top,b.right-px(28),b.bottom},RGB(255,122,214));
+            icon(L"\ue711",b.right-px(14),center,ink);
+        }else if(!f.active)label(dc,normal,tr(L"Search"),{b.left+px(30),b.top,b.right-px(5),b.bottom},muted);
         if(f.active && !f.query.empty())icon(L"\ue711",b.right-px(14),center,muted);
     }
     bool wrap=slider.top>top+px(35);
@@ -1915,6 +1919,7 @@ void MapWindow::key(UINT k){
     if(k==VK_ESCAPE){
         cursor=-1;
         if(!readings && (manual.selected.type!=Count || manual.namedPin.valid())){manual.setSelection();PostMessageW(host,mapEvent,RedrawMap,0);}
+        else if(!readings && manual.found)clearFound();
         else if(!readings)act(MapPage);
         return;
     }
@@ -2305,6 +2310,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         if(rightPressed>=0)return 0;
         if(!readings && !openMenu && PtInRect(&finder.box,pt)){
             if(finder.active && pt.x>=finder.box.right-px(26))SetWindowTextW(finder.edit,L"");
+            else if(!finder.active && manual.found && pt.x>=finder.box.right-px(26))clearFound();
+            else if(!finder.active && manual.found && pt.x>finder.box.left+px(30))showFound();
             else startSearch();
             return 0;
         }

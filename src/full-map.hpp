@@ -98,7 +98,16 @@ struct BulletinHistory {
     wstring lastPublisher;
     std::array<wstring,3> lastCities{};
 };
+// What Search last found. It stays marked, at any zoom and on any part of
+// the map, until the person clears it.
+struct Highlight {
+    MapKey key;   // Count for a place rather than a moving or reported object.
+    Place place;  // Where it was when chosen. Not valid for a ship without a position.
+    wstring name;
+    Glyph glyph=Glyph::Generic;
+};
 struct ManualMap {
+    std::shared_ptr<const Highlight> found;
     std::shared_ptr<BulletinHistory> bulletins=std::make_shared<BulletinHistory>();
     std::shared_ptr<const StreetRaster> streets,contours;
     RecentFixes recent{};
@@ -154,6 +163,7 @@ struct MapPicks {
     vector<std::pair<RECT,Mark>> callouts;
     MapKey selected;
     MapSubject subject;
+    Place found; // Where the searched item is now, for the Search box.
     // Clean rows beneath the stationary map legend, plus a bounded atlas
     // beyond the visible crop. Only the manual map needs a drag preview.
     struct Neighbor {float x,y,heading; Metric type; bool responder=false,unmeasuredFire=false; Glyph glyph=Glyph::Generic;};
@@ -332,6 +342,8 @@ struct FullMapView {
         return std::clamp(manual.logRows,1,std::max(1,int((mapHeight/unit-70)/logRow)));
     }
     bool infoShown()const{return windowed && (manual.info || manual.selected.type!=Count || manual.namedPin.valid() || !manual.catalogShip.empty());}
+    Place foundAt; // The newest position known for manual.found.
+    void locateFound(const Model& model,Tick utc);
     mutable RECT infoRect{}; // Where the last frame drew it, inside the plot.
     int logHeight()const{return logRows()?27+logRows()*logRow:0;}
     void collect(const Model& model,const Config& c,Tick utc,Tick now,bool forSearch=false);
