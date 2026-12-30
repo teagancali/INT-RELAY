@@ -24,6 +24,12 @@ struct WireCraft {
     wstring call,type;double lat=0,lon=0;int feet=0,knots=0;bool backup=false;
     double heading=-1;Glyph glyph=Glyph::Generic;
 };
+// One trending Google search, with the news story Google shows beside it.
+struct WireSearch {wstring term,traffic,headline,source,link;};
+vector<WireSearch> readTrends(const std::string& xml);
+vector<WireSearch> fetchTrends(wstring country);
+// The country Google's trends are asked for, taken from the home base.
+wstring trendCountry(const Config& c);
 struct WireQuote {wstring symbol;double price=0,change=0;vector<double> line;};
 struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,order=0;};
 struct WireOdds {
@@ -63,7 +69,7 @@ vector<WireQuote> fetchQuotes();
 
 struct Wire {
     enum Topic {World,Nation,Local,Conflict,Markets,Cyber,TopicCount};
-    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,PaneCount};
+    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,Searches,PaneCount};
     static const wchar_t* topicName(int topic);
     static COLORREF topicColor(int topic);
     struct Source {
@@ -91,6 +97,10 @@ struct Wire {
     vector<int> top;    // Leading reports of the most widely covered stories.
     vector<RiskRow> risk;
     vector<WireGate> gates;
+    vector<WireSearch> searches;
+    wstring searchCountry; // Picked on the box; empty follows the home base.
+    wstring searchesFor;
+    Tick searchDue=0;
     vector<WireCraft> craft;
     vector<WireQuote> quotes;
     vector<WireOdds> odds;
@@ -205,6 +215,7 @@ private:
     std::set<wstring> known;
     bool settled=false;ULONGLONG began=0;
     std::future<vector<WireGate>> gateTask;
+    std::future<vector<WireSearch>> searchTask;
     std::future<vector<WireCraft>> craftTask;
     std::future<vector<WireQuote>> quoteTask;
     std::future<vector<WireOdds>> oddsTask;
@@ -257,6 +268,7 @@ private:
     void riskPane(const RECT& r);
     void militaryPane(const RECT& r);
     void gatePane(const RECT& r,const Config& c);
+    void searchPane(const RECT& all,const Config& c);
     void header(const RECT& r,const Config& c);
     void footer();
     bool onPlace(const wstring& text)const;

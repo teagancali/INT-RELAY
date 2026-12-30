@@ -394,6 +394,14 @@ bool Wire::step(const Config& c,bool visible){
         try{auto next=gateTask.get();if(!next.empty()){gates=std::move(next);gatesAt=utc;}}catch(...){}
         gateDue=utc+(gates.empty()?600:6*3600);changed=true;
     }
+    if(ready(searchTask)){
+        try{
+            auto next=searchTask.get();
+            // Another country may have been picked while this one was on its way.
+            if(!next.empty() && searchesFor==(searchCountry.empty()?trendCountry(c):searchCountry))searches=std::move(next);
+        }catch(...){}
+        searchDue=utc+(searches.empty()?120:900);changed=true;
+    }
     if(ready(craftTask)){
         try{auto next=craftTask.get();if(!next.empty()){craft=std::move(next);craftAt=utc;}}catch(...){}
         craftDue=utc+300;changed=true;
@@ -449,6 +457,11 @@ bool Wire::step(const Config& c,bool visible){
             }
             if(!agendaTask.valid() && utc>=agendaDue){agendaDue=utc+3600;agendaTask=std::async(std::launch::async,fetchAgenda);}
             if(!gateTask.valid() && utc>=gateDue){gateDue=utc+600;gateTask=std::async(std::launch::async,fetchGates);}
+            const auto country=searchCountry.empty()?trendCountry(c):searchCountry;
+            if(!searchTask.valid() && view==NewsView && (utc>=searchDue || country!=searchesFor)){
+                if(country!=searchesFor){searches.clear();searchesFor=country;scrolls[Searches]=0;}
+                searchDue=utc+900;searchTask=std::async(std::launch::async,fetchTrends,country);
+            }
             if(!craftTask.valid() && utc>=craftDue){craftDue=utc+300;craftTask=std::async(std::launch::async,fetchMilitary);}
             if(!quoteTask.valid() && utc>=quoteDue){quoteDue=utc+180;quoteTask=std::async(std::launch::async,fetchQuotes);}
         }catch(...){}
@@ -949,6 +962,47 @@ void Wire::noticePane(const RECT& all,const Config& c){
         addresses.push_back(n.link);hits.push_back({line,Address,int(addresses.size())-1});
     }
 }
+void Wire::searchPane(const RECT& all,const Config& c){
+    const auto country=searchCountry.empty()?trendCountry(c):searchCountry;
+    auto r=frame(Searches,all,L"Trending searches",L"GOOGLE TRENDS",bright);
+    const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
+    // Home, the United States and Israel, each a click away.
+    vector<wstring> countries{trendCountry(c)};
+    for(const wchar_t* code:{L"US",L"IL"})if(countries.front()!=code)countries.push_back(code);
+    int at=x;
+    for(const auto& code:countries){
+        const RECT tab{at,r.top,at+px(34),r.top+row};
+        const bool on=code==country;
+        if(on)fill(tab,bright);
+        else if(PtInRect(&tab,cursor))fill(tab,RGB(34,36,40));
+        text(on?strong:mono,code,tab.left,tab.top,px(34),row,on?ground:normal,DT_CENTER);
+        actions.push_back([this,code]{searchCountry=code;searchDue=0;scrolls[Searches]=0;});
+        hits.push_back({tab,Act,int(actions.size())-1});
+        at+=px(38);
+    }
+    r.top+=row+px(3);
+    vector<const WireSearch*> list;
+    if(searchesFor==country)for(const auto& s:searches)if(onPlace(s.term+L" "+s.headline))list.push_back(&s);
+    if(list.empty()){
+        const bool loaded=searchesFor==country && !searches.empty();
+        text(mono,loaded && region>=0?nothing(L"TRENDING SEARCHES"):wstring(L"WAITING FOR GOOGLE TRENDS…"),x,r.top,w,px(24),faint);
+        return;
+    }
+    depth[Searches]=std::max<int>(0,int(list.size())-std::max<int>(0,(r.bottom-r.top)/row));
+    scrolls[Searches]=std::clamp(scrolls[Searches],0,depth[Searches]);
+    int y=r.top;
+    for(size_t i=size_t(scrolls[Searches]);i<list.size() && y+row<=r.bottom;++i,y+=row){
+        const auto& s=*list[i];
+        const RECT line{r.left,y,r.right,y+row};
+        const bool over=PtInRect(&line,cursor);
+        if(over)fill(line,RGB(34,36,40));
+        const int term=std::min(w*45/100,px(190));
+        text(strong,s.term,x,y,term,row,over?bright:normal);
+        text(mono,s.traffic,x+term+px(4),y,px(56),row,amber,DT_RIGHT);
+        text(prose,s.headline,x+term+px(68),y,w-term-px(68),row,quiet);
+        if(!s.link.empty()){addresses.push_back(s.link);hits.push_back({line,Address,int(addresses.size())-1});}
+    }
+}
 void Wire::gatePane(const RECT& all,const Config& c){
     Tick day=0;for(const auto& g:gates)day=std::max(day,g.day);
     wstring note;
@@ -1155,7 +1209,7 @@ void Wire::footer(){
     if(latestAt)state+=format(L"  ·  LATEST %ls +%d, %ls AGO",upperCase(latest).c_str(),latestCount,upperCase(ago(latestAt,utc)).c_str());
     if(busy)state+=format(L"  ·  CHECKING %d",busy);
     text(small,state,px(18),foot,w/2,px(18),normal);
-    text(small,L"PRICES YAHOO FINANCE (DELAYED), COINBASE  ·  ODDS POLYMARKET  ·  CALENDAR FOREX FACTORY  ·  AIRCRAFT ADSB.LOL  ·  SHIPPING IMF PORTWATCH",w/2,foot,w/2-px(4),px(18),faint,DT_RIGHT);
+    text(small,L"PRICES YAHOO FINANCE (DELAYED), COINBASE  ·  ODDS POLYMARKET  ·  SEARCHES GOOGLE TRENDS  ·  CALENDAR FOREX FACTORY  ·  AIRCRAFT ADSB.LOL  ·  SHIPPING IMF PORTWATCH",w/2,foot,w/2-px(4),px(18),faint,DT_RIGHT);
 }
 void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     if(w<64 || h<64)return;
@@ -1263,6 +1317,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     auto passages=[&](const RECT& r){gatePane(r,c);};
     auto bets=[&](const RECT& r){oddsPane(r,c);};
     auto official=[&](const RECT& r){noticePane(r,c);};
+    auto trends=[&](const RECT& r){searchPane(r,c);};
     auto now=[&](const RECT& r){nowPane(r);};
     const int wide=MulDiv(w,96,scale);
     featureRect={};
@@ -1280,23 +1335,23 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         if(aiHere)column(0,a,{{26,everything},{18,now},{45,bets},{11,pair}});
         else column(0,a,{{29,everything},{60,bets},{11,pair}});
         column(a+gap,b,{{34,leading},{33,worldPart},{33,nation}});
-        column(a+b+2*gap,b,{{30,conflict},{26,market},{22,cyber},{22,local}});
+        column(a+b+2*gap,b,{{27,conflict},{23,market},{17,cyber},{17,local},{16,trends}});
         column(a+2*b+3*gap,d,{{33,risks},{37,military},{30,passages}});
     }else if(wide>=1050){
         const int a=(w-2*gap)*36/100,b=(w-2*gap)*33/100,d=w-2*gap-a-b;
         if(!aiHere)column(0,a,{{34,everything},{66,bets}});
         else if(H<px(760))column(0,a,{{26,everything},{21,now},{53,bets}});
         else column(0,a,{{29,everything},{19,now},{52,bets}});
-        column(a+gap,b,{{28,leading},{26,worldPart},{24,nation},{22,local}});
+        column(a+gap,b,{{26,leading},{21,worldPart},{19,nation},{17,local},{17,trends}});
         column(a+b+2*gap,d,{{28,risks},{30,military},{20,passages},{22,official}});
     }else if(wide<650){
         // Two columns would be too narrow for a headline or a table.
-        column(0,w,{{40,everything},{30,leading},{30,bets}});
+        column(0,w,{{34,everything},{25,leading},{25,bets},{16,trends}});
     }else{
         const int a=(w-gap)*52/100;
         if(aiHere)column(0,a,{{34,everything},{20,now},{46,bets}});
         else column(0,a,{{50,everything},{50,bets}});
-        column(a+gap,w-gap-a,{{40,leading},{34,risks},{26,military}});
+        column(a+gap,w-gap-a,{{34,leading},{29,risks},{19,military},{18,trends}});
     }
     drawing=-1;
     if(view==NewsView)storyCard(c);else cardLink.clear();

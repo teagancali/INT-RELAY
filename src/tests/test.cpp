@@ -1850,6 +1850,19 @@ static int testPlaceFocus(){
     wire.focusPlace(99);CHECK(wire.focusedPlace()<0);
     return 0;
 }
+static int testTrends(){
+    const auto list=readTrends("<rss><channel><item><title>byd &amp; co</title><ht:approx_traffic>2000+</ht:approx_traffic>"
+        "<ht:news_item><ht:news_item_title>Cars you can&apos;t buy</ht:news_item_title><ht:news_item_url>https://example.com/a</ht:news_item_url>"
+        "<ht:news_item_source>Example</ht:news_item_source></ht:news_item></item><item><title>no story</title></item>"
+        "<item><title>bad link</title><ht:news_item_url>javascript:alert(1)</ht:news_item_url></item></channel></rss>");
+    CHECK(list.size()==3 && list[0].term==L"byd & co" && list[0].traffic==L"2000+");
+    CHECK(list[0].headline==L"Cars you can't buy" && list[0].source==L"Example" && list[0].link==L"https://example.com/a");
+    CHECK(list[1].headline.empty() && list[2].link.empty());
+    CHECK(readTrends("").empty() && readTrends("<item><title>cut off").empty());
+    Config c;c.place={L"Tel Aviv",32.08,34.78,L", Tel Aviv, IL"};CHECK(trendCountry(c)==L"IL");
+    c.place.region.clear();CHECK(trendCountry(c)==L"US");
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4899,6 +4912,7 @@ int main(int argc,char** argv){
     CHECK(testZoomAnchor()==0);
     CHECK(testClocks()==0);
     CHECK(testPlaceFocus()==0);
+    CHECK(testTrends()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);

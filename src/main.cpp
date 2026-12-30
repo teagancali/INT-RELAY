@@ -1012,7 +1012,7 @@ struct App {
         credits+=L"Built on NORAD@home 1.30.0 by Chris Toumanian (ZIPFX). Both are under the MIT license.\n";
         credits+=L"Independent project. No affiliation with or endorsement by NORAD.\n";
         credits+=L"github.com/ChrisToumanian/norad-at-home\n\n";
-        credits+=L"News outlets by RSS · GDACS · NASA EONET · Caltrans · DriveBC · IMF PortWatch · World Bank\n";
+        credits+=L"News outlets by RSS · GDACS · NASA EONET · Caltrans · DriveBC · IMF PortWatch · World Bank · Google Trends\n";
         credits+=config.tr(L"Weather by Open-Meteo.com");
         credits+=L"  ·  CC BY 4.0\n";
         credits+=L"Power plants · WRI et al. 2021 · reduced Global Power Plant Database · CC BY 4.0\n";

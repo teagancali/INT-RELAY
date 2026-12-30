@@ -99,6 +99,53 @@ std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens){
     }
     return out;
 }
+wstring trendCountry(const Config& c){
+    // Searched places carry their country as the last two letters: ", Tel Aviv, IL".
+    const auto& r=c.place.region;
+    if(r.size()>=4 && r[r.size()-4]==L',' && iswupper(r[r.size()-2]) && iswupper(r[r.size()-1]))return r.substr(r.size()-2);
+    return L"US";
+}
+vector<WireSearch> readTrends(const std::string& xml){
+    using namespace reports;
+    vector<WireSearch> out;
+    auto plain=[](wstring s){
+        for(size_t at=s.find(L'&');at!=wstring::npos;at=s.find(L'&',at+1)){
+            const auto end=s.find(L';',at);
+            if(end==wstring::npos || end-at>10)continue;
+            const auto name=s.substr(at+1,end-at-1);
+            wchar_t ch=name==L"amp"?L'&':name==L"lt"?L'<':name==L"gt"?L'>':name==L"quot"?L'"':name==L"apos"?L'\'':0;
+            if(!ch && name.size()>1 && name[0]==L'#'){
+                const long code=name[1]==L'x'?wcstol(name.c_str()+2,nullptr,16):wcstol(name.c_str()+1,nullptr,10);
+                if(code>31 && code<0xD800)ch=wchar_t(code);
+            }
+            if(ch)s.replace(at,end-at+1,1,ch);
+        }
+        return s;
+    };
+    auto field=[&](const std::string& block,const char* tag){
+        const auto open="<"+std::string(tag)+">",close="</"+std::string(tag)+">";
+        const auto a=block.find(open);
+        if(a==std::string::npos)return wstring{};
+        const auto b=block.find(close,a+open.size());
+        return b==std::string::npos?wstring{}:plain(fromBytes(block.substr(a+open.size(),b-a-open.size())));
+    };
+    for(size_t at=xml.find("<item>");at!=std::string::npos && out.size()<25;at=xml.find("<item>",at+6)){
+        const auto end=xml.find("</item>",at);
+        if(end==std::string::npos)break;
+        const auto block=xml.substr(at,end-at);
+        const auto term=field(block,"title");
+        if(term.empty())continue;
+        auto link=field(block,"ht:news_item_url");
+        if(!reportUrl(link))link.clear();
+        out.push_back({clean(term,80),clean(field(block,"ht:approx_traffic"),12),
+                       clean(field(block,"ht:news_item_title"),160),clean(field(block,"ht:news_item_source"),40),link});
+    }
+    return out;
+}
+vector<WireSearch> fetchTrends(wstring country){
+    if(country.size()!=2 || !iswupper(country[0]) || !iswupper(country[1]))return {};
+    return readTrends(downloadFeed(L"trends.google.com",L"/trending/rss?geo="+country));
+}
 vector<WireNotice> readAirports(const std::string& xml,Tick utc){
     using namespace reports;
     vector<WireNotice> out;
