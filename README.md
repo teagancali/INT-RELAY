@@ -98,6 +98,9 @@ Windows versions before 0.6.0 have no Update button. Quit the app, then replace 
 - **Top stories,** ranked by how many outlets are carrying them.
 - **Risk watch.** See which regions are filling the headlines, and how fast that is changing.
 - **Read without leaving.** Rest on a headline to see all of it. Each box scrolls up and down, and sideways for lines that are cut off (Shift and the wheel with a plain mouse).
+- **One place at a time.** Click a place in Risk watch and every box narrows to it, until you press Esc or the banner.
+- **Other languages.** With the local AI model installed, headlines from French, German, Spanish, Italian, Japanese, Hebrew, Arabic, Persian, Russian and Ukrainian outlets appear in English, marked with their language. Rest on one to read the original.
+- **Trending searches.** What people are searching for on Google right now, for your country, the US or Israel.
 - **At a glance.** World clocks, market prices, military aircraft, shipping chokepoints, the economic calendar and official notices, now with OFAC sanctions actions and website blocking measured by OONI.
 
 <img src="docs/images/mac-hover.png" width="700" alt="A headline shown in full with a short AI summary below the pointer">

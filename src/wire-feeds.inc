@@ -1,6 +1,6 @@
 // Custom build: requests behind the News page. Included by feeds.cpp.
 // Each one reads public headlines or data and never opens an article.
-WireReply fetchWire(const wstring& url,bool home){
+WireReply fetchWire(const wstring& url,bool home,bool foreign){
     using namespace reports;
     WireReply reply;
     auto& out=reply.stories;
@@ -21,7 +21,7 @@ WireReply fetchWire(const wstring& url,bool home){
             }
         }
         if(!stamp || stamp>utc+900 || stamp+(home?7*86400:36*3600)<utc || item.title.empty() || !reportUrl(item.link) ||
-           (!home && !newsLanguage::english(item.title)))continue;
+           (!home && !foreign && !newsLanguage::english(item.title)))continue;
         out.push_back({std::min(stamp,utc),clean(item.title,220),clean(item.description,520),item.link});
     }
     return reply;
@@ -127,7 +127,12 @@ vector<WireSearch> readTrends(const std::string& xml){
         const auto a=block.find(open);
         if(a==std::string::npos)return wstring{};
         const auto b=block.find(close,a+open.size());
-        return b==std::string::npos?wstring{}:plain(fromBytes(block.substr(a+open.size(),b-a-open.size())));
+        if(b==std::string::npos || b-a>4096)return wstring{};
+        // Not fromBytes: headlines in other alphabets run past its short limit.
+        const auto from=a+open.size();
+        wstring wide(b-from,0);
+        wide.resize(size_t(std::max(0,MultiByteToWideChar(CP_UTF8,0,block.data()+from,int(b-from),&wide[0],int(wide.size())))));
+        return plain(wide);
     };
     for(size_t at=xml.find("<item>");at!=std::string::npos && out.size()<25;at=xml.find("<item>",at+6)){
         const auto end=xml.find("</item>",at);

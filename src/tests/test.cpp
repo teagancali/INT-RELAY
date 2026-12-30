@@ -1870,6 +1870,12 @@ static int testPictureDay(){
     CHECK(pictureDay(noon,29)==L"2026-11-30" && pictureDay(noon,-5)==L"2026-12-29");
     return 0;
 }
+static int testTranslations(){
+    const auto out=readTranslations("1. Talks resume in Cairo\r\n**2)** \"Port closed\"\nnote: done\n4. Out of range",3);
+    CHECK(out.size()==3 && out[0]==L"Talks resume in Cairo" && out[1]==L"Port closed" && out[2].empty());
+    CHECK(readTranslations("",2)==vector<wstring>(2));
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4921,6 +4927,7 @@ int main(int argc,char** argv){
     CHECK(testPlaceFocus()==0);
     CHECK(testTrends()==0);
     CHECK(testPictureDay()==0);
+    CHECK(testTranslations()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);

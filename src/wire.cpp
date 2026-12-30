@@ -88,6 +88,23 @@ constexpr Box regionBoxes[]{
     {24,40,44,64},{29,34.7,33,37},{44,70,22,60},{18,45,105,125},{33,43,124,131},{11,30,32,50},
     {29,38,35.5,48.5},{23,38,60,78},{19,24,-85,-74},{.5,13,-73.5,-59},{-2,23,-12,52},{14.5,33,-118,-86}};
 static_assert(std::size(regionBoxes)==std::size(regions));
+// Public RSS feeds in other languages. They are read only while the local model
+// is there to put their headlines into English.
+struct Foreign {const wchar_t* name;const wchar_t* url;const wchar_t* language;};
+constexpr Foreign foreignFeeds[]{
+    {L"Le Monde",L"https://www.lemonde.fr/rss/une.xml",L"FR"},
+    {L"Tagesschau",L"https://www.tagesschau.de/index~rss2.xml",L"DE"},
+    {L"El País",L"https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",L"ES"},
+    {L"ANSA",L"https://www.ansa.it/sito/ansait_rss.xml",L"IT"},
+    {L"NHK",L"https://www3.nhk.or.jp/rss/news/cat0.xml",L"JA"},
+    {L"Ynet",L"https://www.ynet.co.il/Integration/StoryRss2.xml",L"HE"},
+    {L"Walla",L"https://www.walla.co.il/rss/feed/news/israel",L"HE"},
+    {L"Maariv",L"https://www.maariv.co.il/rss/rssfeedsmivzakim",L"HE"},
+    {L"BBC Arabic",L"https://feeds.bbci.co.uk/arabic/rss.xml",L"AR"},
+    {L"Al Jazeera AR",L"https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9",L"AR"},
+    {L"BBC Persian",L"https://feeds.bbci.co.uk/persian/rss.xml",L"FA"},
+    {L"Meduza",L"https://meduza.io/rss/all",L"RU"},
+    {L"Ukr. Pravda",L"https://www.pravda.com.ua/rss/",L"UK"}};
 const std::initializer_list<const wchar_t*> fighting{
     L"STRIKES",L"AIRSTRIKE",L"AIRSTRIKES",L"ATTACK",L"ATTACKS",L"ATTACKED",L"MISSILE",L"MISSILES",L"DRONE",L"DRONES",L"WAR",L"KILLED",
     L"KILLS",L"TROOPS",L"MILITARY",L"BOMB",L"BOMBING",L"BOMBED",L"INVASION",L"SANCTIONS",L"BLOCKADE",L"NUCLEAR",L"WARSHIP",L"WARSHIPS",
@@ -217,9 +234,11 @@ void Wire::release(){
 void Wire::reconcile(const Config& c){
     wstring now=c.wireOff+format(L"|%.3f,%.3f",c.place.lat,c.place.lon);
     for(const auto& f:c.feeds)if(f.on)now+=L"|"+f.url;
+    const bool translate=c.aiEnabled && ai::installed();
+    if(translate)now+=L"|translate";
     if(!sources.empty() && now==signature)return;
     signature=now;
-    struct Want {wstring name,url;int topic;int every;bool home=false;};
+    struct Want {wstring name,url;int topic;int every;bool home=false;wstring language{};};
     vector<Want> want;
     std::set<wstring> have;
     for(const auto& f:feeds){want.push_back({f.name,f.url,f.topic,f.every});have.insert(f.url);}
@@ -232,12 +251,13 @@ void Wire::reconcile(const Config& c){
         for(const auto& w:want)same|=upperCase(w.name)==upperCase(f.name) && w.topic==topic;
         if(!same)want.push_back({f.name,f.url,topic,240,f.home!=NewsFeed::Added});
     }
+    if(translate)for(const auto& f:foreignFeeds)if(have.insert(f.url).second)want.push_back({f.name,f.url,World,600,false,f.language});
     std::stable_sort(want.begin(),want.end(),[](const Want& a,const Want& b){return a.topic<b.topic;});
     auto before=std::move(sources);
     sources.clear();
     vector<int> moved(before.size(),-1);
     for(const auto& w:want){
-        Source next;next.name=w.name;next.url=w.url;next.topic=w.topic;next.home=w.home;next.every=Tick(w.every);
+        Source next;next.name=w.name;next.url=w.url;next.topic=w.topic;next.home=w.home;next.language=w.language;next.every=Tick(w.every);
         for(size_t i=0;i<before.size();++i)if(before[i].url==w.url){
             moved[i]=int(sources.size());
             next.due=before[i].due;next.received=before[i].received;next.tried=before[i].tried;
@@ -371,7 +391,26 @@ bool Wire::step(const Config& c,bool visible){
                 ++s.fails;s.due=utc+std::min<Tick>(1800,60ull<<std::min(5,s.fails));
             }else{
                 s.fails=0;s.received=utc;s.due=utc+pace+(i*7)%23;
-                if(s.on){merge(int(i),std::move(reply.stories));arrived=true;}
+                if(s.on && s.language.empty()){merge(int(i),std::move(reply.stories));arrived=true;}
+                else if(s.on){
+                    // Ready ones go straight in. The newest few others wait for the model.
+                    vector<WireStory> ready_;
+                    std::sort(reply.stories.begin(),reply.stories.end(),[](const WireStory& a,const WireStory& b){return a.utc>b.utc;});
+                    int asked=0;
+                    for(auto& story:reply.stories){
+                        if(known.count(story.link))continue;
+                        story.original=story.title;story.language=s.language;story.brief.clear();
+                        if(const auto held=translated.find(story.link);held!=translated.end()){
+                            story.title=L"["+s.language+L"] "+held->second;ready_.push_back(std::move(story));continue;
+                        }
+                        if(asked>=8 || story.utc+12*3600<utc)continue;
+                        ++asked;
+                        const auto same=[&](const Waiting& w){return w.story.link==story.link;};
+                        if(std::none_of(waiting.begin(),waiting.end(),same) && std::none_of(translating.begin(),translating.end(),same))
+                            waiting.push_back({s.url,std::move(story)});
+                    }
+                    if(!ready_.empty()){merge(int(i),std::move(ready_));arrived=true;}
+                }
             }
             changed=true;
         }
@@ -383,7 +422,7 @@ bool Wire::step(const Config& c,bool visible){
         if(running>=8)break;
         if(!s.on || s.task.valid() || s.due>utc)continue;
         s.tried=utc;s.due=utc+600;++running;
-        try{s.task=std::async(std::launch::async,fetchWire,s.url,s.home);}catch(...){break;}
+        try{s.task=std::async(std::launch::async,fetchWire,s.url,s.home,!s.language.empty());}catch(...){break;}
     }
     if(!settled){
         bool waiting=false;
@@ -467,6 +506,7 @@ bool Wire::step(const Config& c,bool visible){
         }catch(...){}
     }
     if(arrived)digest();
+    changed|=translateStep(c,visible);
     changed|=think(c,visible);
     changed|=watchStep(c,visible);
     return changed;
@@ -1259,7 +1299,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     const int H=y1-y0;
     auto everything=[&](const RECT& r){
         auto inside=frame(Everything,r,region>=0?wstring(L"Live wire  ·  ")+regions[region].name:L"Live wire",
-                          region>=0?format(L"%d SHOWN",int(all.size())):format(L"%d SHOWN",int(all.size())),amber);
+                          format(aiOn?L"%d SHOWN":L"%d SHOWN  ·  OTHER LANGUAGES NEED THE AI MODEL",int(all.size())),amber);
         constexpr const wchar_t* tabs[]{L"ALL",L"WORLD",L"US",L"LOCAL",L"CONFLICT",L"MARKETS",L"CYBER"};
         int x=inside.left+px(6);
         const int tabHeight=px(20);

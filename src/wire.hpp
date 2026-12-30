@@ -11,7 +11,10 @@
 // Custom build: the News page. Dozens of public news feeds side by side,
 // with a few panels worked out from them, military aircraft and shipping.
 namespace hud {
-struct WireStory {Tick utc=0;wstring title,brief,link;};
+// A translated story keeps the headline as published, and names its language.
+struct WireStory {Tick utc=0;wstring title,brief,link;wstring original{},language{};};
+// One line for each numbered headline in the model's reply, empty where missing.
+vector<wstring> readTranslations(const std::string& reply,size_t count);
 struct WireClock {wstring city,time;};
 vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc);
 // The home clocks and then UTC, as many as fit in `room`. A home city whose
@@ -62,7 +65,7 @@ vector<WireNotice> readSanctions(const std::string& json);
 vector<WireNotice> readCensorship(const std::string& json,const wstring& country,const wstring& code,Tick utc);
 vector<WireNotice> readRoutes(const std::string& json,const wstring& country,const wstring& code,Tick utc);
 wstring tidyReply(const std::string& reply,int reports);
-WireReply fetchWire(const wstring& url,bool home);
+WireReply fetchWire(const wstring& url,bool home,bool foreign=false);
 vector<WireGate> fetchGates();
 vector<WireCraft> fetchMilitary();
 vector<WireQuote> fetchQuotes();
@@ -78,6 +81,7 @@ struct Wire {
         int topic=World;
         Tick every=300;
         bool on=true;
+        wstring language{}; // Set for outlets that publish in another language.
         Tick due=0,received=0,tried=0;
         int count=0,fails=0;
         std::future<WireReply> task;
@@ -213,6 +217,13 @@ private:
     ULONGLONG lastFrame=0;
     bool crawlSettled=false;
     std::set<wstring> known;
+    // Headlines waiting for the local model, and those it has worded in English.
+    struct Waiting {wstring url;WireStory story;int tries=0;};
+    vector<Waiting> waiting,translating;
+    std::map<wstring,wstring> translated; // By link.
+    std::future<std::string> translateTask;
+    Tick translateDue=0;
+    bool translateStep(const Config& c,bool visible);
     bool settled=false;ULONGLONG began=0;
     std::future<vector<WireGate>> gateTask;
     std::future<vector<WireSearch>> searchTask;
