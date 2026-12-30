@@ -315,8 +315,9 @@ public:
     void ScaleTransform(float x,float y){CGContextScaleCTM(c,x,y);}
     void RotateTransform(float degrees){CGContextRotateCTM(c,degrees*M_PI/180);}
     int TransformPoints(int,int,PointF* p,int n){
+        auto ctm=CGContextGetCTM(c); // Counts upward. Give the usual top-down numbers.
         for(int i=0;i<n;++i){
-            auto q=CGContextConvertPointToDeviceSpace(c,p[i]);
+            auto q=CGPointApplyAffineTransform(p[i],ctm);
             p[i]=PointF(q.x,height-q.y);
         }
         return Ok;

@@ -63,7 +63,7 @@ std::string utf8(std::wstring_view);
 std::wstring wide(std::string_view);
 std::string path(std::wstring_view);
 bool writeFile(const std::wstring&,const std::string&);
-std::string download(const wchar_t*,const std::wstring&,size_t,bool,unsigned*,bool quick=false);
+std::string download(const wchar_t*,const std::wstring&,size_t,bool,unsigned*,bool quick=false,bool follow=false);
 std::wstring language(const std::wstring&);
 std::wstring decompose(const std::wstring&);
 std::vector<uint32_t> radarImage(const std::string&);

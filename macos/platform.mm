@@ -139,19 +139,28 @@ std::string loopback(int port,const wchar_t* path){
     hud::recordReceipt(L"local",path,result.body.size());
     return std::move(result.body);
 }
-std::string download(const wchar_t* host,const std::wstring& suffix,size_t limit,bool schedule,unsigned* retry,bool quick){
+std::string download(const wchar_t* host,const std::wstring& suffix,size_t limit,bool schedule,unsigned* retry,bool quick,bool follow){
     if(offline())return {};
-    // Keep the same provider allowlist, timeout bounds and no-redirect rule.
+    // Keep the same provider allowlist, timeout bounds and redirect rule: only
+    // the feeds that ask for it may be sent elsewhere, and only over HTTPS.
     auto url="https://"+utf8(host)+utf8(suffix);
     Response response{limit,{}};
     auto curl=curl_easy_init();
     if(!curl)return {};
     curl_easy_setopt(curl,CURLOPT_URL,url.c_str());
     curl_easy_setopt(curl,CURLOPT_USERAGENT,utf8(L"INT-RELAY/" APP_VERSION).c_str());
-    curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,0L);
+    curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,follow?1L:0L);
+    curl_easy_setopt(curl,CURLOPT_MAXREDIRS,5L);
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    curl_easy_setopt(curl,CURLOPT_REDIR_PROTOCOLS,long(CURLPROTO_HTTPS)); // The newer name is missing on macOS 13.
+#pragma clang diagnostic pop
     curl_easy_setopt(curl,CURLOPT_NOSIGNAL,1L);
     curl_easy_setopt(curl,CURLOPT_CONNECTTIMEOUT,quick?2L:5L);
-    curl_easy_setopt(curl,CURLOPT_TIMEOUT,quick?4L:schedule?45L:limit>4000000?35L:12L);
+    // As on Windows, a slow reply may finish as long as data keeps coming.
+    const long idle=schedule?45L:limit>4000000?35L:12L;
+    curl_easy_setopt(curl,CURLOPT_TIMEOUT,quick?4L:idle*2);
+    if(!quick){curl_easy_setopt(curl,CURLOPT_LOW_SPEED_LIMIT,1L);curl_easy_setopt(curl,CURLOPT_LOW_SPEED_TIME,idle);}
     curl_easy_setopt(curl,CURLOPT_ACCEPT_ENCODING,"gzip");
     curl_easy_setopt(curl,CURLOPT_WRITEFUNCTION,Response::append);
     curl_easy_setopt(curl,CURLOPT_WRITEDATA,&response);

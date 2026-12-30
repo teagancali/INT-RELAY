@@ -734,7 +734,7 @@ static string download(const wchar_t* host,const wstring& path,bool schedule=fal
     const size_t limit=cap?cap:orbit?8*1024*1024:marine?4*1024*1024:schedule?3*1024*1024:retrySeconds?1024*1024:262144;
 #ifdef __APPLE__
     unsigned retry=0;
-    auto data=mac::download(host,path,limit,schedule,&retry,quick);
+    auto data=mac::download(host,path,limit,schedule,&retry,quick,follow);
     if(retry){
         if(retrySeconds)*retrySeconds=retry;
         std::lock_guard<std::mutex> lock(gate);
