@@ -36,7 +36,7 @@ INT RELAY is a free, open source Windows program built for optimal passive situa
 
 ### 🎛️ Dashboard
 
-![Dashboard filled with weather, radar, space, news, ship, flight restriction and solar panels](images/dashboard.png)
+![Dashboard filled with weather, radar, space, news, ship, flight restriction and solar panels](images/dashboard-full.png)
 
 - **Make it yours.** Drag and resize panels, and they snap together. Lock the layout when you like it.
 - **Save several layouts** and switch between them with a click.
