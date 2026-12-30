@@ -17,8 +17,7 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 **[Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0-mac.zip)**
 
-**New:** watch alerts, map tools, live prediction odds and optional on-device AI.<br>
-**[Try the Mac test build](https://github.com/teagancali/INT-RELAY/releases/download/mac-preview-1/INT-RELAY-0.7.0-mac.zip)** · [What's new](#whats-new)
+**Coming soon:** watch alerts, map tools, live prediction odds and optional on-device AI. [See what's new](#whats-new)
 
 [Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](docs/CHANGELOG.md)
 
@@ -30,7 +29,7 @@ INT RELAY is a free, open source program built for optimal passive situation mon
 
 ## What's new
 
-These are in the **[Mac test build](https://github.com/teagancali/INT-RELAY/releases/download/mac-preview-1/INT-RELAY-0.7.0-mac.zip)** (Apple silicon, macOS 13 or later), not yet in the 0.7.0 downloads above. A Windows release will follow once it has been tried on a PC.
+These are coming in the next release, for Mac and Windows. They are not in the 0.7.0 downloads above.
 
 | | |
 | --- | --- |
