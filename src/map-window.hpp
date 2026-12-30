@@ -128,6 +128,9 @@ private:
     void layoutChips();
     void useStep(const std::vector<int>& on,int density);
     void openLayout(size_t index);
+public:
+    void editSaver();
+private:
     void openPlace(size_t index);
     static LRESULT CALLBACK nameControl(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
     void beginNaming(Naming what,const wstring& text,const wchar_t* hint);

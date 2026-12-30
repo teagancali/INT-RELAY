@@ -150,6 +150,7 @@ int runPreview(HINSTANCE module,HWND parent){
     auto& c=preview.config;
     if(!loadConfig(settingsPath(false),c))loadConfig(settingsPath(true),c);
     c=c.saverView();
+    c.dashboard=false;c.skin=Skin::Default;c.color=RGB(239,238,240);
     c.fullMap=false; // The tiny Control Panel sample uses sky readings only.
     c.setAllReadings(false);
     for(auto id:{StarChart,Planets,Moon,Sun})c.setReading(id,true);

@@ -2,6 +2,14 @@
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and add an entry here.
 
+## 0.6.0 (2026-12-29)
+
+- The screen saver now looks like your Dashboard, with world clocks along the top. It can follow your Dashboard, use any saved layout, or have its own
+- Screen saver settings: pick the style, choose or edit its layout, and turn the clocks or motion off
+- The mirrored reflection under the map and screen saver is gone
+- The desktop widget can show the readings from any saved layout
+- INT RELAY checks GitHub for a newer version when it opens, and the Update button in Settings installs it. Your settings and layouts are kept. You can turn the check off on the About page
+
 ## 0.5.1 (2026-12-29)
 
 - New copies open with a complete Dashboard, saved as "Default". Change it and save your own with +
@@ -20,5 +28,5 @@ First numbered version. Built on NORAD@home 1.30.0, with these changes:
 - Local, world, conflict and cyber news from known outlets, with a feed editor
 - Lightning, night mode, full view and a true black background
 - A welcome screen that asks for your home base, and a quick tour (File menu)
-- Lower processor use, and the Mac version and old updater removed
+- Lower processor use, and the Mac version and original updater removed
 - INT RELAY name and icon, its own version number and an About page

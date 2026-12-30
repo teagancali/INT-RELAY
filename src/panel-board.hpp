@@ -241,6 +241,18 @@ struct PanelBoard {
         return false;
     }
 
+    // The same arrangement and the same readings.
+    bool matches(const Step& s,const Config& c) const{
+        auto on=s.on;
+        std::sort(on.begin(),on.end());
+        if(differs(s) || (!on.empty() && on!=readingsOn(c)))return false;
+        if(!tiles.empty())return true;
+        // Not on screen: compare what is saved.
+        return saved.size()<=s.slots.size() && std::all_of(saved.begin(),saved.end(),[&](const panelGrid::Slot& a){
+            return std::any_of(s.slots.begin(),s.slots.end(),[&](const panelGrid::Slot& o){
+                return o.key==a.key && o.x==a.x && o.y==a.y && o.w==a.w;});});
+    }
+
     // ---- Geometry ----
     double unit() const{return double(width)/std::max(1,columns);}
     double row() const{return unit()/panelGrid::rowsPerColumn;}

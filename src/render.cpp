@@ -61,7 +61,7 @@ void MotionLayer::Track::map(float sx,float sy,float dx,float dy){
 
 namespace {
 // Invert the wall sampler for the handful of animated vertices. Static
-// maps, labels, bloom and floor reflections remain in the cached frame.
+// maps, labels, and bloom remain in the cached frame.
 PointF onWall(float x,float y,int width,int height){
     float target=(2*x+1)/width-1,u=target;
     for(int i=0;i<3;++i)u=target/(1+.045f*(1-u*u));

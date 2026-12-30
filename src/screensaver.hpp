@@ -7,6 +7,20 @@ namespace Gdiplus { class Graphics; }
 namespace hud {
 constexpr UINT exitSaverMsg=WM_APP+28;
 
+// Saved Dashboard layouts, by name.
+vector<wstring> layoutNames();
+vector<int> layoutReadings(const wstring& name);
+// Switch exactly these readings on. An empty list changes nothing.
+inline void showReadings(Config& c,const vector<int>& on){
+    if(on.empty())return;
+    for(int i=0;i<ReadingEnd;++i){
+        auto id=Metric(i);
+        if(i==Count || i==EndMetric || mapOnly(id))continue;
+        bool want=std::find(on.begin(),on.end(),i)!=on.end();
+        if(c.readingOn(id)!=want)c.setReading(id,want);
+    }
+}
+
 // Only the final pixels and their animated accents cross threads.
 struct SaverImage {
     int width=0,height=0,brightness=100;
@@ -20,6 +34,7 @@ struct SaverImage {
     void present(HDC dc,const RECT& display,Tick now);
 };
 
+struct SaverBoard;
 // Keep layout history, cached maps and GDI handles with the renderer.
 struct SaverFrame : SaverImage {
     bool widget=false;
@@ -46,6 +61,14 @@ struct SaverFrame : SaverImage {
     Panel chooseFeature(const Model& model,const Config& settings,Tick utc);
     vector<uint32_t> flat,blur,soft;
     static Grid gridFor(int width,int height);
+    // The Dashboard style: real panels at their own places, on black.
+    std::shared_ptr<SaverBoard> board;
+    bool onBoard=false;
+    int dpi=96;
+    static Grid boardGrid(const Config& settings);
+    bool renderBoard(const Model& model,const Config& settings,Tick utc);
+    bool boardMoving() const;
+    void tickBoard(); // One frame of the accents and fades.
     bool render(Model& model,const Config& settings,int w,int h,Tick utc,Tick now=GetTickCount64());
 };
 
@@ -85,7 +108,11 @@ struct ScreenSaver {
     SaverImage image;
     std::unique_ptr<SaverRenderer> renderer;
     COLORREF background=0;
-    bool open(HWND host,const RECT& work,Model& model,bool hidden,const SaverStyle& style);
+    // Readings of the chosen layout, looked up once before opening.
+    vector<int> readings;
+    void choose(const Config& config);
+    Config view(const Config& config) const;
+    bool open(HWND host,const RECT& work,Model& model,bool hidden,const Config& settings);
     void close(Model& model);
     void update(const Model& model,const Config& settings);
     void presentNext();

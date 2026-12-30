@@ -1,5 +1,6 @@
 #include "instruments.hpp"
 #include "saved-font.hpp"
+#include "updater.hpp"
 #include "desktop.hpp"
 #include "desktop-links.hpp"
 #include "screensaver.hpp"
@@ -97,7 +98,17 @@ struct App {
     bool beforeMapHidden=false,wasWindowed=false;
     bool mapping() const {return monitor.window && !saver.window;}
     bool readingWindow() const {return mapping() && monitor.readings;}
-    Config activeView() const {return saver.window?config.saverView():mapping()?monitor.selection(config):config.active();}
+    Config activeView() const {return saver.window?saver.view(config):mapping()?monitor.selection(config):hudView();}
+    // The widget can show the readings of a saved layout instead of the
+    // ones that are switched on for the Dashboard.
+    vector<int> widgetReadings;
+    void loadWidget(){widgetReadings=layoutReadings(config.layout);}
+    Config hudView() const {
+        if(widgetReadings.empty())return config.active();
+        auto c=config;
+        showReadings(c,widgetReadings);
+        return c.active();
+    }
     // Keep per-city deadlines when a user switches back and forth. Only the
     // selected city's last response and attempt time are persisted.
     std::map<std::pair<double,double>,WeatherCache> forecasts;
@@ -192,7 +203,7 @@ struct App {
             if(model.layout.grid.columns==grid.columns && model.layout.grid.rows==grid.rows)
                 grid.stacks=model.layout.grid.stacks;
             model.layout.grid=grid;
-            model.arrange(config.active());
+            model.arrange(hudView());
             workArea=a;
             edgeMargin=MulDiv(config.margin,target.dpi,96);
             auto dest=anchor(workArea,grid.width(),grid.height(),config.corner,edgeMargin);
@@ -348,7 +359,7 @@ struct App {
             if(widget.submit(host,model,view,screen.grid))return;
         }
         if(hidden||!screen.pixels)return;
-        const auto active=config.active();
+        const auto active=hudView();
         Grid next=screen.grid;
         next.pack(model,active);
         // A changed footprint needs one complete frame before the per-reading
@@ -788,6 +799,7 @@ struct App {
     }
     void change(){
         dirty=true;SetTimer(host,SaveSoon,400,nullptr);
+        loadWidget();
         if(mode==SaverCommand::Configure)return;
         tip();
         if(config.windowed!=wasWindowed){
@@ -809,7 +821,7 @@ struct App {
             monitor.refresh();web(true);update();
             return;
         }
-        const auto active=config.active();
+        const auto active=hudView();
         const bool switched=activeMode!=active.mode;
         if(switched){board.requested=Count;model.layout.preview=Count;}
         if(switched && active.mode==TrafficMode && active.on(Aircraft))
@@ -825,11 +837,11 @@ struct App {
         activeMask=active.mask;activeMusic=active.nowPlaying;activeMode=active.mode;
     }
     void showHud(){
-        hidden=false;
+        hidden=false;loadWidget();
         place();
         model.layout.settle(GetTickCount64());
         update();
-        worker.request(config.active(),displayId);
+        worker.request(hudView(),displayId);
     }
     static INT_PTR CALLBACK packetProc(HWND dialog,UINT msg,WPARAM wp,LPARAM lp){
         if(msg==WM_INITDIALOG){
@@ -885,13 +897,36 @@ struct App {
         SendDlgItemMessageW(packetWindow,101,EM_SETSEL,0,0);
         pollPackets();
     }
+    // Look once after launch and then daily. The offer waits until the window
+    // is in front of someone, and each version is offered only once.
+    std::future<wstring> updateTask;
+    Tick updateCheck=GetTickCount64()+8000;
+    void pollUpdate(){
+        const auto now=GetTickCount64();
+        if(ready(updateTask)){
+            settings.newVersion=updateTask.get();
+            if(settings.window && !settings.newVersion.empty() &&
+               (settings.tab==Settings::GeneralPage || settings.tab==Settings::AboutPage))settings.build();
+        }
+        if(config.checkUpdates && now>=updateCheck && !updateTask.valid()){
+            updateCheck=now+24*3600*1000;
+            updateTask=std::async(std::launch::async,update::newer);
+        }
+        const auto front=GetForegroundWindow();
+        if(!config.checkUpdates || settings.newVersion.empty() || settings.newVersion==config.updateAsked || config.firstRun ||
+           saver.window || !monitor.window || front!=monitor.window)return;
+        config.updateAsked=settings.newVersion;
+        dirty=true;SetTimer(host,SaveSoon,400,nullptr);
+        PostMessageW(host,updateMsg,0,0);
+    }
     void startSaver(){
-        auto view=config.saverView();
+        saver.choose(config);
+        auto view=saver.view(config);
         auto list=screens();
         if(list.empty())return;
         auto target=list.front();
         for(auto& item:list)if(item.id==view.monitor)target=item;
-        if(!saver.open(host,target.work,model,hidden,view.saverStyle()))return;
+        if(!saver.open(host,target.work,model,hidden,view))return;
         displayId=target.id;
         if(mode==SaverCommand::Configure)worker.start(host);
         widget.reset();
@@ -1089,6 +1124,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             }
             if(a.mode==SaverCommand::Tray){
                 a.pollPackets();
+                a.pollUpdate();
                 if(!a.icon)a.addIcon();
                 if(!a.hud)a.place();
             }
@@ -1097,7 +1133,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             if(a.mapping() && !a.monitor.readings){a.update();return 0;}
             // The clock row keeps ticking even when the desktop has no readings.
             if(!a.hidden && a.config.anyReading())a.worker.request(a.activeView(),a.displayId);
-            else if(a.saver.window)a.saver.update(a.model,a.config.saverView());
+            else if(a.saver.window)a.saver.update(a.model,a.activeView());
         }else if(wp==SaveSoon)a.save();
         else if(wp==Fade)a.frame();
         else if(wp==Reveal)a.reveal();
@@ -1245,8 +1281,16 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case creditsMsg:a.showCredits();return 0;
     case testSaverMsg:a.startSaver();return 0;
+    case updateMsg:
+        if(a.monitor.window)update::show(a.monitor.window,hwnd,a.config,true);
+        return 0;
+    case editSaverMsg:
+        if(a.mode!=SaverCommand::Tray || !a.openMap())return 0;
+        a.monitor.editSaver();
+        SetForegroundWindow(a.monitor.window);
+        return 0;
     case previewMsg:if(a.mode==SaverCommand::Tray)a.preview(Metric(wp));return 0;
-    case shuffleMsg:a.model.shuffleOnce(a.config.active());a.draw(true);return 0;
+    case shuffleMsg:a.model.shuffleOnce(a.hudView());a.draw(true);return 0;
     case searchMsg:
         if(!a.cityTask.valid())
             a.cityTask=std::async(std::launch::async,searchPlaces,a.settings.lookup.query,a.config.language);
@@ -1323,12 +1367,15 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
     if(!CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,tray?L"NORAD@home tray":L"",
                         WS_POPUP,0,0,0,0,nullptr,nullptr,module,&a))return 1;
     if(configure){
+        a.settings.panelOnly=true;
         a.settings.open(a.host,a.config,true,command.parent);
         if(!a.settings.window)return 1;
         a.settings.tab=Settings::SaverPage;
         a.settings.build();
     }else{
-        const auto active=tray?a.config.active():a.config.saverView();
+        a.loadWidget();
+        a.saver.choose(a.config);
+        const auto active=tray?a.hudView():a.saver.view(a.config);
         if(tray){
             wc.lpszClassName=hudName;wc.lpfnWndProc=hudProc;
             if(!RegisterClassW(&wc))return 1;
@@ -1345,7 +1392,7 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
             for(const auto& item:list)if(item.id==active.monitor)target=item;
             a.displayId=target.id;
             a.workArea=target.work;
-            if(!a.saver.open(a.host,a.workArea,a.model,false,active.saverStyle()))return 1;
+            if(!a.saver.open(a.host,a.workArea,a.model,false,active))return 1;
             BOOL motion=TRUE;
             SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&motion,0);
             a.saver.liveMotion=motion && active.animate;
@@ -1360,6 +1407,7 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
         if(tray && (wcsstr(args,L"--settings")||!a.icon))a.settings.open(a.host,a.config);
     }
     SetTimer(a.host,OneSecond,1000,nullptr);
+    if(tray)update::restarted(args);
     MSG msg{};
     while((!configure || a.settings.window) && GetMessageW(&msg,nullptr,0,0)>0){
         if(msg.message==WM_KEYDOWN && a.settings.readingList && IsChild(a.settings.readingList,msg.hwnd)){
@@ -1423,5 +1471,5 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR args,int){
     hud::savedFonts().clear();
     Gdiplus::GdiplusShutdown(token);
     if(single)CloseHandle(single);
-    return code;
+    return hud::update::finish(code);
 }

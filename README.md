@@ -59,7 +59,7 @@ See what people are betting on Polymarket about conflict, politics and the econo
 
 ### 🖥️ Screen saver, widget and night mode
 
-- **Screen saver** with world clocks and live panels.
+- **Screen saver** that matches your Dashboard, with world clocks along the top. Give it its own layout, or switch to a full size map or the classic wall.
 - **Desktop widget** that keeps your chosen readings on the desktop.
 - **Eight skins,** or [make your own](SKINS.md).
 - **Night mode** dims the screen, and can start by itself at sunset.
@@ -72,13 +72,15 @@ See what people are betting on Polymarket about conflict, politics and the econo
 
 <img src="images/welcome.png" width="440" alt="Welcome window asking for your home base">
 
-**To update,** quit the app, then replace `INT RELAY.exe` and `INT RELAY.scr` with the new ones. Leave your other files in place to keep your settings and layouts.
+**To update,** choose **Update** in Settings. INT RELAY checks GitHub for a newer version when it opens, checks that the download is intact, and keeps your settings and layouts. You can turn the check off under **Settings → About**.
+
+Versions before 0.6.0 have no Update button. Quit the app, then replace `INT RELAY.exe` and `INT RELAY.scr` with the new ones, and leave your other files in place.
 
 **On a Mac?** There is no Mac version yet. The [Mac build notes](MAC-NOTES.md) cover the plan.
 
 ### Your privacy
 
-Your settings are saved on your PC. To get nearby results, the app sends your chosen location or map area to the data services it uses. The [instrument guide](INSTRUMENTS.md#privacy-and-optional-inputs) explains what is sent and when.
+Your settings are saved on your PC. To get nearby results, the app sends your chosen location or map area to the data services it uses. The [instrument guide](INSTRUMENTS.md#privacy-and-optional-inputs) explains what is sent and when. The update check asks GitHub for the latest version number and sends nothing about you or your settings.
 
 ### Good to know
 

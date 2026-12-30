@@ -200,13 +200,7 @@ void MapWindow::useStep(const std::vector<int>& on,int wanted){
     if(wanted>=10 && wanted<=maxDensity)panelDensity=wanted;
     edit([on,value=panelDensity](Config& c){
         c.panelDensity=value;
-        if(on.empty())return;
-        for(int i=0;i<ReadingEnd;++i){
-            auto id=Metric(i);
-            if(i==Count || i==EndMetric || mapOnly(id))continue;
-            bool want=std::find(on.begin(),on.end(),i)!=on.end();
-            if(c.readingOn(id)!=want)c.setReading(id,want);
-        }
+        showReadings(c,on);
     },true);
 }
 void MapWindow::openLayout(size_t index){
@@ -215,6 +209,38 @@ void MapWindow::openLayout(size_t index){
     board->apply(chosen.step,*prefs);
     edit([name=chosen.name](Config& c){c.panelLayout=name;});
     useStep(chosen.step.on,chosen.step.density);
+}
+// Settings asked to arrange the screen saver. It gets a layout of its own, so
+// the Dashboard someone has built up is still there under its name.
+void MapWindow::editSaver(){
+    if(!window || !prefs)return;
+    if(news || !readings)act(ReadingsPage);
+    if(!board)board=std::make_shared<PanelBoard>();
+    const wstring name=saverLayoutName;
+    if(prefs->panelLayout!=name || !board->layout(name)){
+        auto now=board->current(*prefs);
+        if(now.slots.empty() || now.columns<8){notice=L"The Dashboard is still loading. Try again in a moment.";return;}
+        auto open=board->layout(prefs->panelLayout);
+        const bool kept=open && board->matches(open->step,*prefs),fresh=!board->layout(name);
+        if(board->layouts.size()+!kept+fresh>PanelBoard::maxLayouts){notice=L"Delete a layout first. 10 is the most.";return;}
+        if(!kept){
+            wstring spare=L"My Dashboard";
+            for(int i=2;board->layout(spare);++i)spare=L"My Dashboard "+std::to_wstring(i);
+            board->layouts.push_back({spare,now});
+        }
+        if(fresh){
+            auto source=board->layout(prefs->screenSaver.layout);
+            auto step=source?source->step:now;
+            board->layouts.push_back({name,std::move(step)});
+        }
+        if((!kept || fresh) && !board->saveLayouts()){notice=L"Could not save that layout";return;}
+        for(size_t i=0;i<board->layouts.size();++i)if(board->layouts[i].name==name){openLayout(i);break;}
+    }
+    edit([name](Config& c){
+        c.panelsLocked=false;
+        c.screenSaver.dashboard=true;c.screenSaver.fullMap=false;c.screenSaver.layout=name;
+    },true);
+    notice=L"Editing the screen saver. Changes save by themselves.";
 }
 void MapWindow::openPlace(size_t index){
     if(index>=prefs->places.size())return;
@@ -267,7 +293,9 @@ void MapWindow::endNaming(bool accept){
         if(board && index<board->layouts.size() && (!board->layout(name) || board->layouts[index].name==name)){
             auto before=std::exchange(board->layouts[index].name,name);
             board->saveLayouts();
-            edit([before,name](Config& c){if(c.panelLayout==before)c.panelLayout=name;},true);
+            edit([before,name](Config& c){
+                for(auto* used:{&c.panelLayout,&c.screenSaver.layout,&c.layout})if(*used==before)*used=name;
+            },true);
         }else notice=L"That name is already used";
         break;
     case NewView:{

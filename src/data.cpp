@@ -205,6 +205,8 @@ static void loadDisplay(const Json& obj,DisplayOptions& c,int initialScale){
     c.switchSeconds=match==std::end(switchIntervals)?defaultSwitchSeconds:*match;
     c.monitor=str(obj,"monitor");
     flag("shuffle",c.shuffle);flag("animate",c.animate);
+    flag("dashboard",c.dashboard);flag("clocks",c.clocks);
+    c.layout=str(obj,"layout");
     c.fullMap=obj.get("fullMap").is<bool>() && obj.get("fullMap").get<bool>();
     c.mapHighlights=integer("mapHighlights",int(mapHighlightLimit),1,int(mapFeedLimit));
 }
@@ -248,6 +250,7 @@ bool loadConfig(const wstring& path, Config& c){
         // Import the previous monitor, brightness and timing without coupling
         // a first-time screen saver selection to the desktop skin.
         c.screenSaver=c;
+        c.screenSaver.dashboard=true;c.screenSaver.layout.clear();
         c.screenSaver.scale=defaultSaverScale;
         if(c.skin!=Skin::Quasar){
             c.screenSaver.skin=Skin::Quasar;
@@ -306,6 +309,7 @@ bool loadConfig(const wstring& path, Config& c){
     flag("blackMap",c.blackMap);flag("tidyMap",c.tidyMap);flag("mapLog",c.mapLog);flag("openNews",c.openNews);flag("militaryMap",c.militaryMap);flag("storyIndex",c.storyIndex);
     c.wireOff=longText(obj,"wireOff");
     flag("nightMode",c.nightMode);flag("nightAuto",c.nightAuto);flag("nightRed",c.nightRed);
+    flag("checkUpdates",c.checkUpdates);c.updateAsked=str(obj,"updateAsked");
     c.panelLayout=str(obj,"panelLayout");
     if(obj.get("places").is<picojson::array>()){
         c.places.clear();
@@ -444,6 +448,8 @@ static void saveDisplay(picojson::object& obj,const DisplayOptions& c){
     obj["monitor"]=Json(utf8(c.monitor));obj["shuffle"]=Json(c.shuffle);
     obj["animate"]=Json(c.animate);obj["fullMap"]=Json(c.fullMap);
     obj["mapHighlights"]=Json(double(c.mapStopLimit()));
+    obj["dashboard"]=Json(c.dashboard);obj["clocks"]=Json(c.clocks);
+    obj["layout"]=Json(utf8(c.layout));
 }
 
 bool saveConfig(const wstring& path,const Config& c){
@@ -486,6 +492,7 @@ bool saveConfig(const wstring& path,const Config& c){
     obj["blackMap"]=Json(c.blackMap);obj["tidyMap"]=Json(c.tidyMap);obj["mapLog"]=Json(c.mapLog);obj["openNews"]=Json(c.openNews);
     obj["wireOff"]=Json(utf8(c.wireOff));
     obj["nightMode"]=Json(c.nightMode);obj["nightAuto"]=Json(c.nightAuto);obj["nightRed"]=Json(c.nightRed);
+    obj["checkUpdates"]=Json(c.checkUpdates);obj["updateAsked"]=Json(utf8(c.updateAsked));
     obj["panelLayout"]=Json(utf8(c.panelLayout));
     auto place=[](picojson::object& item,const Place& p){
         if(!p.valid())return;

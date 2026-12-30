@@ -216,6 +216,9 @@ void MapWindow::submit(const Model& model,const Config& active){
         // Keep the arrangement from before named layouts existed as the first one.
         if(board->layouts.empty() && !board->saved.empty() && prefs->panelLayout.empty() && !board->stale &&
            board->store(L"My layout",*prefs))edit([](Config& c){c.panelLayout=L"My layout";});
+        // The screen saver's own layout has no Save step.
+        if(prefs->panelLayout==saverLayoutName && !pendingEdit && !board->stale && !board->gesture())
+            if(auto item=board->layout(saverLayoutName);item && !board->matches(item->step,*prefs))board->store(saverLayoutName,*prefs);
         layoutChips();
         if(board->hasTitles())SetTimer(window,4,40,nullptr);
         else KillTimer(window,4);

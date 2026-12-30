@@ -1,6 +1,6 @@
 # Make an INT RELAY skin
 
-Choose **Settings → Widget → Skin** for the desktop and **Settings → Screen Saver → Skin** for the screen saver. Use **Test** to see the screen saver full screen. Map and Dashboard use their own neutral theme. All eight designs are included with the app. **Default** keeps the original HUD. **Evangelion** is the working example of a JSON skin, with original vector graphics and typography inspired by [sudoStef’s reference compilation](https://www.youtube.com/watch?v=k0oQr7ZVtBQ).
+Choose **Settings → Widget → Skin** for the desktop and **Settings → Screen Saver → Skin** for the screen saver. The screen saver uses a skin when its style is **Full size map** or **Classic wall**. Use **Test** to see it full screen. Map and Dashboard use their own neutral theme. All eight designs are included with the app. **Default** keeps the original HUD. **Evangelion** is the working example of a JSON skin, with original vector graphics and typography inspired by [sudoStef’s reference compilation](https://www.youtube.com/watch?v=k0oQr7ZVtBQ).
 
 ## Try a change
 

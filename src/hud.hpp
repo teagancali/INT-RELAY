@@ -355,6 +355,10 @@ struct DisplayOptions {
     COLORREF color=orange;
     int brightness=100,scale=defaultScale,switchSeconds=defaultSwitchSeconds;
     bool shuffle=false,animate=true,fullMap=false;
+    // The screen saver as the Dashboard, on a layout of its own if one is
+    // named. The widget uses the name only for which readings it shows.
+    bool dashboard=false,clocks=true;
+    wstring layout;
     wstring monitor;
     int mapHighlights=int(mapHighlightLimit);
     size_t mapStopLimit() const {return size_t(std::clamp(mapHighlights,1,int(mapFeedLimit)));}
@@ -367,6 +371,7 @@ struct Config : DisplayOptions {
         style.scale=defaultSaverScale;
         style.skin=Skin::Quasar;
         style.color=style.skinPrimary();
+        style.dashboard=true;
         return style;
     }();
     // Share readings and location. Only presentation changes on entering the saver.
@@ -418,6 +423,8 @@ struct Config : DisplayOptions {
     bool openNews=false; // The News page was the last one open.
     wstring wireOff; // Its feeds that are switched off, one address on each line.
     bool nightMode=false,nightAuto=false,nightRed=false;
+    bool checkUpdates=true; // Look for a newer release when the app opens.
+    wstring updateAsked; // The version already offered at launch. Settings still has it.
     wstring panelLayout; // Name of the layout last opened.
     vector<SavedPlace> places;
     bool firstRun=false; // No settings file yet. The welcome screen asks for a home base.
@@ -1318,7 +1325,10 @@ RECT anchor(RECT work,int width,int height,int corner,int margin);
 inline RECT anchor(RECT work,int size,int corner,int margin){return anchor(work,size,size,corner,margin);}
 vector<Screen> screens();
 
-constexpr UINT creditsMsg=WM_APP+27,changedMsg=WM_APP+20, searchMsg=WM_APP+21, previewMsg=WM_APP+24, shuffleMsg=WM_APP+25, testSaverMsg=WM_APP+26;
+constexpr UINT creditsMsg=WM_APP+27,changedMsg=WM_APP+20, searchMsg=WM_APP+21, previewMsg=WM_APP+24, shuffleMsg=WM_APP+25, testSaverMsg=WM_APP+26, editSaverMsg=WM_APP+32, updateMsg=WM_APP+34;
+// The layout that Settings makes for the screen saver. Changes to it on the
+// Dashboard are kept as they happen.
+inline constexpr wchar_t saverLayoutName[]=L"Screen saver";
 struct PlaceSearch {
     wstring query,notice;
     vector<Place> results;
@@ -1340,6 +1350,8 @@ struct Settings {
     Config* cfg=nullptr;
     StartupShortcut startup;
     bool runAtStartup=false;
+    wstring newVersion; // Found at launch, for the Update buttons.
+    bool panelOnly=false; // Opened from Windows, without the map window.
     wstring status,launchStatus,aircraftStatus,satelliteStatus,marineStatus;
     SYSTEMTIME forecastTime{};
     PlaceSearch lookup;

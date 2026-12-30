@@ -946,7 +946,7 @@ void FullMapView::resize(int w,int h,int stripCount,int cell,bool multipleRows){
     left=int(w*.027f);
     top=int(h*.114f+(bars?stripHeight+2*unit:0));
     mapWidth=std::max(8,int((w-2*left-198*unit)/2)*2);
-    mapHeight=std::max(8,int((h*.904f-top)/2)*2);
+    mapHeight=std::max(8,int((h*.972f-top)/2)*2);
     header.resize(size_t(w)*top);
 }
 
@@ -3306,7 +3306,7 @@ static void terrainRows(const FullMapView& v,vector<uint32_t>& dst,int first,int
     }
 }
 // Split only the independent raster rows. Text, contacts and the final
-// reflection are still drawn once, after every band has finished.
+// brightness are still drawn once, after every band has finished.
 static void terrain(const FullMapView& view,vector<uint32_t>& pixels){
     constexpr int bands=4;
     if(view.mapWidth*view.mapHeight<1500000){
@@ -3570,18 +3570,8 @@ void FullMapView::paint(vector<uint32_t>& pixels,Tick now,MapPicks* picks){
     // atlas only after the live frame releases its drawing context, leaving
     // the interval before presentation free for the projection worker.
     if(!windowed && (!isScene(featured) || (!isScene(upcoming[0]) && upcoming[0]!=Count)))prepareTerrain(true);
-    // Keep a dim, compressed floor reflection below the map, with no
-    // reserved row of panels. Use packed channels to avoid a second bitmap.
-    int floor=(widget||windowed)?height:top+mapHeight+int(height*.022f);
-    for(int y=floor;y<height;++y){
-        int row=top+mapHeight-1-2*(y-floor);
-        if(row<top)break;
-        unsigned alpha=unsigned(88.*(height-y-1)/std::max(1,height-floor-1));
-        for(int x=0;x<width;++x){
-            uint32_t p=pixels[size_t(row)*width+x];
-            pixels[size_t(y)*width+x]=mixRgb(bg,p,alpha);
-        }
-    }
+    // Nothing but the background below the map.
+    if(!widget && !windowed)std::fill(pixels.begin()+size_t(top+mapHeight)*width,pixels.end(),0xff000000u|bg);
     if(widget && !terminal){
         // UpdateLayeredWindow requires premultiplied BGRA. Keep the
         // desktop visible through the plot, with clear space around it.

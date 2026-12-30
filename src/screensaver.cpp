@@ -12,6 +12,7 @@
 #include <mutex>
 #include <thread>
 #include "night.hpp"
+#include "panel-board.hpp"
 
 namespace hud {
 using namespace Gdiplus;
@@ -369,27 +370,8 @@ WallEdges compose(SaverFrame& f,const Model& m,const Config& config,const Panel&
     return {top,floor};
 }
 
-// Quasar keeps straight axes. Sample the already dimmed frame in pairs so
-// thin rules survive vertical compression without a second full-size bitmap.
-void reflectQuasar(SaverFrame& frame,WallEdges edges,unsigned background){
-    const int w=frame.width,h=frame.height;
-    const int bottom=std::min(h,int(std::ceil(edges.bottom)));
-    const int floor=std::max(bottom,int(std::round(edges.floor)));
-    const int rows=std::min({h-floor,int(.115f*h),bottom/2});
-    for(int y=0;y<rows;y++){
-        const float fade=1-y/float(rows);
-        const unsigned strength=unsigned(165*fade*(.42f+.58f*fade));
-        auto* dst=frame.pixels.data()+size_t(floor+y)*w;
-        const auto* src=frame.pixels.data()+size_t(bottom-2-2*y)*w;
-        for(int x=0;x<w;x++){
-            unsigned mirror=mixRgb(src[x],src[x+w],128);
-            dst[x]=0xff000000u|mixRgb(background,mirror,strength);
-        }
-    }
-}
-
-// Downsample the light field before blurring. The same small texture
-// supplies the diffuse glow and the softer, vertically compressed reflection.
+// Downsample the light field before blurring. The small texture supplies
+// the diffuse glow.
 void bloom(SaverFrame& f,unsigned background){
     int w=f.width/4,h=f.height/4;
     auto& a=f.blur;auto& b=f.soft;
@@ -462,7 +444,6 @@ void project(SaverFrame& f,int brightness,WallEdges edges,unsigned background,bo
         c.y=int((65536-c.dy)*h*.49);
     }
     // The gap is in wall space so it follows the curvature at both edges.
-    const int bottom=int(edges.bottom*256);
     const int floorY=int(edges.floor*256);
     const unsigned light=unsigned(std::clamp(brightness,20,100)*2.56+.5);
     for(int y=0;y<h;y++)for(int x=0;x<w;x++){
@@ -490,18 +471,6 @@ void project(SaverFrame& f,int brightness,WallEdges edges,unsigned background,bo
                     lit|=unsigned(std::clamp(v,0,255))<<shift;
                 }
                 color=mixRgb(background,lit,light);
-            }
-        }else{
-            float depth=(sy-floorY)/(h*256*.135f);
-            if(depth<1){
-                int rx=int((sx-w*128)/(1+.13*depth)+w*128);
-                int ry=bottom-int(h*256*.238f*depth);
-                unsigned diffuse=sample(f.blur.data(),w/4,std::clamp((rx-384)/4,0,(w/4-1)*256-1),(ry-384)/4);
-                unsigned detail=sample(f.flat.data(),w,rx,ry);
-                // Keep the near edge bright and legible. Scatter the light
-                // progressively and ease it into the backdrop toward the viewer.
-                auto mirror=mixRgb(detail,diffuse,unsigned(77+145*depth));
-                color=mixRgb(background,mirror,unsigned(light*.76f*(1-depth*depth)*(1-.68f*depth)));
             }
         }
         f.pixels[y*w+x]=color;
@@ -687,6 +656,8 @@ bool SaverFrame::render(Model& model,const Config& config,int w,int h,Tick utc,T
         if(bar.network)displayed.set(Adapter);
         if(bar.auxiliary!=Count)displayed.set(bar.auxiliary);
     };
+    onBoard=config.dashboard && !config.fullMap && !widget;
+    if(onBoard)return renderBoard(model,config,utc);
     if(config.fullMap){
         motion.clear();previous.clear();featured=Count;brightness=config.brightness;
         // A snapshot can still have strips from the previous selection.
@@ -791,7 +762,6 @@ bool SaverFrame::render(Model& model,const Config& config,int w,int h,Tick utc,T
         // motion layer should draw its sweeps in flat coordinates as well.
         unsigned light=unsigned(std::clamp(config.brightness,20,100)*2.56+.5);
         for(size_t i=0;i<flat.size();++i)pixels[i]=0xff000000u|mixRgb(bg,flat[i],light);
-        reflectQuasar(*this,edges,bg);
         brightness=-1;
         return true;
     }
@@ -799,6 +769,197 @@ bool SaverFrame::render(Model& model,const Config& config,int w,int h,Tick utc,T
     sharpen(*this,bg);
     project(*this,config.brightness,edges,bg,config.selectedSkin().aero);
     return true;
+}
+
+// ---- The Dashboard style ----
+vector<wstring> layoutNames(){
+    vector<wstring> names;
+    for(auto& item:PanelBoard().layouts)names.push_back(item.name);
+    return names;
+}
+vector<int> layoutReadings(const wstring& name){
+    if(name.empty())return {};
+    PanelBoard files;
+    auto item=files.layout(name);
+    return item?item->step.on:vector<int>{};
+}
+struct SaverBoard {
+    PanelBoard board;
+    wstring name{L"\n"};
+    int width=0,height=0,density=maxDensity;
+    int left=0,right=0,rows=0;      // The part of the layout in use, in layout units.
+    POINT corner{};                 // Where the board's own origin lands on the screen.
+    HDC dc=nullptr;
+    HBITMAP bitmap=nullptr;
+    HGDIOBJ old=nullptr;
+    uint32_t* bits=nullptr;
+    SaverBoard(){board.locked=true;}
+    ~SaverBoard(){release();}
+    SaverBoard(const SaverBoard&)=delete;
+    SaverBoard& operator=(const SaverBoard&)=delete;
+    void release(){
+        if(dc){SelectObject(dc,old);DeleteDC(dc);dc=nullptr;}
+        if(bitmap){DeleteObject(bitmap);bitmap=nullptr;}
+        bits=nullptr;width=height=0;
+    }
+    bool resize(int w,int h){
+        if(bits && w==width && h==height)return true;
+        release();
+        BITMAPINFO info{};
+        info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;
+        info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
+        void* memory=nullptr;
+        dc=CreateCompatibleDC(nullptr);
+        bitmap=CreateDIBSection(nullptr,&info,DIB_RGB_COLORS,&memory,nullptr,0);
+        if(!dc || !bitmap){release();return false;}
+        old=SelectObject(dc,bitmap);
+        bits=static_cast<uint32_t*>(memory);width=w;height=h;
+        return true;
+    }
+    // Take the named layout, or the Dashboard as it was left.
+    void choose(const Config& config){
+        if(name==config.layout)return;
+        name=config.layout;
+        if(auto item=name.empty()?nullptr:board.layout(name)){
+            board.saved=item->step.slots;board.savedColumns=item->step.columns;board.savedDensity=item->step.density;
+        }
+        density=board.savedDensity>=10?board.savedDensity:maxDensity;
+        board.savedDensity=density;
+        left=right=rows=0;
+        // Panels still waiting for data keep their place in the picture.
+        for(const auto& slot:board.saved)if(slot.key>=8000 || config.readingOn(Metric(slot.key/8)))include(slot);
+    }
+    bool include(const panelGrid::Slot& s){
+        const int l=right?std::min(left,s.x):s.x,r=std::max(right,s.x+s.w),b=std::max(rows,s.y+s.h);
+        const bool grown=l!=left || r!=right || b!=rows;
+        left=l;right=r;rows=b;
+        return grown;
+    }
+    void copy(const RECT& r){
+        BitBlt(dc,corner.x+r.left,corner.y+r.top,r.right-r.left,r.bottom-r.top,board.dc,r.left,r.top,SRCCOPY);
+    }
+};
+
+// Room for every reading at once, so nothing has to take turns.
+Grid SaverFrame::boardGrid(const Config& c){
+    int panels=0;
+    ReadingSet strips;
+    for(int i=0;i<ReadingEnd;++i){
+        auto id=Metric(i);
+        if(id==Count || id==EndMetric || mapOnly(id) || !c.readingOn(id))continue;
+        if(c.wideReading(id))strips.set(barGroup(id));
+        else ++panels;
+    }
+    const int columns=std::clamp(int(std::ceil(std::sqrt(std::max(panels,int(strips.count()))*1.6))),1,maxGrid);
+    Grid grid{320,columns,std::clamp((panels+columns-1)/columns,1,maxGrid)};
+    grid.dashboardHeight=8+176*grid.rows+50*((int(strips.count())+columns-1)/columns);
+    return grid;
+}
+
+// One quiet row of times above the panels, in the Dashboard's own colors.
+static void boardClocks(HDC dc,int w,int h,Tick utc){
+    Series cards;Config universal;universal.useUtc=true;
+    clocks(cards,universal,utc);
+    auto& cities=cards.at(WorldTime).points;
+    const wchar_t* names[]={L"Los Angeles",L"New York",L"São Paulo",nullptr,L"London",L"Tokyo",L"Sydney"};
+    const int first=w>h*20?0:w>h*13?1:2,shown=7-2*first;
+    RECT band{0,0,w,h};
+    FillRect(dc,&band,HBRUSH(GetStockObject(BLACK_BRUSH)));
+    Graphics g(dc);
+    g.SetPageUnit(UnitPixel);g.SetTextRenderingHint(TextRenderingHintAntiAlias);
+    FontFamily digits(L"Bahnschrift"),plain(L"Segoe UI");
+    const FontFamily* face=digits.GetLastStatus()==Ok?&digits:&plain;
+    StringFormat center;center.SetAlignment(StringAlignmentCenter);center.SetLineAlignment(StringAlignmentCenter);
+    center.SetFormatFlags(StringFormatFlagsNoWrap);
+    SolidBrush quiet(Color(149,144,147)),soft(Color(209,205,208)),bright(Color(239,238,240));
+    for(int i=0;i<shown;++i){
+        auto name=names[first+i];
+        const bool main=!name;
+        wstring title=L"UTC",value;
+        if(main){
+            auto t=universal.displayTime(utc);
+            value=format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond);
+        }else{
+            auto found=std::find_if(cities.begin(),cities.end(),[&](auto& c){return c.name==name;});
+            if(found==cities.end())continue;
+            title=name;CharUpperBuffW(title.data(),DWORD(title.size()));
+            value=found->subtitle.substr(0,5);
+        }
+        const float x=w*(i+.5f)/shown;
+        Font small(&plain,h*.17f,FontStyleRegular,UnitPixel),large(face,h*(main?.56f:.42f),FontStyleRegular,UnitPixel);
+        g.DrawString(title.c_str(),-1,&small,PointF(x,h*.14f),&center,&quiet);
+        g.DrawString(value.c_str(),-1,&large,PointF(x,h*.62f),&center,main?&bright:&soft);
+    }
+}
+
+bool SaverFrame::renderBoard(const Model& model,const Config& config,Tick utc){
+    motion.clear();previous.clear();featured=Count;mapType=Count;brightness=config.brightness;
+    if(!board)board=std::make_shared<SaverBoard>();
+    auto& view=*board;
+    auto& b=view.board;
+    if(!view.resize(width,height))return false;
+    view.choose(config);
+    displayed.reset();
+    for(int i=0;i<ReadingEnd;++i)if(i!=Count && i!=EndMetric && !mapOnly(Metric(i)) && config.readingOn(Metric(i)))displayed.set(i);
+    if(b.savedColumns<8)b.savedColumns=std::max(8,model.layout.grid.columns*8);
+    const int columns=b.savedColumns;
+    const int edge=int(height*.018f),band=config.clocks?int(std::min(height*.085f,width*.05f)):0;
+    const int top=edge+band,roomW=width-2*edge,roomH=height-top-edge;
+    HDC reference=GetDC(nullptr);
+    double unit=1;
+    // Panels that are not part of the layout go below it. Fit those as well.
+    for(int pass=0;pass<4;++pass){
+        const int wide=view.right?view.right-view.left:columns,tall=view.rows?view.rows:22;
+        // A layout of two or three panels should not fill a whole wall.
+        unit=std::min({double(roomW)/wide,double(roomH)*panelGrid::rowsPerColumn/tall,width/20.});
+        const int w=std::max(64,int(unit*columns)),h=std::max(64,int(std::ceil(double(w)/columns*tall/panelGrid::rowsPerColumn)));
+        b.submit(model,config,w,h,dpi,view.density,reference);
+        bool grown=false;
+        for(const auto& tile:b.tiles)grown|=view.include(tile.slot);
+        if(!grown)break;
+    }
+    ReleaseDC(nullptr,reference);
+    if(!b.dc)return false;
+    for(auto& tile:b.tiles)b.home(tile);
+    b.running=false;b.refresh(1e9);
+    b.whole=true;b.compose();b.whole=false;b.damage.clear();
+    RECT all{0,0,width,height};
+    FillRect(view.dc,&all,HBRUSH(GetStockObject(BLACK_BRUSH)));
+    const double shown=b.unit();
+    view.corner={LONG(std::lround((width-(view.left+view.right)*shown)/2)),LONG(top+std::max(0.,(roomH-view.rows*b.row())/2))};
+    view.copy({0,0,b.width,b.height});
+    if(band){
+        auto saved=SaveDC(view.dc);
+        SetViewportOrgEx(view.dc,0,edge/2,nullptr);
+        boardClocks(view.dc,width,band,utc);
+        RestoreDC(view.dc,saved);
+    }
+    pixels.resize(size_t(width)*height);
+    tickBoard();
+    return true;
+}
+bool SaverFrame::boardMoving() const{
+    return onBoard && board && (board->board.animated() || board->board.hasTitles());
+}
+void SaverFrame::tickBoard(){
+    auto& view=*board;
+    auto& b=view.board;
+    b.tickAccents();
+    b.scrollTitles(GetTickCount64());
+    for(const RECT& r:b.damage)view.copy(r);
+    b.damage.clear();
+    GdiFlush();
+    width=view.width;height=view.height;
+    const size_t count=size_t(width)*height;
+    pixels.resize(count);
+    if(brightness>=100)std::copy_n(view.bits,count,pixels.data());
+    else{
+        const unsigned light=unsigned(std::clamp(brightness,20,100)*2.56);
+        for(size_t i=0;i<count;++i){
+            const uint32_t p=view.bits[i];
+            pixels[i]=((p&0xff00ff)*light>>8&0xff00ff)|((p&0xff00)*light>>8&0xff00);
+        }
+    }
 }
 
 namespace {
@@ -861,6 +1022,7 @@ class SaverRenderer {
         // Create and release the atlas DC on this same long-lived thread.
         SaverFrame frame;frame.widget=widget&&!windowed;frame.survey.windowed=windowed;
         MapDetails details;
+        std::unique_ptr<Request> held; // The Dashboard panels keep reading from it.
         bool mapAnimating=false,tint=false,tintRed=false;
         vector<uint32_t> clean; // The last frame before night mode, for the map to blend from.
         ReadingSet displayed;
@@ -882,13 +1044,21 @@ class SaverRenderer {
             if(request && !windowed && !widget){
                 tint=night::on(request->config,request->utc);tintRed=request->config.nightRed;
             }
-            const bool wallFade=!widget && request && request->live && request->config.animate && !request->config.fullMap;
+            const bool wallFade=!widget && request && !request->config.dashboard && request->live && request->config.animate && !request->config.fullMap;
             if(request){
                 frame.atlas.motion.live=request->live;
+                if(request->config.dashboard)request->config.animate&=request->live;
+                if(!widget)frame.dpi=int(GetDpiForWindow(target));
                 if(windowed)frame.survey.manual=std::move(request->manual);
                 ok=frame.render(request->model,request->config,request->w,request->h,request->utc,now);
                 displayed=output.displayed;
-                mapAnimating=request->config.fullMap && frame.survey.animating();
+                mapAnimating=frame.onBoard?ok && frame.boardMoving():request->config.fullMap && frame.survey.animating();
+                if(frame.onBoard)held=std::move(request);
+            }else if(frame.onBoard){
+                output.motion.clear();output.previous.clear();output.displayed=displayed;
+                output.brightness=held->config.brightness;
+                frame.tickBoard();
+                mapAnimating=frame.boardMoving();
             }else{
                 // Camera movement and layer fades use the most recent snapshot.
                 output.width=frame.survey.width;output.height=frame.survey.height;
@@ -906,14 +1076,14 @@ class SaverRenderer {
                 details.update(nullptr,view.manual,view.config,{0,0,view.mapWidth,view.mapHeight});
             }
             if(ok && tint){
-                clean=output.pixels;
+                if(!frame.onBoard)clean=output.pixels;
                 night::warm(output.pixels.data(),output.pixels.size(),tintRed);
                 for(auto& track:output.motion.tracks)track.color=night::warm(track.color,tintRed);
             }
             request.reset();
             if(ok && mapAnimating){
                 // Enter a zoom at its own cadence, even from a slow orbit.
-                due+=std::chrono::microseconds(frame.survey.frameInterval());
+                due+=std::chrono::microseconds(frame.onBoard?33000:frame.survey.frameInterval());
                 timer.waitUntil(due);
             }
             lock.lock();
@@ -1019,7 +1189,23 @@ bool WidgetMap::take(){return renderer && renderer->take(image);}
 ScreenSaver::ScreenSaver()=default;
 ScreenSaver::~ScreenSaver()=default;
 
-bool ScreenSaver::open(HWND host,const RECT& work,Model& model,bool hidden,const SaverStyle& style){
+void ScreenSaver::choose(const Config& config){
+    readings=config.screenSaver.dashboard && !config.screenSaver.fullMap?layoutReadings(config.screenSaver.layout):vector<int>{};
+}
+// The same neutral theme as the Dashboard page, with the layout's readings.
+Config ScreenSaver::view(const Config& config) const{
+    if(!config.screenSaver.dashboard || config.screenSaver.fullMap)return config.saverView();
+    auto source=config;
+    showReadings(source,readings);
+    auto c=source.saverView();
+    c.setReading(RoadCameras,false);c.setReading(Roads,false);
+    c.skin=Skin::Default;c.color=RGB(239,238,240);
+    c.shuffle=c.browsingMap=false;c.keepOld=true;c.corner=0;
+    const auto grid=SaverFrame::boardGrid(c);
+    c.columns=grid.columns;c.rows=grid.rows;
+    return c;
+}
+bool ScreenSaver::open(HWND host,const RECT& work,Model& model,bool hidden,const Config& settings){
     if(window)return false;
     MONITORINFO monitor{sizeof(MONITORINFO),{},{},0};
     if(!GetMonitorInfoW(MonitorFromRect(&work,MONITOR_DEFAULTTOPRIMARY),&monitor))return false;
@@ -1027,7 +1213,7 @@ bool ScreenSaver::open(HWND host,const RECT& work,Model& model,bool hidden,const
     wc.hInstance=GetModuleHandleW(nullptr);
     wc.lpszClassName=L"NORAD@home.Screensaver";wc.lpfnWndProc=proc;
     if(!RegisterClassW(&wc) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
-    owner=host;wasHidden=hidden;leaving=false;background=style.backdrop();
+    owner=host;wasHidden=hidden;leaving=false;background=settings.saverStyle().backdrop();
     GetCursorPos(&mouse);
     int x=GetSystemMetrics(SM_XVIRTUALSCREEN),y=GetSystemMetrics(SM_YVIRTUALSCREEN);
     display=monitor.rcMonitor;
@@ -1039,7 +1225,8 @@ bool ScreenSaver::open(HWND host,const RECT& work,Model& model,bool hidden,const
     ready=ticking=false;
     desktop=std::move(model.layout);
     model.layout=Layout{};
-    model.layout.grid=SaverFrame::gridFor(display.right-display.left,display.bottom-display.top);
+    model.layout.grid=settings.dashboard && !settings.fullMap?SaverFrame::boardGrid(settings):
+        SaverFrame::gridFor(display.right-display.left,display.bottom-display.top);
     model.layout.held=desktop.held;
     model.layout.focus=desktop.focus;
     ShowWindow(window,SW_SHOW);

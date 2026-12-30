@@ -812,7 +812,7 @@ static int testFullMap(){
     CHECK(map.radar.empty() && !map.pollution && f.mapType==Count);
     CHECK(map.targets.empty() && map.bars==0 && map.focus>=map.targets.size());
     // The widget fills the chosen grid, crops out the saver clocks and
-    // reflection, and keeps the header transparent outside its single lane.
+    // keeps the space below, and keeps the header transparent outside its single lane.
     {
         Config desk;desk.fullMap=true;desk.setAllReadings(false);
         desk.setReading(Aircraft,true);desk.setReading(Clock,true);
@@ -1196,15 +1196,15 @@ static int testSaver(){
         auto red=[](uint32_t px){return (px>>16)>170 && ((px>>8)&255)<90;};
         CHECK(std::count_if(image.begin(),image.begin()+w*(h/6),red)>35);
         // Find the bottom of the bright instrument strokes before projection.
-        // Reflections should be visibly separated and dimmer than the wall.
         int bottom=0;
         for(int y=h/2;y<h;y++)for(int x=0;x<w;x++)
             if(((frame.flat[y*w+x]>>16)&255)>175)bottom=y;
         CHECK(bottom>h/2);
-        unsigned reflected=0;
-        for(int y=bottom+h/75;y<h;y++)for(int x=w/4;x<3*w/4;x++)
-            reflected=std::max(reflected,image[y*w+x]>>16);
-        CHECK(reflected>48 && reflected<165);
+        // Nothing is mirrored below the wall.
+        unsigned below=0;
+        for(int y=std::min(h-1,bottom+h/12);y<h;y++)for(int x=w/4;x<3*w/4;x++)
+            below=std::max(below,(image[y*w+x]>>16)&255);
+        CHECK(below<48);
         auto previous=image;
         CHECK(frame.render(m,c,w,h,utc+1));
         CHECK(!std::equal(image.begin(),image.begin()+w*(h/6),previous.begin()));
@@ -1254,7 +1254,7 @@ static int testSaver(){
         CHECK(layout.strips.size()==1 && layout.strips.front().launch);
         SaverFrame wall;
         // In the Space layout the launch strip should sit closer to UTC
-        // than the lower panels do to their reflections.
+        // than the lower panels do to the bottom edge.
         auto spacing=[&]{
             int w=wall.width,h=wall.height;
             auto lit=[&](int y,int threshold){
@@ -1265,10 +1265,7 @@ static int testSaver(){
             while(clock>0 && !lit(clock,160))--clock;
             while(first<h && !lit(first,160))++first;
             while(last>0 && !lit(last,160))--last;
-            int reflection=last+h/50;
-            while(reflection<h && !lit(reflection,45))++reflection;
-            return clock>h/10 && first-clock>h/100 && first<last && reflection<h &&
-                   first-clock<reflection-last;
+            return clock>h/10 && first-clock>h/100 && first<last && first-clock<h-last;
         };
         CHECK(wall.render(sky,space,3440,1440,utc));
         CHECK(spacing());
@@ -1397,8 +1394,7 @@ static int testSaver(){
         CHECK(std::any_of(wall.pixels.begin()+960*200,wall.pixels.begin()+960*400,[](auto p){return p!=0;}));
     }
     {
-        // Quasar reflects the lower edge of the wall and map. The reflection
-        // fades back to charcoal before the bottom edge.
+        // The wall and the map end in plain charcoal.
         Config q;q.setAllReadings(false);q.skin=Skin::Quasar;q.color=q.skinPrimary();
         q.setReading(PollutionMap,true);
         Model demo;demo.viewUtc=utc;demo.layout.grid=SaverFrame::gridFor(1280,720);
@@ -1412,7 +1408,7 @@ static int testSaver(){
         CHECK(frame.featured==PollutionMap && frame.displayed[PollutionMap]);
         auto lit=[](unsigned pixel){return (pixel&0xffffff)!=0x111111;};
         CHECK(std::none_of(frame.flat.begin()+1280*646,frame.flat.end(),lit));
-        CHECK(std::any_of(frame.pixels.begin()+1280*646,frame.pixels.begin()+1280*708,lit));
+        CHECK(std::none_of(frame.pixels.begin()+1280*646,frame.pixels.end(),lit));
         CHECK((frame.pixels.back()&0xffffff)==0x111111);
         auto first=frame.pixels;
         field->values[field->peak]=190;
@@ -1421,10 +1417,43 @@ static int testSaver(){
         q.fullMap=true;
         CHECK(frame.render(demo,q,1280,720,utc));
         int edge=frame.survey.mapHeight+frame.survey.top;
-        CHECK(edge>635 && edge<660);
-        CHECK(std::any_of(frame.pixels.begin()+1280*(edge+16),frame.pixels.end(),
-                          [](unsigned p){return (p&0xffffff)!=0x111111;}));
+        CHECK(edge>680 && edge<705);
+        CHECK(std::none_of(frame.pixels.begin()+1280*(edge+2),frame.pixels.end(),lit));
         CHECK((frame.pixels.back()&0xffffff)==0x111111);
+    }
+    // The Dashboard style: real panels on black, sized to fit the display,
+    // with everything that is on asking for data.
+    {
+        Config dash;dash.place=c.place;dash.setAllReadings(false);
+        dash.setReading(Weather,true);dash.setReading(Moon,true);dash.setReading(Cpu,true);
+        dash.screenSaver.animate=false;
+        ScreenSaver chosen;chosen.choose(dash);
+        auto view=chosen.view(dash);
+        CHECK(view.dashboard && view.clocks && view.skin==Skin::Default && !view.shuffle && view.on(Moon) && view.on(Weather));
+        Model wall;wall.viewUtc=utc;
+        wall.sample[Weather].digits=L"18";wall.sample[Weather].unit=L"°C";wall.sample[Weather].title=L"WEATHER";
+        ephemeris(wall.instruments,dash.place,utc);wall.sample.extraViews={Moon};
+        for(auto size:{SIZE{1920,1080},SIZE{2560,1440},SIZE{1080,1920},SIZE{640,360}}){
+            const int w=size.cx,h=size.cy;
+            wall.layout=Layout{};wall.layout.grid=SaverFrame::boardGrid(view);wall.arrange(view);
+            SaverFrame frame;
+            CHECK(frame.render(wall,view,w,h,utc) && frame.onBoard && frame.pixels.size()==size_t(w)*h);
+            CHECK(frame.displayed[Weather] && frame.displayed[Moon] && !frame.displayed[Aircraft]);
+            CHECK(!frame.boardMoving() && frame.motion.tracks.empty());
+            auto lit=[](uint32_t p){return (p&0xffffff)!=0;};
+            auto row=[&](int y){return frame.pixels.begin()+size_t(y)*w;};
+            CHECK(std::any_of(row(0),row(h/10),lit) && std::any_of(row(h/5),row(h*9/10),lit));
+            // Nothing touches the edges, so no panel is cut off or mirrored.
+            CHECK(std::none_of(row(h-h/100),frame.pixels.end(),lit) && std::none_of(row(0),row(1),lit));
+            for(int y=0;y<h;++y)CHECK(!lit(row(y)[0]) && !lit(row(y)[w-1]));
+            auto bright=frame.pixels;
+            auto dim=view;dim.brightness=50;dim.clocks=false;
+            CHECK(frame.render(wall,dim,w,h,utc));
+            CHECK(std::none_of(frame.pixels.begin(),frame.pixels.end(),[](uint32_t p){return ((p>>8)&255)>130;}));
+        }
+        // An older style stays exactly what it was.
+        dash.screenSaver.dashboard=false;chosen.choose(dash);
+        CHECK(chosen.view(dash).skin==Skin::Quasar && !chosen.view(dash).dashboard);
     }
     // A black background and ticking clock remain with all readings disabled.
     c.setAllReadings(false);
@@ -2430,7 +2459,10 @@ static int testHiddenSettings(){
         auto button=[&](const wchar_t* name){return FindWindowExW(dialog.window,nullptr,L"BUTTON",name);};
         CHECK(button(L"Run at startup") && button(L"°C") && !button(L"Windowed mode") && !button(L"Widget mode"));
         CHECK(!button(L"Reset") && !button(L"Full size map"));
-        CHECK(!button(L"Check for updates") && !button(L"Automatically check for updates"));
+        CHECK(button(L"Check for updates"));
+        dialog.newVersion=L"v9.9.9";dialog.build();
+        CHECK(button(L"Update to v9.9.9") && !button(L"Check for updates"));
+        dialog.newVersion.clear();dialog.build();
         CHECK(Settings::PageCount==5 && button(L"About") && button(L"Screen Saver") && button(L"General") && button(L"Readings") && button(L"Widget"));
         CHECK(!button(L"Location") && !button(L"Launches") && !button(L"Aircraft") && !button(L"Marine") && !button(L"Satellites"));
         CHECK(button(L"Search") && FindWindowExW(dialog.window,nullptr,L"EDIT",nullptr));
@@ -2477,6 +2509,33 @@ static int testHiddenSettings(){
             }
             return HWND(nullptr);
         };
+        // The Dashboard style has its own page. Skins belong to the older wall.
+        auto listWith=[&](const wchar_t* item){
+            HWND box=nullptr;
+            while((box=FindWindowExW(dialog.window,box,L"COMBOBOX",nullptr)))
+                if(SendMessageW(box,CB_FINDSTRINGEXACT,-1,LPARAM(item))>=0)return box;
+            return HWND(nullptr);
+        };
+        auto style=[&](int row){
+            auto box=listWith(L"Classic wall");
+            SendMessageW(box,CB_SETCURSEL,row,0);
+            dialog.action(GetDlgCtrlID(box),CBN_SELCHANGE);
+            dialog.build();
+        };
+        if(cycle){CHECK(!listWith(L"Same as my Dashboard"));style(0);} // The older style was kept.
+        CHECK(listWith(L"Classic wall") && listWith(L"Same as my Dashboard") && !findSkin());
+        CHECK(button(L"Customize layout…") && button(L"World clocks along the top") && button(L"Motion and fades"));
+        CHECK(config.screenSaver.clocks);
+        SendMessageW(button(L"World clocks along the top"),BM_CLICK,0,0);
+        CHECK(!config.screenSaver.clocks);
+        SendMessageW(button(L"World clocks along the top"),BM_CLICK,0,0);
+        CHECK(config.screenSaver.clocks);
+        style(1);
+        CHECK(config.screenSaver.fullMap && !config.fullMap && findSkin() && !button(L"World clocks along the top"));
+        style(0);
+        CHECK(!config.screenSaver.fullMap && config.screenSaver.dashboard && !findSkin());
+        style(2);
+        CHECK(!config.screenSaver.fullMap && !config.screenSaver.dashboard && !button(L"Customize layout…"));
         auto picker=findSkin();
         CHECK(picker);
         SendMessageW(picker,CB_SETCURSEL,1,0);
@@ -2499,10 +2558,8 @@ static int testHiddenSettings(){
         dialog.action(GetDlgCtrlID(scaleControl()),CBN_SELCHANGE);
         CHECK(config.screenSaver.scale==100 && config.scale==125);
         CHECK(config.skin==Skin::Default && config.color==config.skinPrimary());
-        auto oldMap=config.screenSaver.fullMap;
-        SendMessageW(button(L"Full size map"),BM_CLICK,0,0);
-        CHECK(config.screenSaver.fullMap!=oldMap && !config.fullMap);
         SendMessageW(button(L"Widget"),BM_CLICK,0,0);
+        CHECK(listWith(L"Same as the Dashboard") && button(L"Full size map"));
         CHECK(findSkin() && SendMessageW(findSkin(),CB_GETCURSEL,0,0)==0);
         CHECK(FindWindowExW(dialog.window,nullptr,L"STATIC",L"UI scale") && scaleControl());
         CHECK(selectedScale()==125);
@@ -2594,6 +2651,13 @@ static int testHiddenSettings(){
             CHECK(bool(button(L"Widget mode"))==(tab==Settings::WidgetPage));
             CHECK(bool(button(L"Test"))==(tab==Settings::SaverPage));
             CHECK(bool(button(L"Credits and licenses"))==(tab==Settings::AboutPage));
+            CHECK(bool(button(L"Check for updates"))==(tab==Settings::AboutPage || tab==Settings::GeneralPage));
+            if(tab==Settings::AboutPage){
+                const auto check=button(L"Check for updates when the app opens");
+                CHECK(check && config.checkUpdates);
+                SendMessageW(check,BM_CLICK,0,0);CHECK(!config.checkUpdates);
+                SendMessageW(check,BM_CLICK,0,0);CHECK(config.checkUpdates);
+            }
             CHECK(!button(L"Windowed mode"));
             if(tab!=Settings::GeneralPage){CHECK(!celsius && !fahrenheit);continue;}
             CHECK(celsius && fahrenheit);
@@ -4617,6 +4681,10 @@ int main(int argc,char** argv){
         CHECK(view.skin==Skin::Polar && view.color==RGB(7,8,9) && view.monitor==L"screen B" && view.brightness==67);
         CHECK(view.shuffle && !view.animate && !view.fullMap && view.mapHighlights==4 && view.switchSeconds==45 && view.scale==100);
         CHECK(restored.skin==Skin::Quasar && restored.fullMap && restored.mapHighlights==7 && restored.monitor==L"screen A");
+        CHECK(restored.screenSaver.dashboard && restored.screenSaver.clocks && restored.screenSaver.layout.empty());
+        saver.dashboard=saver.clocks=false;saver.layout=L"Büro";original.layout=L"Wall";
+        CHECK(saveConfig(path,original) && loadConfig(path,restored));
+        CHECK(!restored.screenSaver.dashboard && !restored.screenSaver.clocks && restored.screenSaver.layout==L"Büro" && restored.layout==L"Wall");
         CHECK(view.place.name==restored.place.name && view.mask==restored.mask && view.enabled==restored.enabled);
     }
     for(auto value:{24*60,48*60,72*60}){
