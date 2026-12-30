@@ -607,7 +607,8 @@ enum class Glyph : uint8_t { Generic, Prop, Twin, Jet, Airliner, Rotor, Glider, 
     Cargo, Tanker, Yacht, Sail, Fishing, Tug, Ferry, Cruise, Patrol, Train };
 // What a military airframe is built for. Worked out from the reported type
 // code, never from a callsign or where it is flying.
-enum class Force : unsigned char { None, Tanker, Recon, Airlift, Combat, Rotor, Trainer, Other, Count };
+// The role names here and on the Newswire are listed in this order.
+enum class Force : unsigned char { None, Tanker, Recon, Airlift, Rotor, Combat, Trainer, Other, Count };
 Force forceRole(const wstring& typeCode);
 const wchar_t* forceName(Force force);
 struct Flight {

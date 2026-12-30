@@ -102,8 +102,11 @@ Force forceRole(const wstring& t){
     if(is({L"K35",L"KC",L"K46",L"A3ST",L"VC10"}))return Force::Tanker;
     if(is({L"P8",L"P3",L"E3",L"E2",L"E6",L"E7",L"E8",L"R135",L"RC",L"U2",L"Q4",L"Q9",L"GLEX",L"E737",L"E145",L"B350"}))return Force::Recon;
     if(is({L"C17",L"C5",L"C130",L"C30J",L"A400",L"C27",L"C160",L"CN35",L"C295",L"A124",L"IL76",L"C2",L"K1",L"B74",L"B75",L"B76",L"A33",L"C40",L"B737",L"GLF",L"C560",L"C35",L"LJ35",L"BE20"}))return Force::Airlift;
-    if(is({L"H60",L"H47",L"H64",L"H53",L"H1",L"UH",L"EC",L"H1",L"H2",L"H5",L"H6",L"A139",L"A149",L"A169",L"V22",L"LYNX",L"NH90",L"EH10",L"AS",L"B06",L"B4",L"PUMA",L"TIGR",L"MI",L"R44",L"GAZL"}))return Force::Rotor;
-    if(is({L"F1",L"F2",L"F3",L"F5",L"F4",L"FA18",L"EUFI",L"RFAL",L"TOR",L"A10",L"B1",L"B2",L"B52",L"GRIF",L"MIR",L"AV8",L"SU",L"MIG"}) && t!=L"F900" && t!=L"F2TH")return Force::Combat;
+    // Short codes collide: Bell 212 with the B-2, MiG and Mirage with the Mi helicopters.
+    if(is({L"H60",L"H47",L"H64",L"H53",L"H1",L"UH",L"EC",L"H2",L"H5",L"H6",L"A109",L"A119",L"A139",L"A149",L"A169",L"A189",L"V22",L"LYNX",L"NH90",L"EH10",L"AS",L"B06",L"B4",L"B205",L"B212",L"B214",L"B222",L"B230",L"B505",L"PUMA",L"TIGR",L"MI",L"R44",L"GAZL"})
+       && !is({L"MIG",L"MIR",L"H25"}))return Force::Rotor;
+    if(t==L"B1" || t==L"B2" || (is({L"F1",L"F2",L"F3",L"F5",L"F4",L"FA18",L"EUFI",L"RFAL",L"TOR",L"A10",L"B52",L"GRIF",L"MIR",L"AV8",L"SU",L"MIG"})
+       && t!=L"F900" && t!=L"F2TH" && t!=L"F406" && t!=L"F50" && t!=L"F100"))return Force::Combat;
     if(is({L"T38",L"TEX2",L"T6",L"T45",L"HAWK",L"PC21",L"PC7",L"PC9",L"G12",L"M346",L"T34",L"TUCA",L"G115",L"TWEN",L"SR22"}))return Force::Trainer;
     return Force::Other;
 }

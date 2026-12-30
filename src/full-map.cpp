@@ -2407,7 +2407,22 @@ struct Plot {
         if(view.jamDay)note+=L"  ·  WORLD: "+view.jamDay->day+L" (UTC)";
         if(shaded)note+=L"  ·  LIVE: AIRCRAFT IN VIEW";
         else if(!view.jamDay)note+=L"  ·  WAITING FOR DATA";
-        label(note,12*u,height-40*u,width-24*u,10*u,paper,false,true);
+        jamNote=note;
+    }
+    // Instructions and legends go on top of the map labels, on a dark strip.
+    wstring jamNote;
+    void hint(const wstring& text,float y,Color ink){
+        box(8*u,y-8*u,std::min(width-16*u,(float(text.size())*5.8f+10)*u),15*u,Color(228,2,15,22));
+        label(text,12*u,y,width-24*u,10*u,ink,false,true);
+    }
+    void toolHints(){
+        if(!jamNote.empty())hint(jamNote,height-40*u,paper);
+        const auto& manual=view.manual;
+        if(!view.windowed || (!manual.drawing && !manual.noting))return;
+        hint(manual.noting?wstring(L"NOTE  ·  CLICK WHERE IT BELONGS  ·  ESC TO CANCEL"):
+             manual.shape.size()<3?wstring(L"DRAW AN AREA  ·  CLICK THREE OR MORE CORNERS  ·  ESC TO CANCEL"):
+             wstring(L"DRAW AN AREA  ·  CLICK THE FIRST CORNER OR PRESS RETURN TO FINISH"),
+             height-54*u,Color(96,205,255));
     }
     PointF onMap(double lat,double lon)const{
         const double d=distanceMiles(c.place.lat,c.place.lon,lat,lon),a=bearingTo(c.place,lat,lon)*deg;
@@ -2445,17 +2460,13 @@ struct Plot {
             circle(at.X,at.Y,(i?3.f:5.f)*u,ink,1.6f*u);
             if(i){const auto from=onMap(manual.shape[i-1].lat,manual.shape[i-1].lon);line(from.X,from.Y,at.X,at.Y,ink,1.8f*u);}
         }
-        label(manual.noting?wstring(L"NOTE  ·  CLICK WHERE IT BELONGS  ·  ESC TO CANCEL"):
-              manual.shape.size()<3?wstring(L"DRAW AN AREA  ·  CLICK THREE OR MORE CORNERS  ·  ESC TO CANCEL"):
-              wstring(L"DRAW AN AREA  ·  CLICK THE FIRST CORNER OR PRESS RETURN TO FINISH"),
-              12*u,height-54*u,width-24*u,10*u,ink,false,true);
     }
     // A circle of true ground distance around the first click.
     void radius(const vector<PointF>& at,const Color& ink){
         const auto& points=view.manual.measure;
         const wchar_t* hint=points.empty()?L"CIRCLE  ·  CLICK THE CENTER  ·  ESC TO FINISH":
             points.size()<2?L"CIRCLE  ·  MOVE OUT AND CLICK THE EDGE  ·  ESC TO FINISH":L"CIRCLE  ·  CLICK FOR A NEW ONE  ·  ESC TO FINISH";
-        label(hint,12*u,height-54*u,width-24*u,10*u,ink,false,true);
+        this->hint(hint,height-54*u,ink);
         if(points.empty())return;
         circle(at[0].X,at[0].Y,3.5f*u,ink,1.6f*u);
         if(points.size()<2 && !view.manual.reaching)return;
@@ -2501,9 +2512,9 @@ struct Plot {
             box(x-4*u,y-17*u,126*u,15*u,Color(228,2,15,22));
             label(format(L"%.0f mi · %.0f nm · %03.0f°",leg,leg/1.150779448,bearingTo(from,to.lat,to.lon)),x,y-6*u,122*u,10*u,ink,false,true);
         }
-        label(at.size()<2?wstring(L"MEASURE  ·  CLICK TWO OR MORE PLACES  ·  ESC TO FINISH"):
+        hint(at.size()<2?wstring(L"MEASURE  ·  CLICK TWO OR MORE PLACES  ·  ESC TO FINISH"):
                   format(L"MEASURE  ·  %.0f mi  ·  %.0f nm  ·  ESC TO FINISH",total,total/1.150779448),
-              12*u,height-54*u,width-24*u,10*u,ink,false,true);
+              height-54*u,ink);
     }
     void contacts(){
         interference();
@@ -3325,6 +3336,7 @@ struct Plot {
             contacts();measurement();
             raster={};
             if(view.windowed)commentCards(now);
+            toolHints();
         }
         if(view.windowed && picks){
             // Keep clean strips under the fixed readouts. A drag can then

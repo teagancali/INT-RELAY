@@ -4708,6 +4708,9 @@ static int testMonitorLayers(){
     CHECK(forceRole(L"K35R")==Force::Tanker && forceRole(L"P8")==Force::Recon && forceRole(L"C17")==Force::Airlift);
     CHECK(forceRole(L"F35")==Force::Combat && forceRole(L"H60")==Force::Rotor && forceRole(L"TEX2")==Force::Trainer);
     CHECK(forceRole(L"")==Force::Other && forceRole(L"ZZZZ")==Force::Other && forceRole(L"C1")==Force::Other);
+    CHECK(wstring(forceName(forceRole(L"H60")))==L"HELICOPTER" && wstring(forceName(forceRole(L"F35")))==L"FIGHTER / BOMBER");
+    CHECK(forceRole(L"B212")==Force::Rotor && forceRole(L"A109")==Force::Rotor && forceRole(L"B190")!=Force::Combat);
+    CHECK(forceRole(L"B2")==Force::Combat && forceRole(L"MIG29")==Force::Combat && forceRole(L"A10")==Force::Combat);
     Flight civil{L"AAL1",0,0,0},tanker{L"RCH1",0,0,0};
     civil.identify({},{},L"C17",false);tanker.identify({},{},L"K35R",true);
     CHECK(civil.force==Force::None && tanker.force==Force::Tanker);
