@@ -1537,12 +1537,16 @@ void FullMapView::inspect(Tick now){
             t.plotted.east=t.east;t.plotted.north=t.north;
             if(inFrame(t)){
                 double step=20*unit*2*radius/mapHeight;
-                for(int n=0;n<20;++n){
+                // From far out, hundreds apply close together. Spreading them
+                // all drew long rows across the oceans, so only a neighbour
+                // on each side moves and the rest stay where they apply.
+                const int tries=radius>300?3:20;
+                bool placed=false;
+                for(int n=0;n<tries && !placed;++n){
                     t.plotted.east=t.east+(n%2?1:-1)*((n+1)/2)*step;
-                    if(!inFrame(t))continue;
-                    if(warnings.emplace(int(std::round(t.plotted.east/step)),int(std::round(t.north/step))).second)break;
+                    placed=inFrame(t) && warnings.emplace(int(std::round(t.plotted.east/step)),int(std::round(t.north/step))).second;
                 }
-                if(!inFrame(t))t.plotted.east=t.east;
+                if(!placed)t.plotted.east=t.east;
             }
         }
         if(t.type==manual.selected.type && t.key()==manual.selected){
