@@ -23,6 +23,12 @@ inline void showReadings(Config& c,const vector<int>& on){
 
 // Only the final pixels and their animated accents cross threads.
 struct SaverImage {
+#ifdef __APPLE__
+    // A Dashboard frame that differs from the last one only in these places.
+    bool partial=false;
+    std::vector<RECT> changed;
+    unsigned long long drawn=0; // Which frame these pixels hold. Zero when unknown.
+#endif
     int width=0,height=0,brightness=100;
     Metric mapType=Count;
     ReadingSet displayed;

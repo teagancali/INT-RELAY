@@ -630,6 +630,9 @@ bool SaverFrame::render(Model& model,const Config& config,int w,int h,Tick utc,T
     if(w<64 || h<64)return false;
     double scale=std::min(1.,std::sqrt(maxFramePixels/(double(w)*h)));
     width=widget?w:int(w*scale)&~3;height=widget?h:int(h*scale)&~3;
+#ifdef __APPLE__
+    if(scale==1){width=w;height=h;} // Mac screens are often not a multiple of 4 tall.
+#endif
     survey.widget=widget;
     if(survey.windowed){
         if(scale==1){width=w;height=h;}
@@ -797,6 +800,11 @@ struct SaverBoard {
     HBITMAP bitmap=nullptr;
     HGDIOBJ old=nullptr;
     uint32_t* bits=nullptr;
+#ifdef __APPLE__
+    std::vector<RECT> last;         // Where the frame before this one changed.
+    unsigned long long frame=0;
+    bool whole=true;                // The next frame replaces everything.
+#endif
     SaverBoard(){board.locked=true;}
     ~SaverBoard(){release();}
     SaverBoard(const SaverBoard&)=delete;
@@ -827,6 +835,9 @@ struct SaverBoard {
         if(auto item=name.empty()?nullptr:board.layout(name)){
             board.saved=item->step.slots;board.savedColumns=item->step.columns;board.savedDensity=item->step.density;
         }
+#ifdef __APPLE__
+        starter::wall(board.saved,board.savedColumns);
+#endif
         density=board.savedDensity>=10?board.savedDensity:maxDensity;
         board.savedDensity=density;
         left=right=rows=0;
@@ -939,6 +950,9 @@ bool SaverFrame::renderBoard(const Model& model,const Config& config,Tick utc){
         RestoreDC(view.dc,saved);
     }
     pixels.resize(size_t(width)*height);
+#ifdef __APPLE__
+    view.whole=true;
+#endif
     tickBoard();
     return true;
 }
@@ -951,9 +965,35 @@ void SaverFrame::tickBoard(){
     b.tickAccents();
     b.scrollTitles(GetTickCount64());
     for(const RECT& r:b.damage)view.copy(r);
+#ifdef __APPLE__
+    changed.clear();
+    const RECT edge{0,0,view.width,view.height};
+    for(RECT r:b.damage){
+        OffsetRect(&r,view.corner.x,view.corner.y);
+        if(IntersectRect(&r,&r,&edge))changed.push_back(r);
+    }
+#endif
     b.damage.clear();
     GdiFlush();
     width=view.width;height=view.height;
+#ifdef __APPLE__
+    // Two buffers take turns, so this one is two frames old.
+    ++view.frame;
+    const bool current=drawn && drawn+2==view.frame && brightness>=100 && pixels.size()==size_t(width)*height;
+    partial=!view.whole;
+    const bool update=partial && current;
+    if(update){
+        auto bring=[&](const std::vector<RECT>& list){
+            for(auto& r:list)for(LONG y=r.top;y<r.bottom;++y)
+                std::copy_n(view.bits+size_t(y)*width+r.left,r.right-r.left,pixels.data()+size_t(y)*width+r.left);
+        };
+        bring(view.last);bring(changed);
+    }
+    drawn=view.frame;
+    if(view.whole)view.last.assign(1,edge);else view.last=changed;
+    view.whole=false;
+    if(update)return;
+#endif
     const size_t count=size_t(width)*height;
     pixels.resize(count);
     if(brightness>=100)std::copy_n(view.bits,count,pixels.data());
@@ -1081,6 +1121,9 @@ class SaverRenderer {
             }
             if(ok && tint){
                 if(!frame.onBoard)clean=output.pixels;
+#ifdef __APPLE__
+                output.drawn=0;
+#endif
                 night::warm(output.pixels.data(),output.pixels.size(),tintRed);
                 for(auto& track:output.motion.tracks)track.color=night::warm(track.color,tintRed);
             }
@@ -1288,6 +1331,14 @@ void SaverImage::present(HDC dc,const RECT& r,Tick now){
     BITMAPINFO bi{};
     bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=width;
     bi.bmiHeader.biHeight=-height;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;
+#ifdef __APPLE__
+    if(partial && !moving && width==r.right-r.left && height==r.bottom-r.top){
+        for(auto& c:changed)
+            StretchDIBits(dc,r.left+c.left,r.top+c.top,c.right-c.left,c.bottom-c.top,c.left,c.top,c.right-c.left,c.bottom-c.top,
+                          pixels.data(),&bi,DIB_RGB_COLORS,SRCCOPY);
+        return;
+    }
+#endif
     if(width==r.right-r.left && height==r.bottom-r.top){
         SetDIBitsToDevice(dc,r.left,r.top,width,height,0,0,0,height,pixels.data(),&bi,DIB_RGB_COLORS);
     }else{

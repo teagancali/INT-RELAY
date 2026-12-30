@@ -2,6 +2,9 @@
 // The Dashboard a new copy opens with. People can change it and save their
 // own; it stays in the title bar as "Default". Included by panel-board.hpp.
 #include "hud.hpp"
+#ifdef __APPLE__
+#include "panel-grid.hpp"
+#endif
 namespace hud::starter {
 inline constexpr wchar_t name[]=L"Default";
 #ifndef __APPLE__

@@ -27,10 +27,24 @@ inline constexpr Spot desktop[]{
     card(Dsn,8,0),card(CrewStations,8,22),card(Orbitals,8,44),card(Iss,8,66),card(Moon,8,88),
     bar(5+Latency,16,0),tall(Radar,16,6),card(Satellites,16,42),card(StarChart,16,64),card(Outages,16,86),
     card(LocalNews,24,0),card(WorldNews,24,22),card(ConflictNews,24,44),card(CyberNews,24,66),card(GoogleNews,24,88),
-    bar(5+DiskIO,32,0),card(Aircraft,32,6),card(FlightRestrictions,32,28),card(Marine,32,50),card(SpaceWx,32,72),bar(5+Connectivity,32,96),bar(3,32,102),
-    card(Planets,0,112),card(Quakes,8,112),card(Wildfires,16,112),card(TotalPlanes,24,112),card(TrainsSky,32,112),
-    bar(5+Position,0,134),bar(0,8,134),bar(2,16,134),bar(5+Vram,24,134)};
+    bar(5+DiskIO,32,0),card(Aircraft,32,6),card(FlightRestrictions,32,28),card(Marine,32,50),card(SpaceWx,32,72),
+    bar(5+Connectivity,32,94),bar(3,32,100),bar(5+Position,32,106),
+    card(Planets,0,112),card(TotalPlanes,8,112),card(Wildfires,16,112),card(Quakes,24,112),card(TrainsSky,32,112),
+    bar(0,0,134),bar(2,8,134),bar(5+Vram,16,134)}; // Often empty. The screen saver leaves these three out.
 struct Plan {int columns;const Spot* first;const Spot* last;const Spot* begin()const{return first;}const Spot* end()const{return last;}};
 inline Plan plan(int screenPoints){
     return screenPoints<1900?Plan{32,std::begin(laptop),std::end(laptop)}:Plan{40,std::begin(desktop),std::end(desktop)};
+}
+// The laptop Dashboard scrolls and a screen saver cannot, so while nobody has
+// changed it the saver shows the same panels in the shape of a whole screen.
+template<typename Slots> bool wall(Slots& slots,int& columns){
+    if(columns!=32 || slots.size()!=std::size(laptop))return false;
+    for(size_t i=0;i<slots.size();++i)
+        if(slots[i].key!=laptop[i].key || slots[i].x!=laptop[i].x || slots[i].y!=laptop[i].y || slots[i].w!=laptop[i].w)return false;
+    slots.clear();columns=40;
+    for(auto spot=std::begin(desktop);spot!=std::end(desktop)-3;++spot){
+        typename Slots::value_type s{spot->key,spot->x,spot->y,spot->w,0,spot->unitW,spot->unitH};
+        panelGrid::resize(s,s.w);slots.push_back(s);
+    }
+    return true;
 }
