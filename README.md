@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/icon.png" width="112" alt="INT RELAY icon">
+<img src="images/logo.png" width="128" alt="INT RELAY icon">
 
 # INT RELAY
 
@@ -36,7 +36,7 @@ INT RELAY is a free, open source Windows program built for optimal passive situa
 
 ### 🎛️ Dashboard
 
-![Dashboard with weather, radar, Deep Space Network, satellites, flight restrictions and news panels](images/dashboard.png)
+![Dashboard filled with weather, radar, space, news, ship, flight restriction and solar panels](images/dashboard.png)
 
 - **Make it yours.** Drag and resize panels, and they snap together. Lock the layout when you like it.
 - **Save several layouts** and switch between them with a click.
