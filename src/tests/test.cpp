@@ -1890,6 +1890,18 @@ static int testIsraelTowns(){
     CHECK(!namesTowns(40.7,-74,60) && namesTowns(40.7,-74,20));
     return 0;
 }
+static int testGlobeSteps(){
+    // Two minutes a turn: one second of 16 ms ticks moves a 2048 wide picture
+    // 17 columns, so it is drawn 17 times and not 60.
+    int drawn=0,last=globeColumnAt(0,2048);
+    for(int ms=16;ms<=1000;ms+=16){
+        const int now=globeColumnAt(ms*.003,2048);
+        if(now!=last){++drawn;last=now;}
+    }
+    CHECK(drawn>=16 && drawn<=18);
+    CHECK(globeColumnAt(-180,2048)==1024 && globeColumnAt(180,2048)==1024 && globeColumnAt(360,2048)==0);
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4944,6 +4956,7 @@ int main(int argc,char** argv){
     CHECK(testTranslations()==0);
     CHECK(testPostcode()==0);
     CHECK(testIsraelTowns()==0);
+    CHECK(testGlobeSteps()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);

@@ -50,12 +50,17 @@ std::shared_ptr<const SkyPicture> drawnWorld(size_t skin){
     return made;
 }
 }
-void Wire::spin(const Config& c){
-    if(!page || view!=GlobeView || IsRectEmpty(&globeArea))return;
+bool Wire::spin(const Config& c){
+    if(!page || view!=GlobeView || IsRectEmpty(&globeArea))return false;
+    if(!held && c.animate && turnedAt && globeColumn>=0){
+        const double ahead=middle+std::min<unsigned long long>(GetTickCount64()-turnedAt,1000)*.003;
+        if(globeColumnAt(ahead,globeWide)==globeColumn)return false;
+    }
     hits.resize(std::min(globeHits,hits.size()));actions.resize(std::min(globeActions,actions.size()));
     fill(globeArea,ground);
     globeView(globeArea,c);
     GdiFlush();
+    return true;
 }
 bool Wire::grab(POINT p){
     if(view!=GlobeView || globeSide<=0)return false;
@@ -109,8 +114,8 @@ void Wire::globeView(const RECT& all,const Config& c){
             p.row=std::clamp(int((90-p.lat)/180*globeHigh),0,globeHigh-1)*globeWide;
         }
     }
-    int shift=painted?int(std::floor(middle/360*globeWide+.5)):0;
-    if(painted)shift=((shift%globeWide)+globeWide)%globeWide;
+    const int shift=painted?globeColumnAt(middle,globeWide):0;
+    globeColumn=painted?shift:-1;
     const int firstY=std::max(0,-top),lastY=std::min(side,height-top),firstX=std::max(0,-left),lastX=std::min(side,width-left);
     for(int y=firstY;y<lastY;++y){
         const GlobePixel* p=&globe[size_t(y)*side+firstX];

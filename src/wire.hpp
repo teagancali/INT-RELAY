@@ -2,6 +2,7 @@
 #include "hud.hpp"
 #include "watch.hpp"
 #include <array>
+#include <cmath>
 #include <functional>
 #include <future>
 #include <map>
@@ -70,6 +71,12 @@ vector<WireGate> fetchGates();
 vector<WireCraft> fetchMilitary();
 vector<WireQuote> fetchQuotes();
 
+// The column of a world picture that a globe facing this longitude starts
+// from. Until it changes, a turning globe would draw the same pixels again.
+inline int globeColumnAt(double longitude,int columns){
+    const int at=int(std::floor(longitude/360*columns+.5))%columns;
+    return at<0?at+columns:at;
+}
 struct Wire {
     enum Topic {World,Nation,Local,Conflict,Markets,Cyber,TopicCount};
     enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,Searches,PaneCount};
@@ -173,6 +180,7 @@ private:
     void analysisView(const RECT& r,const Config& c);
     struct GlobePixel {float lat=0,lon=0,shade=0;int column=0,row=0,light=0;};
     int globeWide=0,globeHigh=0;
+    int globeColumn=-1; // As last drawn.
     RECT globeArea{};
     size_t globeHits=0,globeActions=0;
     vector<GlobePixel> globe;
@@ -181,7 +189,7 @@ private:
     void globeView(const RECT& r,const Config& c);
 public:
     // Turn the globe one frame without laying the rest of the page out again.
-    void spin(const Config& c);
+    bool spin(const Config& c); // False when nothing moved.
     // Dragging the globe. grab() is false away from the globe.
     bool grab(POINT p);
     bool drag(POINT p);

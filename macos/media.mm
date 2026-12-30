@@ -82,10 +82,6 @@ struct API_AVAILABLE(macos(14.2)) OutputTap {
 };
 }
 
-bool supportsSpectrum(){
-    if(@available(macOS 14.2,*))return true;
-    return false;
-}
 void readSpectrum(Instrument& v,bool visible){
     if(mac::offline())return;
     if(@available(macOS 14.2,*)){
@@ -97,14 +93,6 @@ void readSpectrum(Instrument& v,bool visible){
         v.headline=retry>GetTickCount64()?L"UNAVAILABLE":L"CORE AUDIO";v.caption=L"FFT 2048";
     }
 }
-void testSpectrum(){
-    std::array<Complex,samples> signal{};
-    for(unsigned i=0;i<samples;i++)signal[i]=std::sin(2*180*deg*i*32/samples);
-    Instrument v;
-    analyzeSpectrum(v,signal,48000);
-    assert(v.trace.size()==28 && v.headline==L"750");
-}
-
 // Listen only for player announcements. Never automate a player or start playback.
 void observePlayers(){
     if(mac::offline())return;

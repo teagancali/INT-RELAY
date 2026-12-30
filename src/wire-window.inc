@@ -79,12 +79,11 @@ void MapWindow::tickWire(){
 void MapWindow::tickStrips(){
     if(!news || IsIconic(window)){KillTimer(window,StripTimer);return;}
     if(wireDirty){drawWire();return;}
-    // The globe turns sixty times a second.
+    // The globe is looked at sixty times a second and drawn when it has moved.
     static ULONGLONG turned=0;
     if(wire->view==Wire::GlobeView && GetTickCount64()-turned>=15){
         turned=GetTickCount64();
-        wire->spin(*prefs);
-        InvalidateRect(window,&area,FALSE);return;
+        if(wire->spin(*prefs)){InvalidateRect(window,&area,FALSE);return;}
     }
     // The featured odds move about twenty-five times a second.
     static ULONGLONG beaten=0;
