@@ -150,7 +150,11 @@ struct Welcome {
                 {L"Dashboard",L"Live panels. Drag a panel to move it and drag its edge to resize it. Lock keeps everything where you put it."},
                 {L"Newswire",L"Headlines, prediction market odds, the economic calendar and travel advisories. Click a feed on the left to switch it off."},
                 {L"Save your views",L"On the map, the arrow on Local holds your places. On the Dashboard, + saves the layout."},
+#ifdef __APPLE__
+                {L"Make it yours",L"Settings has the readings, news feeds, units, colors and screen saver. Night dims the screen, and \u2303\u2318F fills it."}};
+#else
                 {L"Make it yours",L"Settings has the readings, news feeds, units, colors and screen saver. Night dims the screen, and F11 fills it."}};
+#endif
             int y=74;
             for(auto& line:lines){
                 RECT mark{px(32),px(y+3),px(35),px(y+58)};fill(dc,mark,RGB(86,210,245));

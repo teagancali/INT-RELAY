@@ -688,7 +688,11 @@ void MapWindow::popup(int id){
         add(ToggleNight,L"Night mode",L"",night);
         add(ToggleNightAuto,L"Night from sunset",L"",prefs->nightAuto);
         add(ToggleNightRed,L"Night color: red",L"",prefs->nightRed);
+#ifdef __APPLE__
+        add(ToggleFull,L"Full view",L"\u2303\u2318F",full); // F11 shows the desktop on a Mac.
+#else
         add(ToggleFull,L"Full view",L"F11",full);
+#endif
     }else if(id==ChipPlaces){
         const auto& here=location.valid()?location:prefs->place;
         for(size_t i=0;i<prefs->places.size();++i){

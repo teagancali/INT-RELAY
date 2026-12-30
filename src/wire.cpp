@@ -584,6 +584,13 @@ void Wire::reader(const RECT& all,const Config& c){
         SelectObject(page,font);SetTextColor(page,color);SetBkMode(page,TRANSPARENT);
         RECT box{x,y,x+w,std::min<LONG>(y+most,r.bottom-px(4))},need=box;
         if(box.bottom<=box.top || s.empty())return;
+#ifdef __APPLE__
+        // Whole lines only.
+        RECT one{0,0,w,0};
+        const int line=std::max(1,DrawTextW(page,L"A",1,&one,DT_SINGLELINE|DT_NOPREFIX|DT_CALCRECT)),lines=int(box.bottom-box.top)/line;
+        if(!lines)return;
+        box.bottom=box.top+lines*line;
+#endif
         DrawTextW(page,s.c_str(),int(s.size()),&need,DT_WORDBREAK|DT_NOPREFIX|DT_CALCRECT);
         DrawTextW(page,s.c_str(),int(s.size()),&box,DT_WORDBREAK|DT_NOPREFIX|DT_END_ELLIPSIS|DT_EDITCONTROL);
         y+=std::min<int>(need.bottom-need.top,most);
@@ -1179,7 +1186,13 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         column(a+2*b+3*gap,d,{{33,risks},{37,military},{30,passages}});
     }else if(wide>=1050){
         const int a=(w-2*gap)*36/100,b=(w-2*gap)*33/100,d=w-2*gap-a-b;
+#ifdef __APPLE__
+        // On a laptop the lists above can scroll, but the article needs room for its text.
+        if(H<px(760))column(0,a,{{33,everything},{36,bets},{31,read}});
+        else column(0,a,{{36,everything},{46,bets},{18,read}});
+#else
         column(0,a,{{36,everything},{46,bets},{18,read}});
+#endif
         column(a+gap,b,{{28,leading},{26,worldPart},{24,nation},{22,local}});
         column(a+b+2*gap,d,{{36,risks},{36,military},{28,passages}});
     }else{

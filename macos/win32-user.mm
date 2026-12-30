@@ -68,6 +68,7 @@ struct State {
     bool quit=false;int code=0;
     std::vector<Timer> timers;
     HWND focus=nullptr,capture=nullptr,hot=nullptr,tracked=nullptr,active=nullptr;
+    std::optional<NSEventModifierFlags> keys; // Held while the current key was pressed.
     bool scripted=false;POINT scriptAt{};
     bool pumping=false;int modal=0; // Inside a message, and inside a menu or alert.
     bool waiting=false,pointerHidden=false,keyboardUsed=false;
@@ -606,6 +607,10 @@ int virtualKey(NSEvent* e){
     const auto c=[s characterAtIndex:0];
     return (c>='A' && c<='Z') || (c>='0' && c<='9')?c:0;
 }
+// A quick tap is over before its message is read. Keep Command and Shift with it,
+// where Windows has the scan code.
+constexpr LPARAM keyFlags=1<<24;
+LPARAM keyData(NSEventModifierFlags f){return 1|keyFlags|LPARAM(f>>16&0xff)<<16;}
 bool keyDown(HWND top,NSEvent* e){
     HWND to=S.focus && alive(S.focus) && root(S.focus)==top?S.focus:top;
     const int k=virtualKey(e);
@@ -613,7 +618,7 @@ bool keyDown(HWND top,NSEvent* e){
     S.keyboardUsed=true;
     // Control-Command-F is the usual way to fill the screen on a Mac.
     if(k=='F' && (f&NSEventModifierFlagCommand) && (f&NSEventModifierFlagControl)){postInput(to,WM_KEYDOWN,VK_F11,1);return true;}
-    if(k)postInput(to,(f&NSEventModifierFlagOption) && !(f&NSEventModifierFlagCommand)?WM_SYSKEYDOWN:WM_KEYDOWN,WPARAM(k),1);
+    if(k)postInput(to,(f&NSEventModifierFlagOption) && !(f&NSEventModifierFlagCommand)?WM_SYSKEYDOWN:WM_KEYDOWN,WPARAM(k),keyData(f));
     if(!(f&(NSEventModifierFlagCommand|NSEventModifierFlagControl))){
         auto text=text32(e.characters);
         for(auto c:text)if(c>=32 && c<0xf700 && c!=127)postInput(to,WM_CHAR,WPARAM(c),1);
@@ -661,6 +666,8 @@ bool popQueue(MSG* out){
     std::lock_guard<std::mutex> lock(S.gate);
     while(!S.queue.empty()){
         *out=S.queue.front();S.queue.pop_front();
+        S.keys.reset();
+        if((out->message==WM_KEYDOWN || out->message==WM_SYSKEYDOWN) && out->lParam&(1<<24))S.keys=NSEventModifierFlags(out->lParam>>16&0xff)<<16;
         if(!out->hwnd)return true;
         if(!S.live.count(out->hwnd))continue;
         // The map draws its next frame only after this one is taken.
@@ -676,6 +683,7 @@ bool dueTimer(MSG* out,HWND only=nullptr){
     if(!first)return false;
     // Late frames are skipped, never made up for in a burst.
     first->due=std::max(first->due+first->period/1000.,now+first->period/2000.);
+    S.keys.reset();
     *out={first->window,WM_TIMER,first->id,LPARAM(first->proc),DWORD(GetTickCount64()),{}};
     return true;
 }
@@ -1889,7 +1897,7 @@ bool SetForegroundWindow(HWND w){
     return true;
 }
 SHORT GetKeyState(int k){
-    const auto f=NSEvent.modifierFlags;
+    const auto f=S.keys.value_or(NSEvent.modifierFlags);
     bool on=false;
     if(k==VK_CONTROL)on=f&(NSEventModifierFlagCommand|NSEventModifierFlagControl);
     else if(k==VK_SHIFT)on=f&NSEventModifierFlagShift;
