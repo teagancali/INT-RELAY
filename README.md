@@ -15,11 +15,9 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 ### ⬇ Download
 
-**[Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)**
+**[Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip)**
 
-INT RELAY is now called **INTMON**. The 0.8.0 download above still carries the old name: where this page says `INTMON.exe` or `INTMON.app`, that download has `INT RELAY`.
-
-**New in 0.8.0:** watch alerts, map tools, live prediction odds and optional on-device AI. [See what's new](#whats-new)
+**New in 0.8.4:** INT RELAY is now called **INTMON**, with satellite pictures you can step through, trending searches and more for Israel. [See what's new](#whats-new)
 
 [Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](docs/CHANGELOG.md)
 
@@ -31,15 +29,15 @@ INTMON is a free, open source program built for optimal passive situation monito
 
 ## What's new
 
-New in 0.8.0, for Mac and Windows.
+New in 0.8.4, for Mac and Windows. INT RELAY is now called **INTMON**, and copies from 0.6.0 on can update from inside the app.
 
 | | |
 | --- | --- |
-| 👁️ [**Watch**](#-watch-and-alerts) | Be told when something changes near a place you care about |
-| 📈 [**Live odds**](#-prediction-odds) | A bigger board with animated charts |
-| 🧭 [**Map tools**](#-map-tools-gps-jamming-and-satellite-pictures) | Measure, circle, draw, note, GPS jamming, satellite pictures, globe wall |
-| ✨ [**AI, if you want it**](#-optional-ai) | Summaries and a running briefing that stay on your computer |
-| 📰 [**Easier news**](#-newswire) | Hover a headline to read it, scroll any box, more notices |
+| 🛰️ **Satellite pictures** | Home, Israel or wherever you look, dated, up to 60 days back |
+| 📰 [**Newswire**](#-newswire) | Narrow every box to one place, trending searches, translated sources with the optional AI |
+| 🌍 **Globe** | A drawn-map globe, and you can drag it while it spins |
+| 🇮🇱 **Israel** | Postcodes, more headlines, the shekel and Tel Aviv 35, more town names |
+| 🔍 **Fixes** | Search results stay marked, steadier zoom, both space stations, clearer globe icons |
 
 ## Install
 
@@ -47,7 +45,7 @@ New in 0.8.0, for Mac and Windows.
 
 For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
-1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)** and open the ZIP.
+1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip)** and open the ZIP.
 2. Drag **INTMON** into your **Applications** folder and open it.
 3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -55,7 +53,7 @@ For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
 For Windows 10 and 11.
 
-1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)**, right-click the ZIP and choose **Extract All**.
+1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)**, right-click the ZIP and choose **Extract All**.
 2. Open **INTMON.exe** in the new folder.
 3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
 

@@ -4,7 +4,7 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
-## Next version (not released yet)
+## 0.8.4 (2026-12-30)
 
 **INT RELAY is now INTMON.** Same logo, same program, new name. Copies from 0.6.0 on can still update from inside the app, and settings, layouts, saved places and notes carry over. An updated copy keeps its old file or app name, which you can leave as it is. The project page moved to github.com/teagancali/INTMON.
 
