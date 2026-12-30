@@ -46,7 +46,17 @@ static int updater(bool restart){
     NSString* made=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     const std::string root=made.fileSystemRepresentation,q="'"+root+"'",app=root+"/INT RELAY.app",stage=root+"/stage",
         built=[NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"INT RELAY.app"].fileSystemRepresentation;
-    struct Clean {NSString* path;~Clean(){[NSFileManager.defaultManager removeItemAtPath:path error:nil];}} clean{made};
+    // macOS lists every app it has opened, even a deleted one, so take the copy off its list first.
+    struct Clean {
+        NSString* path;
+        ~Clean(){
+            char full[PATH_MAX];
+            if(realpath(path.fileSystemRepresentation,full))
+                shell("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u '"+
+                    std::string(full)+"/INT RELAY.app' >/dev/null 2>&1");
+            [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+        }
+    } clean{made};
     // A newer version, zipped the way build.sh does it.
     EXPECT(shell("mkdir -p "+q+"/stage "+q+"/new && cp -Rc '"+built+"' "+q+" && cp -Rc '"+built+"' "+q+"/new && cd "+q+
         "/new && plutil -replace CFBundleShortVersionString -string 9.9.9 'INT RELAY.app/Contents/Info.plist' && "
