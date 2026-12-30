@@ -159,6 +159,19 @@ private:
 public:
     // Turn the globe one frame without laying the rest of the page out again.
     void spin(const Config& c);
+    // Dragging the globe. grab() is false away from the globe.
+    bool grab(POINT p);
+    bool drag(POINT p);
+    void letGo(){held=false;turnedAt=0;}
+    bool holding()const{return held;}
+    double longitude()const{return middle;}
+    double tiltDegrees()const{return tilt;}
+private:
+    double middle=-40,tilt=22;   // What faces the screen.
+    unsigned long long turnedAt=0; // When the spin last moved. Zero after a drag.
+    bool held=false;POINT grabbed{};
+    double globeTiltBuilt=-100;
+public:
 private:
     watch::Snapshot snapshot;
     std::map<wstring,watch::State> watchStates;

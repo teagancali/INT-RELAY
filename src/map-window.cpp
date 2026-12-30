@@ -2262,6 +2262,12 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             RECT r{0,0,side,height};InvalidateRect(window,&r,FALSE);
             if(caption){RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);}
         }
+        if(news && wire->holding()){
+            // The strip timer repaints while it spins; a still globe needs a draw.
+            if(wire->drag({pt.x-area.left,pt.y-area.top}) && !prefs->animate)drawSoon();
+            SetCursor(LoadCursorW(nullptr,IDC_SIZEALL));
+            return 0;
+        }
         if(news){
             const bool inside=PtInRect(&area,pt);
             if(wire->point(inside?POINT{pt.x-area.left,pt.y-area.top}:POINT{-1,-1}))drawSoon();
@@ -2324,7 +2330,13 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             SetCapture(window);return 0;
         }
         wirePressed=news && !openMenu && PtInRect(&area,pt);
-        if(wirePressed){if(naming!=NotNaming)endNaming(false);pressed=-1;return 0;}
+        if(wirePressed){
+            if(naming!=NotNaming)endNaming(false);
+            pressed=-1;
+            // A press on the globe, away from its buttons, takes hold of it.
+            if(!wire->hot() && wire->grab({pt.x-area.left,pt.y-area.top}))SetCapture(window);
+            return 0;
+        }
         pressed=hit(pt);
         pressedLink=linkTarget(pressed,pt);
         if(naming!=NotNaming)endNaming(false);
@@ -2369,6 +2381,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(std::exchange(wirePressed,false)){
+            if(wire->holding()){wire->letGo();ReleaseCapture();return 0;}
             if(!news || !PtInRect(&area,pt))return 0;
             wstring address;
             const bool redraw=wire->press({pt.x-area.left,pt.y-area.top},address);
@@ -2426,6 +2439,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
     }
     case WM_CAPTURECHANGED:
         toolDrag=false;
+        if(wire && wire->holding()){wire->letGo();wirePressed=false;}
         if(sliding || mapPressed){
             if(sliding){density=prefs->windowDensity;if(prefs->panelDensity)panelDensity=prefs->panelDensity;minutes=prefs->windowMinutes;PostMessageW(host,mapEvent,RedrawMap,0);}
             if(mapPressed)pan={};

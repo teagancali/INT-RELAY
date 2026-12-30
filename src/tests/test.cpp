@@ -1798,6 +1798,25 @@ static int testReadingWindow(){
     return 0;
 }
 
+// The spinning globe: taking hold of it, turning and tipping it.
+static int testGlobe(){
+    Config c;c.animate=false;
+    Wire wire;wire.show(Wire::GlobeView);
+    CHECK(!wire.grab({450,300})); // Nothing to hold before it is drawn.
+    HDC screen=GetDC(nullptr);
+    wire.render(screen,900,600,96,c);
+    CHECK(!wire.grab({5,590}));
+    CHECK(wire.grab({450,300}) && wire.holding());
+    const double lon=wire.longitude(),tilt=wire.tiltDegrees();
+    CHECK(wire.drag({550,340}));
+    CHECK(std::remainder(wire.longitude()-lon,360.)<-5 && wire.tiltDegrees()>tilt+2);
+    wire.spin(c);
+    wire.letGo();
+    CHECK(!wire.holding() && !wire.drag({100,100}));
+    ReleaseDC(nullptr,screen);
+    return 0;
+}
+
 static int testMapSearch(){
     Config c;c.place={L"Tokyo",35.6895,139.6917};
     c.setAllReadings(false);
@@ -4810,6 +4829,7 @@ int main(int argc,char** argv){
     CHECK(testWatchAndMore()==0);
     CHECK(testRegionalFeeds()==0);
     CHECK(testMapSearch()==0);
+    CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);
     CHECK(testReadingWindow()==0);

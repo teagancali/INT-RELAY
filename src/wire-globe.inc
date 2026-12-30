@@ -1,8 +1,10 @@
 // Custom build: the spinning globe, for a screen on the wall. Included by wire.cpp.
 // Each pixel's latitude and longitude are worked out once; a turn of the globe
 // only moves along the longitude, so it costs very little to keep spinning.
+// Dragging sideways turns it by hand; dragging up or down tips it, which
+// works the pixels out afresh.
 namespace {
-constexpr double globeTilt=22*3.14159265358979323846/180,turn=3.14159265358979323846/180;
+constexpr double turn=3.14159265358979323846/180;
 
 // Aircraft, jamming and notes are small pictures drawn once for each shape
 // and heading and then copied, so hundreds of them cost little per frame.
@@ -31,6 +33,22 @@ void Wire::spin(const Config& c){
     globeView(globeArea,c);
     GdiFlush();
 }
+bool Wire::grab(POINT p){
+    if(view!=GlobeView || globeSide<=0)return false;
+    const double x=p.x-(globeArea.left+globeArea.right)*.5,y=p.y-(globeArea.top+globeArea.bottom)*.5;
+    if(std::hypot(x,y)>globeSide*.5)return false;
+    held=true;grabbed=p;
+    return true;
+}
+bool Wire::drag(POINT p){
+    if(!held || globeSide<=0 || (p.x==grabbed.x && p.y==grabbed.y))return false;
+    // The point under the pointer follows it at the middle of the globe.
+    const double perPixel=2./globeSide/turn;
+    middle=std::remainder(middle-(p.x-grabbed.x)*perPixel,360.);
+    tilt=std::clamp(tilt+(p.y-grabbed.y)*perPixel,-75.,75.);
+    grabbed=p;
+    return true;
+}
 void Wire::globeView(const RECT& all,const Config& c){
     globeArea=all;globeHits=hits.size();globeActions=actions.size();
     const auto utc=utcSeconds();
@@ -38,21 +56,24 @@ void Wire::globeView(const RECT& all,const Config& c){
     const auto jam=c.jammingMap?worldJamming(utc):nullptr;
     const int w=all.right-all.left,h=all.bottom-all.top,side=std::max(16,std::min(w,h)-px(16))&~1;
     const int left=all.left+(w-side)/2,top=all.top+(h-side)/2;
-    if(globeSide!=side){
-        globeSide=side;globeWide=0;globe.assign(size_t(side)*side,{});
+    // One turn in two minutes, unless someone has hold of it.
+    const auto ticks=GetTickCount64();
+    if(!held && c.animate && turnedAt)middle=std::remainder(middle+std::min<unsigned long long>(ticks-turnedAt,1000)*.003,360.);
+    turnedAt=held?0:ticks;
+    const double lean=tilt*turn,leanSin=std::sin(lean),leanCos=std::cos(lean);
+    if(globeSide!=side || std::abs(globeTiltBuilt-tilt)>=.5){
+        globeSide=side;globeWide=0;globeTiltBuilt=tilt;globe.assign(size_t(side)*side,{});
         for(int y=0;y<side;++y)for(int x=0;x<side;++x){
             const double u=(x+.5)*2/side-1,v=1-(y+.5)*2/side,r=u*u+v*v;
             auto& p=globe[size_t(y)*side+x];
             if(r>1)continue;
             const double z=std::sqrt(1-r);
-            const double lat=std::asin(std::clamp(v*std::cos(globeTilt)+z*std::sin(globeTilt),-1.,1.));
-            const double lon=std::atan2(u,z*std::cos(globeTilt)-v*std::sin(globeTilt));
+            const double lat=std::asin(std::clamp(v*leanCos+z*leanSin,-1.,1.));
+            const double lon=std::atan2(u,z*leanCos-v*leanSin);
             p={float(lat/turn),float(lon/turn),float(.25+.75*std::sqrt(z))};
             p.light=int(p.shade*256);
         }
     }
-    // One turn in two minutes, starting over the Atlantic.
-    const double middle=std::remainder(-40+GetTickCount64()%120000*.003,360.);
     GdiFlush();
     // Where each pixel falls in the picture, so that a frame is only look-ups.
     const bool painted=picture && picture->width>0 && picture->height>0;
@@ -84,11 +105,13 @@ void Wire::globeView(const RECT& all,const Config& c){
             *out=0xff000000u|((((colour&0xff00ffu)*light)>>8)&0xff00ffu)|((((colour&0x00ff00u)*light)>>8)&0x00ff00u);
         }
     }
+    // Places use the tilt the pixels were built with, so icons stay on their spots.
+    const double builtSin=std::sin(globeTiltBuilt*turn),builtCos=std::cos(globeTiltBuilt*turn);
     // A point on the near side, or false when it is round the back.
     auto place=[&](double lat,double lon,int& x,int& y){
         const double a=lat*turn,b=(lon-middle)*turn;
-        const double u=std::cos(a)*std::sin(b),v=std::sin(a)*std::cos(globeTilt)-std::cos(a)*std::cos(b)*std::sin(globeTilt);
-        const double z=std::sin(a)*std::sin(globeTilt)+std::cos(a)*std::cos(b)*std::cos(globeTilt);
+        const double u=std::cos(a)*std::sin(b),v=std::sin(a)*builtCos-std::cos(a)*std::cos(b)*builtSin;
+        const double z=std::sin(a)*builtSin+std::cos(a)*std::cos(b)*builtCos;
         x=left+int((u+1)*side/2);y=top+int((1-v)*side/2);
         return z>0;
     };
