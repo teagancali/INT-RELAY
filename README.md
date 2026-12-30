@@ -15,9 +15,9 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 ### ⬇ Download
 
-**[Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0-mac.zip)**
+**[Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)**
 
-**Coming soon:** watch alerts, map tools, live prediction odds and optional on-device AI. [See what's new](#whats-new)
+**New in 0.8.0:** watch alerts, map tools, live prediction odds and optional on-device AI. [See what's new](#whats-new)
 
 [Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](docs/CHANGELOG.md)
 
@@ -29,7 +29,7 @@ INT RELAY is a free, open source program built for optimal passive situation mon
 
 ## What's new
 
-These are coming in the next release, for Mac and Windows. They are not in the 0.7.0 downloads above.
+New in 0.8.0, for Mac and Windows.
 
 | | |
 | --- | --- |
@@ -45,7 +45,7 @@ These are coming in the next release, for Mac and Windows. They are not in the 0
 
 For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
-1. **[Download INT RELAY for Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0-mac.zip)** and open the ZIP.
+1. **[Download INT RELAY for Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)** and open the ZIP.
 2. Drag **INT RELAY** into your **Applications** folder and open it.
 3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -53,7 +53,7 @@ For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
 For Windows 10 and 11.
 
-1. **[Download INT RELAY for Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0.zip)**, right-click the ZIP and choose **Extract All**.
+1. **[Download INT RELAY for Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)**, right-click the ZIP and choose **Extract All**.
 2. Open **INT RELAY.exe** in the new folder.
 3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
 
