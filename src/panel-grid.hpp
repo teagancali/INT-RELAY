@@ -161,6 +161,23 @@ inline Slots packed(Slots list,int columns){
     }
     return placed;
 }
+// The same panels at another size of page: wider pages show them smaller. A
+// width near the wanted one is chosen so the rows come out full.
+inline Slots reflow(const Slots& list,int wanted,int& columns){
+    int widest=1;
+    long long area=0;
+    for(const auto& s:list){widest=std::max(widest,s.w);area+=(long long)(s.w)*s.h;}
+    wanted=std::max(wanted,widest);
+    Slots best;
+    double most=-1;
+    const int reach=std::max(2,wanted/5);
+    for(int n=std::max(widest,wanted-reach);n<=wanted+reach;++n){
+        auto next=packed(list,n);
+        const double score=double(area)/(double(n)*std::max(1,bottom(next)))-.004*std::abs(n-wanted);
+        if(score>most){most=score;best=std::move(next);columns=n;}
+    }
+    return best;
+}
 // Bring a panel that was just switched on into the part of the page in view:
 // the nearest gap there, or the top of it with the others moving down.
 inline Slots reveal(Slots list,int key,int columns,int top,int rows){

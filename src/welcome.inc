@@ -11,15 +11,59 @@ void settleHome(Config& c,const Place& home){
         c.setReading(Metric(i),std::find(std::begin(starter::readings),std::end(starter::readings),i)!=std::end(starter::readings));
     c.panelLayout=starter::name;c.panelDensity=starter::density;
     c.windowMaximized=true;
+#ifdef __APPLE__
+    c.worldStrip=true;
+#endif
 }
 namespace {
 constexpr wchar_t welcomeClass[]=L"norad-custom.Welcome";
+#ifdef __APPLE__
+#define FULL_KEYS L"\u2303\u2318F"
+#define THIS_COMPUTER L"Mac"
+#else
+#define FULL_KEYS L"F11"
+#define THIS_COMPUTER L"PC"
+#endif
+// The tour, a page for each part of the app. Up to five entries of two lines.
+struct GuidePage {const wchar_t* title;const wchar_t* lines[5][2];};
+constexpr GuidePage guide[]{
+    {L"The Map",{
+        {L"Local, National and World",L"Three views at the top of the map. The arrow on Local keeps your saved places, so you can jump between cities."},
+        {L"Click anything",L"Planes, ships, satellites, quakes, fires, launches and headlines open a report. Search finds places and things by name."},
+        {L"Choose what shows",L"The menu on the left switches each layer on or off, and All off clears them. Drag its edge to make it wider or narrower."},
+        {L"Boxes you can resize",L"Drag an edge or corner of the info box or the event history. The View menu hides them, and has more map styles."},
+        {L"Military and replay",L"Military only, under Traffic, hides every other plane. Replay plays back the last hour the app has recorded."}}},
+    {L"The Dashboard",{
+        {L"Arrange it your way",L"Drag a panel to move it, and drag its edge to resize it. Panels snap together. The File menu can undo a change."},
+        {L"Compact or expanded",L"The button at a panel's top right hides or shows its side numbers. The View menu does it for all of them."},
+        {L"Density",L"The slider at the top shows panels larger or smaller. Slide it back and your own arrangement returns."},
+        {L"Save layouts and lock them",L"+ at the top saves the arrangement under a name. Lock keeps every panel where you put it."},
+        {L"Clocks along the top",L"The View menu has a strip with the date, uptime and local time, and another with the time around the world."}}},
+    {L"The Newswire",{
+        {L"One stream of headlines",L"More than 50 news feeds, newest first. Click a feed on the left to switch it off, or pick a topic at the top."},
+        {L"Top stories and risk watch",L"What the most outlets are carrying, and which regions are filling the headlines."},
+        {L"Prediction odds",L"What people are betting on conflict, politics and the economy, with seven-day charts. These are bets, not facts."},
+        {L"At a glance",L"Market prices, military aircraft, shipping chokepoints, the economic calendar and official notices."},
+        {L"News from home",L"Local news follows your home base in any country. Settings can add your own feeds."}}},
+    {L"When you step away",{
+        {L"Screen saver",L"The second button at the bottom left. It shows your Dashboard with world clocks, or a full map or the classic wall."},
+        {L"Desktop widget",L"The first button at the bottom left. It keeps the readings you choose on the desktop, out of the way."},
+        {L"Night mode",L"Night, at the top, dims everything. It can start by itself at sunset, or turn the screen red."},
+        {L"Full view",FULL_KEYS L" fills the screen with the map, the Dashboard or the Newswire. Press it again to come back."}}},
+    {L"Make it yours",{
+        {L"Settings",L"The third button at the bottom left. Pick your readings, news feeds, units, language and home base."},
+        {L"Skins and colors",L"Settings has eight skins for the widget and classic screens, and you can make your own."},
+        {L"Updates",L"INT RELAY looks for a new version when it opens. Settings installs it and keeps your layouts."},
+        {L"Private by design",L"No account. Your choices are saved on this " THIS_COMPUTER L", and data services only receive what they need for nearby results."},
+        {L"See this again",L"Quick tour is in the File menu at the top of the window."}}}};
+constexpr int pages=int(std::size(guide));
 struct Welcome {
     enum {Query=10,Find,Cities,Next,Back};
     HWND window=nullptr;
     Config* cfg=nullptr;
     int dpi=96;
     bool tour=false,first=true,done=false,open=false;
+    int page=0;
     HFONT ui=nullptr,bold=nullptr,large=nullptr;
     HBRUSH back=nullptr,field=nullptr;
     vector<Place> found;
@@ -31,9 +75,9 @@ struct Welcome {
     void say(wstring s){note=std::move(s);InvalidateRect(window,nullptr,FALSE);}
     void show(){
         for(int id:{Query,Find,Cities})ShowWindow(item(id),tour?SW_HIDE:SW_SHOW);
-        ShowWindow(item(Back),tour && first?SW_SHOW:SW_HIDE);
+        ShowWindow(item(Back),tour && (first || page)?SW_SHOW:SW_HIDE);
         ShowWindow(item(Next),SW_SHOW);
-        SetWindowTextW(item(Next),!tour?L"Next":first?L"Start":L"Done");
+        SetWindowTextW(item(Next),!tour || page+1<pages?L"Next":first?L"Start":L"Done");
         EnableWindow(item(Next),tour || picked()>=0);
         SetFocus(item(tour?Next:Query));
         InvalidateRect(window,nullptr,TRUE);
@@ -81,9 +125,17 @@ struct Welcome {
         else say(L"Choose your city in the list, then Next.");
     }
     void next(){
-        if(tour){done=true;DestroyWindow(window);return;}
+        if(tour){
+            if(page+1<pages){++page;show();return;}
+            done=true;DestroyWindow(window);return;
+        }
         if(picked()<0)return;
-        tour=true;show();
+        tour=true;page=0;show();
+    }
+    void previous(){
+        if(page)--page;
+        else if(first)tour=false;
+        show();
     }
     void build(){
         LOGFONTW font{};font.lfHeight=-px(14);font.lfWeight=FW_NORMAL;font.lfQuality=CLEARTYPE_QUALITY;
@@ -145,19 +197,12 @@ struct Welcome {
             text(ui,muted,L"Your choice is saved on this PC. City search by Open-Meteo and \u00a9 OpenStreetMap contributors. Data services receive your search and location.",32,428,516,42);
 #endif
         }else{
-            text(large,fg,L"A quick tour",32,24,516,34);
-            constexpr const wchar_t* lines[][2]{
-                {L"Map",L"Planes, ships, fires, quakes and news around you. Switch between Local, National and World at the top, and click anything for details."},
-                {L"Dashboard",L"Live panels. Drag a panel to move it and drag its edge to resize it. Compact hides its side numbers. Lock keeps everything where you put it."},
-                {L"Newswire",L"Headlines, prediction market odds, the economic calendar and travel advisories. Click a feed on the left to switch it off."},
-                {L"Save your views",L"On the map, the arrow on Local holds your places. On the Dashboard, + saves the layout."},
-#ifdef __APPLE__
-                {L"Make it yours",L"Settings has the readings, news feeds, units, colors and screen saver. Night dims the screen, and \u2303\u2318F fills it."}};
-#else
-                {L"Make it yours",L"Settings has the readings, news feeds, units, colors and screen saver. Night dims the screen, and F11 fills it."}};
-#endif
+            const auto& shown=guide[page];
+            text(large,fg,shown.title,32,24,440,34);
+            text(ui,muted,std::to_wstring(page+1)+L" of "+std::to_wstring(pages),498,32,60,22);
             int y=74;
-            for(auto& line:lines){
+            for(const auto& line:shown.lines){
+                if(!line[0])break;
                 RECT mark{px(32),px(y+3),px(35),px(y+58)};fill(dc,mark,RGB(86,210,245));
                 text(bold,fg,line[0],48,y,500,22);
                 text(ui,muted,line[1],48,y+21,500,42);
@@ -192,7 +237,7 @@ struct Welcome {
                 break;
             case Find:self->look(true);break;
             case Next:self->next();break;
-            case Back:self->tour=false;self->show();break;
+            case Back:self->previous();break;
             case Cities:
                 if(HIWORD(wp)==LBN_SELCHANGE)EnableWindow(self->item(Next),self->picked()>=0);
                 else if(HIWORD(wp)==LBN_DBLCLK)self->next();
@@ -201,7 +246,7 @@ struct Welcome {
                 if(GetFocus()==self->item(Query) && !self->search.valid() && self->typed()==self->asked && !self->found.empty() &&
                    (self->wide || !postal(self->asked)))self->next();
                 else if(GetFocus()==self->item(Query) || GetFocus()==self->item(Find))self->look(true);
-                else if(GetFocus()==self->item(Back)){self->tour=false;self->show();}
+                else if(GetFocus()==self->item(Back))self->previous();
                 else self->next();
                 break;
             case IDCANCEL:DestroyWindow(w);break;
@@ -217,7 +262,7 @@ struct Welcome {
     }
     bool run(HWND parent,Config& c,bool setup){
         if(window){SetForegroundWindow(window);return false;}
-        cfg=&c;first=setup;tour=!setup;done=false;found.clear();note.clear();asked.clear();wide=again=false;
+        cfg=&c;first=setup;tour=!setup;done=false;page=0;found.clear();note.clear();asked.clear();wide=again=false;
         auto instance=GetModuleHandleW(nullptr);
         WNDCLASSW wc{};
         wc.hInstance=instance;wc.lpszClassName=welcomeClass;wc.lpfnWndProc=procedure;

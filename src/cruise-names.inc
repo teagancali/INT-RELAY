@@ -1,5 +1,5 @@
 // Wikidata CC0. Only unique MMSI/name pairs in cruise-mmsi.inc.
-// See INSTRUMENTS.md for the query. These are hints, never positions.
+// See docs/instruments.md for the query. These are hints, never positions.
     {207261314,L"Rousse Prestige"},
     {210563000,L"Spectrum of the Seas"},
     {210662000,L"Navigator of the Seas"},

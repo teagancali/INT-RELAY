@@ -294,8 +294,10 @@ private:
     struct {vector<int> on;bool topography=false,waterways=false;} cleared; // To put back what "All off" cleared.
     // Dragging the edge of the menu or of the box over the map.
     int railWidth=Config::defaultRail,infoWidth=Config::defaultInfo,infoHeight=0,sizing=0;
+    int logWidth=Config::defaultLog,logRows=0;
+    int raised=0; // Where the slider's name starts in the title bar. Zero when it has its own row.
     POINT sizeGrab{};
-    RECT infoRect() const;
+    RECT infoRect() const,logRect() const;
     // Thin strips over the Dashboard: date, uptime and local time, then the world.
     int stripRows() const;
     int stripsShown=0,panelKey=-1;

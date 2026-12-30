@@ -1296,7 +1296,7 @@ void FullMapView::placeComments(Tick now){
                 l=infoRect.left-8*unit-w; // Beside the box, if it still reaches the pin.
                 if(l<6*s || x>l+w)continue;
             }
-            if(logRows() && l<(logWidth+8)*unit && top<(logHeight()+8)*unit)continue;
+            if(logRows() && l<(logWidth()+8)*unit && top<(logHeight()+8)*unit)continue;
             if(probe)return true;
             bool overlap=false;
             for(auto& other:comments){
@@ -2705,7 +2705,7 @@ struct Plot {
     // whether anything is still arriving.
     void eventHistory(){
         const auto& log=*view.log;
-        const float w=view.logWidth,h=view.logHeight();
+        const float w=view.logWidth(),h=view.logHeight();
         const Color edge(255,58,58,60),quiet(150,152,156),text(222,222,222);
         box(0,0,w,h,Color(236,9,11,14));
         line(0,h,w,h,edge,1);line(w,0,w,h,edge,1);
@@ -2719,17 +2719,20 @@ struct Plot {
         SolidBrush dot(light);
         g.FillEllipse(&dot,10.f,8.5f,7.f,7.f);
         label(upper(c.tr(L"Event history")),24,12,150,10.6f,text,false,true);
-        label(format(L"RX %llu  /  ",log.responses)+amount(log.bytes),w-170,12,160,10.2f,quiet,true,true);
+        if(w>=310)label(format(L"RX %llu  /  ",log.responses)+amount(log.bytes),w-170,12,160,10.2f,quiet,true,true);
+        // A wider box gives the names more room. A narrow one drops the sizes.
+        const float room=w-352,name=98+std::max(room,-80.f)*.35f,from=70+name;
+        const bool sizes=w>=310;
         for(int i=0;i<view.logRows() && i<int(log.entries.size());++i){
             const auto& e=log.entries[i];
             const float y=31+i*float(view.logRow);
             const bool fresh=e.utc+3>view.utc;
             auto t=c.displayTime(e.utc);
             label(format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),10,y,52,10.2f,fresh?light:quiet,false,true);
-            label(c.tr(e.source),66,y,98,10.2f,fresh?Color(255,255,255):text,false,true);
+            label(c.tr(e.source),66,y,name,10.2f,fresh?Color(255,255,255):text,false,true);
             auto detail=e.eventAt?c.timeLabel(e.eventAt,true):wstring(c.tr(e.detail));
-            label(detail,168,y,112,10.2f,fresh?hot:quiet,false,true);
-            if(e.bytes)label(amount(e.bytes),w-68,y,58,10.2f,quiet,true,true);
+            label(detail,from,y,w-(sizes?72:8)-from,10.2f,fresh?hot:quiet,false,true);
+            if(sizes && e.bytes)label(amount(e.bytes),w-68,y,58,10.2f,quiet,true,true);
         }
     }
     void surround(){
@@ -3129,7 +3132,8 @@ struct Plot {
                 std::copy_n(pixels+size_t(view.top+y)*view.width+view.left,w,picks->underlay.data()+size_t(i)*w);
             }
             picks->logBox.box=picks->infoBox.box={};
-            if(view.logRows())keepUnder(picks->logBox,{0,0,std::min(w,int(std::ceil(view.logWidth*u))+1),std::min(h,int(std::ceil(view.logHeight()*u))+1)},pixels);
+            picks->logUnit=u;
+            if(view.logRows())keepUnder(picks->logBox,{0,0,std::min(w,int(std::ceil(view.logWidth()*u))+1),std::min(h,int(std::ceil(view.logHeight()*u))+1)},pixels);
         }
         if(view.featured!=Planets && view.featured!=Juno)surround();
         g.Restore(saved);

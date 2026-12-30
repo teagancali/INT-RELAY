@@ -13,7 +13,7 @@ void MapWindow::layoutChips(){
     HDC dc=GetDC(window);
     auto old=SelectObject(dc,normal);
     int x=view.right+px(14);
-    const int end=titleRight()-px(12);
+    const int end=(raised?raised:titleRight())-px(12);
     auto add=[&](int id,const wstring& title,const wchar_t* glyph=nullptr,bool active=false,bool changed=false){
         SIZE size{};
         GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
@@ -60,7 +60,7 @@ void MapWindow::drawBrand(HDC dc){
     const int mark=px(17),gap=px(8),w=mark+gap+size.cx;
     int x=(width-w)/2,used=view.right;
     for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
-    if(naming==NotNaming && x>=used+px(24) && x+w<=titleRight()-px(24)){
+    if(naming==NotNaming && x>=used+px(24) && x+w<=(raised?raised:titleRight())-px(24)){
         {
             using namespace Gdiplus;
             Graphics g(dc);

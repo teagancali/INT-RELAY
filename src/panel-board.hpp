@@ -49,6 +49,11 @@ struct PanelBoard {
     static constexpr size_t maxLayouts=10;
     bool locked=false;
     int columns=0,savedColumns=0,savedDensity=0,shownDensity=0;
+    // In the main window a page that is only a little too tall shrinks to fit.
+    bool fitPage=false;
+    double fitted=0,originX=0;     // Pixels per column then, and the margin at the left.
+    // The arrangement at another density. The user's own is never changed by it.
+    struct View {panelGrid::Slots base,slots;int from=0,density=0,columns=0;} view;
     struct Legacy {int key;double x,y,w;};
     std::vector<Legacy> legacy;    // Layout files from the first version.
 
@@ -127,12 +132,7 @@ struct PanelBoard {
 
     // The arrangement a new copy starts with.
     static Named standard(){
-#ifdef __APPLE__
-        const auto plan=starter::plan(MulDiv(GetSystemMetrics(SM_CXSCREEN),96,int(GetDpiForSystem())));
-        const auto& spots=plan;const int columns=plan.columns;
-#else
         const auto& spots=starter::spots;const int columns=starter::columns;
-#endif
         Named item{starter::name,{{},columns,starter::density,{std::begin(starter::readings),std::end(starter::readings)}}};
         for(const auto& spot:spots){
             panelGrid::Slot s{spot.key,spot.x,spot.y,spot.w,0,spot.unitW,spot.unitH,spot.compact};
@@ -294,13 +294,13 @@ struct PanelBoard {
     }
 
     // ---- Geometry ----
-    double unit() const{return double(width)/std::max(1,columns);}
+    double unit() const{return fitted>0?fitted:double(width)/std::max(1,columns);}
     double row() const{return unit()/panelGrid::rowsPerColumn;}
     int visibleRows() const{return std::max(1,int(height/row()+.01));}
     double cellFor(const Tile& t,int w) const{return w*unit()*8/t.slot.unitW;}
     double contentWidth(const Tile& t,double cell) const{return cell*t.slot.unitW/8;}
     double contentHeight(const Tile& t,double cell) const{return cell*(t.strip?stripHeight:artHeight)/320;}
-    double homeX(const panelGrid::Slot& s) const{return s.x*unit();}
+    double homeX(const panelGrid::Slot& s) const{return originX+s.x*unit();}
     double homeY(const Tile& t,const panelGrid::Slot& s) const{
         return s.y*row()+std::max(0.,(s.h*row()-contentHeight(t,cellFor(t,s.w)))/2);
     }
@@ -332,19 +332,15 @@ struct PanelBoard {
         LARGE_INTEGER t;QueryPerformanceCounter(&t);
         return 1000.*double(t.QuadPart)/double(frequency.QuadPart);
     }
-#ifdef __APPLE__
     bool inView(const Tile& t) const{const RECT r=bounds(t);return r.bottom>0 && r.top<height;}
-#endif
     void paint(Tile& t,double cell){
         int size=std::clamp(int(std::lround(cell)),40,4000);
         double began=now();
         if(!t.art)t.art=std::make_unique<Surface>();
         t.art->motion.live=false;t.art->motion.panels=config.animate && !config.theme();
         const bool blend=t.art->motion.panels && active<0 && t.art->pixels && t.art->size==size && !t.art->slewing &&
-#ifdef __APPLE__
                          // A panel out of view or on the move changes at once.
                          settled() && inView(t) &&
-#endif
                          (began-t.painted>1800 || t.panel.focus==Radar);
         if(blend){
             if(!t.art->motion.saved.empty())t.art->motion.restore(t.art->pixels,t.art->grid.width());
@@ -581,39 +577,25 @@ struct PanelBoard {
     }
     // Draw what changed, a few panels per frame, so the window never stalls.
     // Returns true while more is waiting.
-#ifdef __APPLE__
     // The board often scrolls here. Only panels in view, or about to be, need
     // new content. The others get one picture and then wait until they are near.
-    bool near(const Tile& t) const{
+    bool closeBy(const Tile& t) const{
         const RECT r=bounds(t);
         return maxScroll()<=0 || t.slot.key==active || (r.bottom>-height/3 && r.top<height+height/3);
     }
-    bool waiting(const Tile& t) const{return t.dirty() && (near(t) || !t.art);}
-#endif
+    bool waiting(const Tile& t) const{return t.dirty() && (closeBy(t) || !t.art);}
     bool refresh(double budget){
         const double began=now();
         bool any=false;
-#ifdef __APPLE__
         for(int pass=0;pass<3;++pass)for(auto& t:tiles)if(waiting(t)){
             const RECT r=bounds(t);
-            if(pass!=(r.bottom>0 && r.top<height?0:near(t)?1:2))continue;
+            if(pass!=(r.bottom>0 && r.top<height?0:closeBy(t)?1:2))continue;
             if(const double spent=now()-began;spent>=budget || (any && spent+t.drawMs>budget))return true;
             if(t.slot.key==active || t.cell!=cellFor(t,t.slot.w))continue;
             paint(t,t.cell);t.drawn=t.wanted;any=true;
             damage.push_back(r);
         }
         return false;
-#else
-        for(auto& t:tiles)if(t.dirty()){
-            // Stop before a slow one. It goes first next time.
-            if(const double spent=now()-began;spent>=budget || (any && spent+t.drawMs>budget))return true;
-            // A panel being dragged or resized is drawn by step().
-            if(t.slot.key==active || t.cell!=cellFor(t,t.slot.w))continue;
-            paint(t,t.cell);t.drawn=t.wanted;any=true;
-            damage.push_back(bounds(t));
-        }
-        return false;
-#endif
     }
     bool settled() const{
         if(scroll!=scrollTarget)return false;
@@ -729,7 +711,7 @@ struct PanelBoard {
     }
     void tidy(){if(active<0 && columns && !tiles.empty())place(panelGrid::packed(slots(),columns));}
     void place(const panelGrid::Slots& list){
-        record();
+        record();adopt();
         for(const auto& s:list){
             auto known=panelGrid::find(saved,s.key);
             if(!known)saved.push_back(s);
@@ -811,6 +793,45 @@ struct PanelBoard {
         return std::any_of(tiles.begin(),tiles.end(),[](const Tile& t){return t.art && !t.art->titles.empty();});
     }
 
+    // ---- Size of the page ----
+    // Panels on screen, and those that are on but still waiting for data.
+    bool expected(const panelGrid::Slot& s,const panelGrid::Slots& present) const{
+        return std::any_of(present.begin(),present.end(),[&](auto& p){return p.key==s.key;}) || (s.key<8000 && config.readingOn(Metric(s.key/8)));
+    }
+    // The saved arrangement for this density. Small steps keep it as it is;
+    // larger ones set the same panels in neat rows. Going back restores it.
+    const panelGrid::Slots& arranged(int density,const panelGrid::Slots& present){
+        auto same=[](const panelGrid::Slots& a,const panelGrid::Slots& b){
+            return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),[](const auto& p,const auto& q){
+                return p.key==q.key && p.x==q.x && p.y==q.y && p.w==q.w && p.h==q.h;});
+        };
+        const int own=std::max(1,savedColumns);
+        const int wanted=std::clamp(int(std::lround(own*std::sqrt(double(density)/std::max(10,savedDensity?savedDensity:density)))),own/3,own*3);
+        if(saved.empty() || std::abs(wanted-own)*20<=own*3){
+            view.columns=savedColumns;view.slots=saved;view.base.clear();view.density=0;
+            return view.slots;
+        }
+        panelGrid::Slots base;
+        for(const auto& s:saved)if(expected(s,present))base.push_back(s);
+        if(view.density==density && view.from==own && same(base,view.base))return view.slots;
+        view.density=density;view.from=own;
+        view.slots=panelGrid::reflow(base,wanted,view.columns);
+        view.base=std::move(base);
+        return view.slots;
+    }
+    // A wider window makes every panel wider and so taller. Instead of cutting
+    // off the last row, use a margin at the sides. Long pages still scroll.
+    void fit(const panelGrid::Slots& placed,const panelGrid::Slots& present){
+        fitted=originX=0;
+        if(!fitPage || placed.empty())return;
+        int end=panelGrid::bottom(placed);
+        // Panels still waiting for data count, so the page does not jump later.
+        if(!saved.empty())for(const auto& s:view.slots)if(expected(s,present))end=std::max(end,s.y+s.h);
+        const double full=double(width)/std::max(1,columns),room=(height-1)*double(panelGrid::rowsPerColumn)/std::max(1,end);
+        if(room>=full || room<full*.7)return;
+        fitted=room;originX=(width-room*columns)/2;
+    }
+
     // ---- New data ----
     void submit(const Model& next,const Config& active_,int areaWidth,int areaHeight,int screenDpi,int density,HDC reference){
         model=&next;
@@ -830,8 +851,8 @@ struct PanelBoard {
         }
         const int natural=std::max(8,int(std::ceil(width*8./grid.cell-.05)));
         if(!legacy.empty())savedColumns=natural;
-        if(!saved.empty() && savedDensity!=density){savedColumns=natural;savedDensity=density;}
-        int previous=columns;
+        const int previous=columns;
+        const double before_=unit();
         columns=savedColumns?savedColumns:natural;
         shownDensity=density;
 
@@ -890,20 +911,24 @@ struct PanelBoard {
         }
         panelGrid::Slots present;
         for(const auto& t:list)present.push_back(t.slot);
-        auto placed=panelGrid::restore(saved,present,columns,visibleRows());
+        const auto& arrangement=arranged(density,present);
+        columns=saved.empty() || !savedColumns?natural:view.columns;
+        auto placed=panelGrid::restore(arrangement,present,columns,visibleRows());
         const int shown=newest;
         for(const auto& t:list)if(!tile(t.slot.key) && arrived(t.slot.key)){
             placed=panelGrid::reveal(std::move(placed),t.slot.key,columns,int(std::ceil(scrollTarget/row()-.01)),visibleRows());
             newest=t.slot.key;newestUntil=GetTickCount64()+2600;
         }
         const bool fresh_=newest!=shown;
+        fit(placed,present);
+        const bool rescaled=std::abs(unit()-before_)>1e-6;
         if(newest>=0 && GetTickCount64()>newestUntil){newest=-1;whole=true;}
         for(auto& t:list){
             t.slot=*panelGrid::find(placed,t.slot.key);
             if(auto last=tile(t.slot.key)){
                 t.art=std::move(last->art);t.drawn=last->drawn;t.drawMs=last->drawMs;
                 t.marks=std::move(last->marks);
-                t.x=last->x;t.y=last->y;t.cell=last->cell;t.placed=last->placed && !resized && previous==columns;
+                t.x=last->x;t.y=last->y;t.cell=last->cell;t.placed=last->placed && !resized && !rescaled && previous==columns;
             }
             if(!t.placed){home(t);t.placed=true;}
             // Glide only between spots; a new size appears at once.
@@ -916,7 +941,7 @@ struct PanelBoard {
             auto rank=[&](const Tile& t){auto it=order.find(t.slot.key);return it==order.end()?-1:it->second;};
             return rank(a)<rank(b);
         });
-        if(resized || previous!=columns || list.size()!=tiles.size())whole=true;
+        if(resized || rescaled || previous!=columns || list.size()!=tiles.size())whole=true;
         for(size_t i=0;!whole && i<list.size();++i)whole=!panelGrid::find(present,tiles[i].slot.key);
         tiles=std::move(list);
         for(auto& t:tiles)t.wanted=signature(t);
@@ -967,13 +992,11 @@ struct PanelBoard {
             return running=more;
         }
         whole=true;
-#ifdef __APPLE__
         // Finish any cross-fade, so half of one never scrolls by.
         for(auto& t:tiles)if(t.fading() && t.art && t.fresh.size()==t.art->pixelCount()){
             t.art->motion.restore(t.art->pixels,t.art->grid.width());
             t.fadeStart=now()-1000;fade(t);drawAccents(t);
         }
-#endif
         ease(scroll,scrollTarget);
         for(auto& item:tiles){
             if(item.slot.key!=active || !moved){
@@ -989,15 +1012,9 @@ struct PanelBoard {
                 paint(item,item.cell);
                 if(settled)item.drawn=item.wanted=signature(item);
             }
-#ifdef __APPLE__
             busy|=waiting(item);
-#else
-            busy|=item.dirty();
-#endif
         }
-#ifdef __APPLE__
         if(active<0)refresh(frameBudget); // Fresh as they scroll into view.
-#endif
         compose();
         running=busy;
         return busy;
@@ -1059,7 +1076,7 @@ struct PanelBoard {
         if(part==Body){
             t->x=std::clamp(startX+dx,0.,std::max(0.,width-contentWidth(*t,t->cell)));
             t->y=std::max(0.,startY+dy+scroll);
-            next.x=int(std::lround(t->x/unit()));
+            next.x=int(std::lround((t->x-originX)/unit()));
             next.y=int(std::lround(t->y/row()));
             // Below the last panel there is nothing to line up with.
             next.y=std::min(next.y,std::max(panelGrid::bottom(before),visibleRows()));
@@ -1119,13 +1136,22 @@ struct PanelBoard {
         active=-1;moved=false;part=Nothing;
         wake();
     }
+    // A change made at another density starts from what that density shows.
+    void adopt(){
+        if(view.base.empty())return;
+        for(auto& s:saved){
+            if(auto shown=panelGrid::find(view.slots,s.key))s=*shown;
+            else panelGrid::keepInside(s,columns);
+        }
+        view.base.clear();view.density=0;
+    }
     // Save the arrangement on screen, and remember the previous one for undo.
     void record(const Config* c=nullptr){
         history.push_back({saved,savedColumns,savedDensity,c?readingsOn(*c):std::vector<int>{}});
         if(history.size()>30)history.erase(history.begin());
     }
     void keep(){
-        record();
+        record();adopt();
         // Panels waiting for data keep their saved spot.
         for(const auto& s:slots()){
             if(auto known=panelGrid::find(saved,s.key))panelGrid::remember(*known,s);

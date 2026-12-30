@@ -4,7 +4,7 @@ In **Windowed mode → Map**, click a marker to pin its report. Additional field
 
 Hover over the small clock or spinning arc beside a reading to see the sources being checked. Each enabled reading keeps its clock between checks. It shows the estimated next check, local data, or a pause while another layer is in focus. A spinning arc covers both scheduled checks and lookups for the selected object. A cached selection can outlast the last live report.
 
-Fields depend on the report. For point objects the panel also shows position, distance and bearing from the map center. See the [reading directory](READINGS.md) for data providers and [feed guide](INSTRUMENTS.md) for polling schedules.
+Fields depend on the report. For point objects the panel also shows position, distance and bearing from the map center. See the [reading directory](readings.md) for data providers and [feed guide](instruments.md) for polling schedules.
 
 ## Traffic
 
@@ -22,13 +22,13 @@ When the type is unknown the generic symbol stays in use. Trails connect recent 
 
 ### Transport coverage
 
-**Marine traffic** draws dashed [Eurostat SeaRoute](https://github.com/eurostat/searoute) connections worldwide and solid teal outlines of charted lanes and fairways in covered US waters. The map merges local and cruise reports by MMSI and keeps the freshest position. When the harbor is busy, up to one eighth of the density limit is reserved for cruise ships in view. **Trains** displays dashed rail lines. **Roads** displays amber roads. The [offline transport atlas](third_party/maps/README.md#transport-layers) covers railways and highways in many countries. Lines fade with zoom. They describe infrastructure and designated corridors independently of live positions. Use current charts for navigation.
+**Marine traffic** draws dashed [Eurostat SeaRoute](https://github.com/eurostat/searoute) connections worldwide and solid teal outlines of charted lanes and fairways in covered US waters. The map merges local and cruise reports by MMSI and keeps the freshest position. When the harbor is busy, up to one eighth of the density limit is reserved for cruise ships in view. **Trains** displays dashed rail lines. **Roads** displays amber roads. The [offline transport atlas](../third_party/maps/README.md#transport-layers) covers railways and highways in many countries. Lines fade with zoom. They describe infrastructure and designated corridors independently of live positions. Use current charts for navigation.
 
 The Windows map looks for trains within 2,000 miles of its center. Compact readings use 175 miles. [Amtraker](https://amtraker.com/) supplies passenger services in North America. The app has no nationwide US freight feed. In Finland, [Fintraffic / digitraffic.fi](https://www.digitraffic.fi/en/railway-traffic/) supplies active services including freight, commuter trains and locomotives under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app filters reports by location and age and estimates course from successive positions where possible.
 
 ### Local train reports
 
-An optional [local input](INSTRUMENTS.md#privacy-and-optional-inputs) can add freight, work trains, transit or other services in any region. Supply one current row per run in `HUD-sources/trains.csv` beside the Windows executable. This sample shows the column order. Replace the example time and coordinates with your observation.
+An optional [local input](instruments.md#privacy-and-optional-inputs) can add freight, work trains, transit or other services in any region. Supply one current row per run in `HUD-sources/trains.csv` beside the Windows executable. This sample shows the column order. Replace the example time and coordinates with your observation.
 
 ```csv
 utc,id,name,latitude,longitude,type,speed,course,destination,operator
@@ -89,11 +89,11 @@ Open **Map → Environment** in Windowed mode. **Topography** and **Waterways** 
 | Environment → Waterways | Rivers, canals, streams, lakes, reservoirs and ponds where mapped. Detailed coastlines replace the built-in shoreline when matching tiles are available. | Up to 30 mi |
 | Traffic → Roads | Street and service road detail at close range. Main road lines remain available from the offline atlas. | Extra detail from 30 mi, with stronger lines closer in |
 
-The general atlas includes [GeoNames town labels](third_party/maps/README.md) at 30 miles or closer, independent of the Roads, Waterways and News switches. Label spacing may hide overlapping names. News can still sample the towns in view.
+The general atlas includes [GeoNames town labels](../third_party/maps/README.md) at 30 miles or closer, independent of the Roads, Waterways and News switches. Label spacing may hide overlapping names. News can still sample the towns in view.
 
 During a zoom, the map temporarily scales the previous street and contour layers until the new tiles arrive. A small margin of terrain covers short drags. Pause after a pan or zoom to let tiles load. A spinning arc shows when a layer is fetching data. Waterways and streets reuse the same [OpenFreeMap](https://openfreemap.org/) tiles (© [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). Elevations come from [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) ([source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)). Tile requests identify the area and zoom level. Each cache holds up to 4 MiB of decoded data in memory, plus working space and display buffers. The app keeps no disk cache for these layers.
 
-Land contours use intervals from 10 to 500 meters depending on zoom. Depth lines use wider intervals and coarser data. Coverage and detail vary, especially offshore and near the poles. Treat these lines as a visual aid. Use official charts for navigation. The built-in [atlas](third_party/maps/README.md) supplies coastlines and place names even when downloads fail.
+Land contours use intervals from 10 to 500 meters depending on zoom. Depth lines use wider intervals and coarser data. Coverage and detail vary, especially offshore and near the poles. Treat these lines as a visual aid. Use official charts for navigation. The built-in [atlas](../third_party/maps/README.md) supplies coastlines and place names even when downloads fail.
 
 ## Alerts only
 
@@ -146,7 +146,7 @@ Until you quit, the app keeps a bounded history of reports it has already receiv
 
 Built-in places work offline. After a short pause, the map sends place-like search text and the display language to [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api), the city search used in Settings. Try **Mariposa, CA** or **Mariposa CA** for a town missing from the built-in map. You can also add a country after a comma. City search works with every reading switched off. Selecting a result moves the map once and leaves the saved location unchanged.
 
-A search without an exact local match can also check enabled providers in the background. With Flight grid on, a likely flight number, US registration or aircraft address can go to [adsb.lol](https://www.adsb.lol/). These checks share the regular flight request budget. With Marine traffic on, a possible vessel name or MMSI can go to [Open Waters](https://openwaters.io/api/ais/). Its name search uses a prefix. A match in the [cruise name index](src/cruise-names.inc) can also find a word at the end of a ship name, such as *Princess*. The app checks up to 20 matching ship IDs in at most two batches. It skips the second batch if the first is slow or fails. The same age limit applies to every ship. Coverage depends on available AISHub and Open Waters volunteer reports. The name index contains no coordinates. A catalog match can appear even when no recent position is available.
+A search without an exact local match can also check enabled providers in the background. With Flight grid on, a likely flight number, US registration or aircraft address can go to [adsb.lol](https://www.adsb.lol/). These checks share the regular flight request budget. With Marine traffic on, a possible vessel name or MMSI can go to [Open Waters](https://openwaters.io/api/ais/). Its name search uses a prefix. A match in the [cruise name index](../src/cruise-names.inc) can also find a word at the end of a ship name, such as *Princess*. The app checks up to 20 matching ship IDs in at most two batches. It skips the second batch if the first is slow or fails. The same age limit applies to every ship. Coverage depends on available AISHub and Open Waters volunteer reports. The name index contains no coordinates. A catalog match can appear even when no recent position is available.
 
 Vessel search contains information from the [Open Waters AIS volunteer database](https://openwaters.io/ais/), available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [provider credits](https://openwaters.io/ais/faq/license/) and [AISHub terms](https://www.aishub.net/terms).
 

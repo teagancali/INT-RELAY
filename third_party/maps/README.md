@@ -19,7 +19,7 @@ To regenerate the file, put the following inputs in one folder.
 - Download `ne_10m_land`, `ne_10m_geography_marine_polys`, `ne_10m_geography_regions_points` and `ne_10m_geography_regions_polys` from [Natural Earth GeoJSON](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson). Remove the `ne_10m_` prefix and change the extension to `.json`.
 - Save [the national names archive](https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_National_Text.zip) as `DomesticNames_National_Text.zip`. Leave it zipped.
 
-Run `python tools/pack-physical.py <folder>` from the repository root. The packer uses only the Python standard library. [Windowed Map tile sources](../../MAP-DETAILS.md#map-backgrounds) supply the finer street, water and elevation overlays at runtime.
+Run `python tools/pack-physical.py <folder>` from the repository root. The packer uses only the Python standard library. [Windowed Map tile sources](../../docs/map-details.md#map-backgrounds) supply the finer street, water and elevation overlays at runtime.
 
 ## Transport layers
 

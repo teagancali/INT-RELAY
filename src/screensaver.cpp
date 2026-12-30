@@ -828,7 +828,6 @@ struct SaverBoard {
         bits=static_cast<uint32_t*>(memory);width=w;height=h;
         return true;
     }
-#ifdef __APPLE__
     // A laptop's Dashboard scrolls and a saver cannot. When the page is much
     // taller than the screen, set the same panels side by side instead.
     void fill(const Config& config){
@@ -849,7 +848,6 @@ struct SaverBoard {
         if(!columns)return;
         board.saved=std::move(chosen);board.savedColumns=columns;
     }
-#endif
     // Take the named layout, or the Dashboard as it was left.
     void choose(const Config& config){
         if(name==config.layout)return;
@@ -857,10 +855,7 @@ struct SaverBoard {
         if(auto item=name.empty()?nullptr:board.layout(name)){
             board.saved=item->step.slots;board.savedColumns=item->step.columns;board.savedDensity=item->step.density;
         }
-#ifdef __APPLE__
-        starter::wall(board.saved,board.savedColumns);
         fill(config);
-#endif
         density=board.savedDensity>=10?board.savedDensity:maxDensity;
         board.savedDensity=density;
         left=right=rows=0;

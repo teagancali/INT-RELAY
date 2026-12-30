@@ -1,23 +1,37 @@
 # INT RELAY versions
 
-How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and add an entry here.
+How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
-## Next version
+## 0.7.0 (2026-12-30)
 
-- INT RELAY runs on Macs with Apple silicon, macOS 13 or later
-- Map: the panel on the right is now a small box that grows and shrinks with what is in view. Drag it to move it or change its size
+**New**
+
+- INT RELAY runs on Macs with Apple silicon and macOS 13 or later
+- Dashboard panels have a button at the top right that hides or shows the numbers on the side. The View menu does it for all of them, and can close the gaps
+- Map: the panel on the right is now a small box that grows and shrinks with what is in view. Drag its edges, or those of the event history, to make them bigger or smaller
 - The menu on the left can be dragged wider or narrower, keeps its place when you switch something, and has an "All off" button
-- Dashboard panels have a Compact button that hides the numbers on the side. The View menu does it for all of them, and can close the gaps
-- A panel you turn on appears in the part of the Dashboard you are looking at
 - The date, uptime and local time are a thin strip above the Dashboard, and world clocks can be a second one. Both are in the View menu
 - City search suggests places as you type and finds small towns and postal codes worldwide
 - Local news follows your home base in any country, in its own language, and widens to the region when a town has little news
+- The welcome tour has five pages and covers every part of the app
+
+**Better**
+
+- The Density slider shows the same panels larger or smaller and leaves your arrangement alone. Slide it back and your layout returns
+- Hiding or showing the menu no longer moves panels or cuts off the last row. Every panel you turn on has a place, and a longer Dashboard scrolls
+- The Dashboard starts higher up: Density and your city moved into the title bar when there is room
+- Newswire clocks: Los Angeles and Sydney take the place of Kyiv and Tehran
+- The screen saver sets a long Dashboard side by side to fill the screen
+- A panel you turn on appears in the part of the Dashboard you are looking at
+- Zooming the map moves smoothly, and icons and names keep their place instead of flickering
+
+**Fixed**
+
 - Reset panel layout goes back to the arrangement INT RELAY starts with
-- The Default Dashboard layout stays in the title bar after you move a panel and restart
+- The Default layout stays in the title bar after you move a panel and restart
 - Aircraft that send no call sign show a dash or their registration instead of "@@@@@@@@"
-- Icons and names on the map keep their place instead of flickering, most of all on the National and World views
-- Zooming the map moves smoothly, and dragging it no longer competes with new frames
 - The Widget, Screen saver and Settings buttons are drawn on the Newswire page too
+- World clocks in a narrow window show fewer cities instead of times without names
 
 ## 0.6.1 (2026-12-29)
 

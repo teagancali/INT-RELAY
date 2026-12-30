@@ -1,6 +1,6 @@
 # Building INT RELAY on a Mac
 
-**The Mac version is built.** The [Mac guide](macos/README.md) says how to build it, how it works and how it differs from Windows. These are the notes it was planned with. The rules on releases below still apply. One thing changed: it is for Apple silicon only.
+**The Mac version is built.** The [Mac guide](../macos/README.md) says how to build it, how it works and how it differs from Windows. These are the notes it was planned with. The rules on releases below still apply. One thing changed: it is for Apple silicon only.
 
 ## Set up the Mac
 

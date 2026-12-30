@@ -14,9 +14,10 @@ The same map, Dashboard, Newswire, widget and screen saver as on Windows, built 
 
 ## What differs from Windows
 
-- **Laptop size.** On screens less than 1,900 points wide everything is an eighth larger. The Dashboard shows three cards across, keeps every panel and scrolls, where Windows rotates panels that do not fit.
+- **Laptop size.** On screens less than 1,900 points wide everything is an eighth larger. New copies start with twelve panels that fit one laptop screen, and the rest are in the menu on the left.
+- **No menu bar icon.** The Dock icon opens the window. Right-click it for the screen saver, Settings and the other options the Windows icon has.
 - **Screen saver.** It runs inside the app, from the button at the bottom left. It is not listed in System Settings.
-- **Sensors.** macOS does not share temperatures, fan speeds, power use or graphics memory with apps like this one. Those panels stay empty unless another program writes the [optional files](../INSTRUMENTS.md).
+- **Sensors.** macOS does not share temperatures, fan speeds, power use or graphics memory with apps like this one. Those panels stay empty unless another program writes the [optional files](../docs/instruments.md).
 - **Audio spectrum** needs macOS 14.2 and your permission. Sound stays in memory and is thrown away after each measurement.
 - **Keys.** ⌘ takes the place of Ctrl. ⌃⌘F fills the screen.
 

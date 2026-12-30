@@ -463,6 +463,8 @@ struct Config : DisplayOptions {
     static constexpr int defaultRail=240,defaultInfo=236;
     int railWidth=defaultRail; // The menu on the left.
     int infoWidth=defaultInfo,infoHeight=0; // The box over the map. Zero grows with its content.
+    static constexpr int defaultLog=352;
+    int logWidth=defaultLog,logRows=0; // The event history over the map. Zero rows follows the window.
     bool mapInfo=true;
     bool worldStrip=false; // The world's clocks along the top of the Dashboard.
     int windowDensity=defaultDensity;

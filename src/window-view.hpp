@@ -43,14 +43,12 @@ inline Grid fitReadings(int w,int h,int dpi,int density,const Config& source){
     }
     g.cell=std::max(1,std::min({w/g.columns,h*320/height,ceiling}));
     g.dashboardHeight=std::min(8+176*g.rows+50*barRows,320*h/g.cell);
-#ifdef __APPLE__
-    // Most Macs have small screens. Give every reading its place there too:
+    // Give every reading its place, on a small screen too:
     // the board scales a saved layout to the window and scrolls a longer one.
     while(g.capacity()<panels && g.rows<maxGrid)++g.rows;
     while(g.capacity()<panels && g.columns<maxGrid)++g.columns; // A narrow window
     barRows=(int(strips.count())+g.columns-1)/g.columns;
     g.dashboardHeight=8+176*g.rows+50*barRows;
-#endif
     return g;
 }
 inline wstring sources(Metric id){

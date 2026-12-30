@@ -1026,7 +1026,7 @@ struct App {
         credits+=L"OpenFreeMap  ·  © OpenMapTiles  ·  © OpenStreetMap contributors  ·  openstreetmap.org/copyright\n";
         credits+=L"Terrain  ·  Mapzen  ·  SRTM, GMTED, NED and ETOPO1  ·  registry.opendata.aws/terrain-tiles/\n";
         credits+=L"Sea routes  ·  Eurostat / ORNL  ·  EUPL 1.2  ·  github.com/eurostat/searoute\n";
-        credits+=L"Additional sources and licenses in INSTRUMENTS.md\n";
+        credits+=L"Additional sources and licenses in docs/instruments.md\n";
         credits+=L"Open Waters AIS  ·  openwaters.io/ais/  ·  Data: AISHub contributors  ·  www.aishub.net\n";
         credits+=L"adsb.lol  ·  ODbL 1.0  ·  opendatacommons.org/licenses/odbl/1-0/\n\n";
         if(res){
@@ -1487,6 +1487,7 @@ void hud::macCommand(mac::Command what){
     if(what==mac::Command::About)PostMessageW(host,menuEvent,Notice,0);
     else if(what==mac::Command::Settings)PostMessageW(host,openSettings,SettingsItem,0);
     else if(what==mac::Command::Map)PostMessageW(host,openSettings,OpenMap,0);
+    else if(what==mac::Command::Saver)PostMessageW(host,menuEvent,StartSaver,0);
     else if(what==mac::Command::Quit)PostMessageW(host,WM_CLOSE,0,0);
 }
 int hud::macRun(const wchar_t* args){

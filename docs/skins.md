@@ -5,15 +5,15 @@ Choose **Settings → Widget → Skin** for the desktop and **Settings → Scree
 ## Try a change
 
 1. Create a folder called `Skins` beside the copy of `INT RELAY.exe` you run. For a local build this is usually `build\Skins`.
-2. Copy [Evangelion.json](Skins/Evangelion.json) into it as `MyConsole.json`. Change its `name` to `My Console`. Every name must be unique.
+2. Copy [Evangelion.json](../Skins/Evangelion.json) into it as `MyConsole.json`. Change its `name` to `My Console`. Every name must be unique.
 3. Change `layouts` → `Flight grid` from `"track"` to `"stack"`. Remove the `Flight grid` entry under `blocks` to use the standard stacked fields. Or keep the wide map and edit just the `TRACK` dial.
 4. Quit INT RELAY, start it again and choose **My Console**. The app remembers the filename. If that file disappears or does not load, it falls back to **Default**.
 
-The ZIP includes [Default.json](Skins/Default.json), [Evangelion.json](Skins/Evangelion.json), [Polar.json](Skins/Polar.json), [Techtronic.json](Skins/Techtronic.json), [Frutiger Aero.json](Skins/Frutiger%20Aero.json), [Amp.json](Skins/Amp.json), [Jet.json](Skins/Jet.json) and [Quasar.json](Skins/Quasar.json). Edit a file in place, keeping its filename and display name, then restart the widget and screen saver. A missing or invalid file falls back to the corresponding built-in design. **Default** keeps the native layout and accepts only the primary color and screen saver overrides. Make a backup before extracting a newer ZIP.
+The ZIP includes [Default.json](../Skins/Default.json), [Evangelion.json](../Skins/Evangelion.json), [Polar.json](../Skins/Polar.json), [Techtronic.json](../Skins/Techtronic.json), [Frutiger Aero.json](../Skins/Frutiger%20Aero.json), [Amp.json](../Skins/Amp.json), [Jet.json](../Skins/Jet.json) and [Quasar.json](../Skins/Quasar.json). Edit a file in place, keeping its filename and display name, then restart the widget and screen saver. A missing or invalid file falls back to the corresponding built-in design. **Default** keeps the native layout and accepts only the primary color and screen saver overrides. Make a backup before extracting a newer ZIP.
 
 ## Quasar
 
-Keep `"style": "quasar"` in [Quasar.json](Skins/Quasar.json) for thin instrument rules, a flat screen saver and compact clock faces. The screen saver uses `#111111` for its background. The desktop widget stays transparent. Set `colors.primary` for teal traces and `colors.guide` for highlighted contacts and peak markers.
+Keep `"style": "quasar"` in [Quasar.json](../Skins/Quasar.json) for thin instrument rules, a flat screen saver and compact clock faces. The screen saver uses `#111111` for its background. The desktop widget stays transparent. Set `colors.primary` for teal traces and `colors.guide` for highlighted contacts and peak markers.
 
 - The radar shows headings, with a speed comparison in the large view when available. A blank column means the source supplied no speed.
 - Air pollution uses one block per sample. Height represents AQI relative to the highest value in the grid. The orange block marks the peak. The inset locates it relative to your city. **Full size map** keeps the geographic overlay.
@@ -23,7 +23,7 @@ When the screen has room, contact lists and extra charts appear beside the main 
 
 ## Jet
 
-[Jet.json](Skins/Jet.json) selects `"style": "jet"` for the widget and screen saver. The native renderer draws white outlines, stepped traces and hatched usage meters. Its compact radio labels take inspiration from [displays by Nathan Matsuda](https://www.instagram.com/nathanmatsuda/). The skin uses Windows fonts and the existing map and flight feeds.
+[Jet.json](../Skins/Jet.json) selects `"style": "jet"` for the widget and screen saver. The native renderer draws white outlines, stepped traces and hatched usage meters. Its compact radio labels take inspiration from [displays by Nathan Matsuda](https://www.instagram.com/nathanmatsuda/). The skin uses Windows fonts and the existing map and flight feeds.
 
 Set `colors.primary` for the outlines and headings, `colors.guide` for the selected contact and `colors.dark` for the backing under small labels. The screen saver clock and UTC colors are separate settings. A crowded map drops secondary details first, keeping the aircraft at their reported positions.
 
@@ -35,11 +35,11 @@ The sliders show up to ten recent samples of the displayed percentage, oldest on
 
 ## Frutiger Aero
 
-Copy [Frutiger Aero.json](Skins/Frutiger%20Aero.json) and keep `"style": "aero"` to use the glass panels, rolling hills, bubbles and gel meters. The renderer draws these from vectors. The primary color tints the shell and map, `dark` sets the base of the glass, and `guide` colors the gauges. Adjust the two sparkle shapes in `art.readout` or remove them. The screen saver draws light trails over the selected background. Counters reserve equal space for digits even when the display font is proportional.
+Copy [Frutiger Aero.json](../Skins/Frutiger%20Aero.json) and keep `"style": "aero"` to use the glass panels, rolling hills, bubbles and gel meters. The renderer draws these from vectors. The primary color tints the shell and map, `dark` sets the base of the glass, and `guide` colors the gauges. Adjust the two sparkle shapes in `art.readout` or remove them. The screen saver draws light trails over the selected background. Counters reserve equal space for digits even when the display font is proportional.
 
 ## Vector terminal
 
-Copy [Techtronic.json](Skins/Techtronic.json) to use `"style": "terminal"` in a new skin. This enables the wireframe weather landscape, numbered telemetry channels, fine plot grids and transparent map outlines. The widget uses the primary color for its phosphor tint and a faded red accent for selections and warnings. The screen saver background and clocks are independent. The air pollution map uses plotted dots whose size and intensity increase with AQI.
+Copy [Techtronic.json](../Skins/Techtronic.json) to use `"style": "terminal"` in a new skin. This enables the wireframe weather landscape, numbered telemetry channels, fine plot grids and transparent map outlines. The widget uses the primary color for its phosphor tint and a faded red accent for selections and warnings. The screen saver background and clocks are independent. The air pollution map uses plotted dots whose size and intensity increase with AQI.
 
 ## Screen saver clocks and background
 
@@ -108,7 +108,7 @@ Save this as `Skins\Vector.json`. The flight grid uses a wide map. Only the trac
 
 ## Layout and data
 
-The native app fetches readings, formats values and units, handles localization and alerts, projects maps and schedules shuffles. A skin chooses how to compose that data. The same file drives the desktop and screensaver. Use the English names in [names and channels](src/hud.hpp) as keys, even on a translated desktop.
+The native app fetches readings, formats values and units, handles localization and alerts, projects maps and schedules shuffles. A skin chooses how to compose that data. The same file drives the desktop and screensaver. Use the English names in [names and channels](../src/hud.hpp) as keys, even on a translated desktop.
 
 In `layouts`, set `*` for the fallback and override individual readings by name. A single style works in both orientations. A two-item array selects the first style for the standard orientation and the second for the flipped orientation.
 
@@ -149,4 +149,4 @@ The live HUD and screensaver stagger animated accents across readings. Sweeps an
 
 Use UTF-8 JSON with `version` 1 and a unique display name up to 32 characters. The app inspects up to 128 JSON filenames on startup and accepts up to 32 external skins. Each file is limited to 64 KiB and 12 levels of nesting. Each block accepts up to 32 custom field entries. Each art array accepts up to 64 shapes with 48 vertices per shape. The loader skips invalid files, duplicate names and reparse points. Skins contain data only. Native code supplies the available layouts and plotting methods. The loader has no script, external image, arbitrary SVG or network support.
 
-For implementation details see the [loader](src/skins.inc), [grid](src/layout.cpp), [skin painter](src/evangelion-paint.inc) and [tests](tests/test.cpp).
+For implementation details see the [loader](../src/skins.inc), [grid](../src/layout.cpp), [skin painter](../src/evangelion-paint.inc) and [tests](../tests/test.cpp).

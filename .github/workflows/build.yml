@@ -1,0 +1,40 @@
+# Builds and tests both versions on GitHub's computers after every change.
+# The finished ZIPs are under "Artifacts" on the page of each run.
+name: Build and test
+on:
+  push:
+    branches: [main, mac-version]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test and package
+        shell: pwsh
+        run: |
+          g++ --version
+          .\build.ps1 -Test -Package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+  mac:
+    name: Mac
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test and package
+        run: bash macos/build.sh --test --zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: build/mac/*.zip
+          if-no-files-found: error

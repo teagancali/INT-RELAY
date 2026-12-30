@@ -304,6 +304,8 @@ bool loadConfig(const wstring& path, Config& c){
     c.railWidth=integer("railWidth",Config::defaultRail,190,420);
     c.infoWidth=integer("infoWidth",Config::defaultInfo,180,560);
     c.infoHeight=integer("infoHeight",0,0,16384);
+    c.logWidth=integer("logWidth",Config::defaultLog,220,760);
+    c.logRows=integer("logRows",0,0,36);
     flag("mapInfo",c.mapInfo);flag("worldStrip",c.worldStrip);
     c.windowHeight=integer("windowHeight",866,520,16384);
     flag("nowPlaying",c.nowPlaying);
@@ -490,7 +492,7 @@ bool saveConfig(const wstring& path,const Config& c){
     unsigned groups=0;
     for(int i=0;i<ModeCount;++i)if(c.windowGroups&(1u<<i))groups|=1u<<sidebarBits[i];
     obj["windowGroups"]=Json(double(groups));
-    obj["railWidth"]=Json(double(c.railWidth));obj["infoWidth"]=Json(double(c.infoWidth));obj["infoHeight"]=Json(double(c.infoHeight));obj["mapInfo"]=Json(c.mapInfo);obj["worldStrip"]=Json(c.worldStrip);
+    obj["railWidth"]=Json(double(c.railWidth));obj["infoWidth"]=Json(double(c.infoWidth));obj["infoHeight"]=Json(double(c.infoHeight));obj["logWidth"]=Json(double(c.logWidth));obj["logRows"]=Json(double(c.logRows));obj["mapInfo"]=Json(c.mapInfo);obj["worldStrip"]=Json(c.worldStrip);
     obj["windowWidth"]=Json(double(c.windowWidth));obj["windowHeight"]=Json(double(c.windowHeight));
     obj["nowPlaying"]=Json(c.nowPlaying);
     obj["launches"]=Json(c.launches);obj["spaceXOnly"]=Json(c.spaceXOnly);

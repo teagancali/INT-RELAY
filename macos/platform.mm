@@ -266,7 +266,8 @@ static FILETIME encoded(time_t seconds){
 void GetSystemTime(SYSTEMTIME* out){split(time(nullptr),out);}
 DWORD EnumDynamicTimeZoneInformation(DWORD i,DYNAMIC_TIME_ZONE_INFORMATION* out){
     static const std::pair<const wchar_t*,const char*> known[]{{L"Eastern Standard Time","America/New_York"},{L"GMT Standard Time","Europe/London"},
-        {L"FLE Standard Time","Europe/Kyiv"},{L"Iran Standard Time","Asia/Tehran"},{L"Taipei Standard Time","Asia/Taipei"},{L"Tokyo Standard Time","Asia/Tokyo"}};
+        {L"FLE Standard Time","Europe/Kyiv"},{L"Iran Standard Time","Asia/Tehran"},{L"Taipei Standard Time","Asia/Taipei"},{L"Tokyo Standard Time","Asia/Tokyo"},
+        {L"Pacific Standard Time","America/Los_Angeles"},{L"AUS Eastern Standard Time","Australia/Sydney"}};
     if(i>=std::size(known))return 259;
     wcscpy(out->TimeZoneKeyName,known[i].first);out->name=known[i].second;
     return ERROR_SUCCESS;

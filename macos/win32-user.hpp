@@ -5,13 +5,13 @@
 
 namespace mac {
 // What the menu bar and the Dock icon ask the app to do.
-enum class Command {About,Settings,Map,Quit,Close,Full};
+enum class Command {About,Settings,Map,Quit,Close,Full,Saver,Options};
 extern void (*onCommand)(Command);
 extern UINT frameMessage;  // Held back while its window is covered.
 extern bool alwaysShown;   // For test pictures: draw even behind other windows.
 extern bool background;    // For tests: no Dock icon, never in front, never takes the keyboard.
 void startApplication(); // once, before the first window
-// The Dock icon is there while any window or the desktop widget is open.
+// The Dock icon appears with the first window or the desktop widget.
 void updatePresence();
 bool savePicture(HWND,const std::string& path);
 std::vector<HWND> topWindows();

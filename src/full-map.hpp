@@ -108,6 +108,7 @@ struct ManualMap {
     float dpi=1;
     bool info=true; // The box in the corner. A selected report always opens it.
     int infoWidth=236,infoHeight=0; // Zero height grows with the content.
+    int logWidth=352,logRows=0; // Zero rows follows the height of the map.
     Metric layer=Count;
     Metric spot=Count; // The category picked out in the side list. The rest fades.
     Place startingCity; // Stays at its geographic position while the camera moves.
@@ -163,6 +164,7 @@ struct MapPicks {
     // The event history box, and the map underneath it.
     struct Fixed {RECT box{};vector<uint32_t> under;};
     Fixed logBox,infoBox;
+    float logUnit=1; // Pixels per unit in the event history.
     void drawNeighbors(vector<uint32_t>& pixels,double scale) const;
     RECT plot{};
     const Mark* nearest(float x,float y,float tolerance) const;
@@ -312,8 +314,13 @@ struct FullMapView {
     void zoomTo(double goal,Tick now);
     std::shared_ptr<const SessionLog> log;
     bool wideAir=false;
-    static constexpr int logWidth=352,logRow=15;
-    int logRows()const{return !log || log->entries.empty() || mapWidth<760*unit || mapHeight<400*unit?0:mapHeight<620*unit?5:8;}
+    static constexpr int logRow=15,logLeast=220,logMost=760;
+    int logWidth()const{return std::clamp(manual.logWidth,logLeast,std::max(logLeast,std::min(logMost,int(mapWidth/unit*.6))));}
+    int logRows()const{
+        if(!log || log->entries.empty() || mapWidth<760*unit || mapHeight<400*unit)return 0;
+        if(!manual.logRows)return mapHeight<620*unit?5:8;
+        return std::clamp(manual.logRows,1,std::max(1,int((mapHeight/unit-70)/logRow)));
+    }
     bool infoShown()const{return windowed && (manual.info || manual.selected.type!=Count || manual.namedPin.valid() || !manual.catalogShip.empty());}
     mutable RECT infoRect{}; // Where the last frame drew it, inside the plot.
     int logHeight()const{return logRows()?27+logRows()*logRow:0;}

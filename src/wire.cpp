@@ -133,9 +133,10 @@ wstring ago(Tick then,Tick now){
     const Tick d=now>then?now-then:0;
     return d<60?format(L"%llus",d):d<3600?format(L"%llum",d/60):d<172800?format(L"%lluh",d/3600):format(L"%llud",d/86400);
 }
-struct Zone {const wchar_t *city,*key;};
-constexpr Zone zones[]{{L"NEW YORK",L"Eastern Standard Time"},{L"LONDON",L"GMT Standard Time"},{L"KYIV",L"FLE Standard Time"},
-    {L"TEHRAN",L"Iran Standard Time"},{L"TAIPEI",L"Taipei Standard Time"},{L"TOKYO",L"Tokyo Standard Time"}};
+// The first ones that fit are shown, from west to east.
+struct Zone {const wchar_t *city,*key;int east;};
+constexpr Zone zones[]{{L"NEW YORK",L"Eastern Standard Time",1},{L"LONDON",L"GMT Standard Time",2},{L"SYDNEY",L"AUS Eastern Standard Time",5},
+    {L"LOS ANGELES",L"Pacific Standard Time",0},{L"TOKYO",L"Tokyo Standard Time",4},{L"TAIPEI",L"Taipei Standard Time",3}};
 wstring clockIn(const wchar_t* key){
     static std::map<wstring,DYNAMIC_TIME_ZONE_INFORMATION> cache;
     if(cache.empty()){
@@ -980,7 +981,7 @@ void Wire::header(const RECT& r,const Config& c){
         SelectObject(page,small);GetTextExtentPoint32W(page,name,lstrlenW(name),&b);
         text(strong,value,x,r.top,a.cx+2,h,color);
         text(small,name,x+a.cx+px(6),r.top,b.cx+2,h,quiet);
-        x+=a.cx+b.cx+px(24);
+        x+=a.cx+b.cx+px(18);
     };
     stat(format(L"%d/%d",feedsLive,on),L"FEEDS LIVE",feedsLive*4>=on*3?green:amber);
     stat(grouped(double(items.size()),0),L"HEADLINES IN 36 H",bright);
@@ -996,12 +997,24 @@ void Wire::header(const RECT& r,const Config& c){
         if(right-w<x)return;
         text(small,city,right-w,r.top,a.cx+2,h,quiet);
         text(strong,time,right-b.cx,r.top,b.cx+2,h,color);
-        right-=w+px(18);
+        right-=w+px(13);
     };
     clock(upperCase(c.useUtc?wstring(L"UTC"):c.place.name),format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),amber);
     SYSTEMTIME z{};GetSystemTime(&z);
     clock(L"UTC",format(L"%02d:%02d",z.wHour,z.wMinute),bright);
-    for(const auto& zone:zones)clock(zone.city,clockIn(zone.key),normal);
+    vector<const Zone*> shown;
+    int room=right-x;
+    for(const auto& zone:zones){
+        if(!c.useUtc && upperCase(c.place.name)==zone.city)continue; // Already the first clock.
+        SIZE a{},b{};
+        SelectObject(page,small);GetTextExtentPoint32W(page,zone.city,lstrlenW(zone.city),&a);
+        SelectObject(page,strong);GetTextExtentPoint32W(page,L"00:00",5,&b);
+        const int w=a.cx+b.cx+px(8);
+        if(w>room)break;
+        room-=w+px(13);shown.push_back(&zone);
+    }
+    std::sort(shown.begin(),shown.end(),[](auto a,auto b){return a->east>b->east;});
+    for(auto zone:shown)clock(zone->city,clockIn(zone->key),normal);
 }
 void Wire::buildTape(HDC like){
     static const std::map<wstring,std::pair<const wchar_t*,int>> known{

@@ -728,7 +728,8 @@ std::vector<HWND> topWindows(){return S.tops;}
 void* nativeWindow(HWND w){w=root(w);return w && !w->hosts.empty()?(__bridge void*)w->hosts[0].window:nullptr;}
 void updatePresence(){
     if(background)return;
-    bool any=false;
+    // Once there, the Dock icon stays: with no windows open it is the way back.
+    static bool any=false;
     // The desktop widget counts too: a click on the Dock icon is the way back to the main window.
     for(auto t:S.tops)any|=t->visible && (t->ex&WS_EX_LAYERED || !(t->ex&(WS_EX_NOACTIVATE|WS_EX_TOPMOST)));
     const auto want=any?NSApplicationActivationPolicyRegular:NSApplicationActivationPolicyAccessory;
@@ -818,6 +819,14 @@ void script(const std::string& text,const std::string& folder){
     next();
 #pragma clang diagnostic pop
 }
+// Nothing goes in the menu bar. What the Windows icon offers is in the app menu
+// and in the Dock icon's menu, which ask for the same menu through this.
+static NOTIFYICONDATAW options;
+static void showOptions(){
+    if(!options.hWnd || !IsWindow(options.hWnd))return;
+    POINT p;GetCursorPos(&p);
+    PostMessageW(options.hWnd,options.uCallbackMessage,WPARAM(DWORD(MAKELPARAM(int(p.x),int(p.y)))),MAKELPARAM(int(WM_CONTEXTMENU),int(options.uID)));
+}
 static NSMenuItem* entry(NSMenu* menu,NSString* title,SEL action,NSString* key,NSInteger tag=0,id target=nil){
     auto item=[menu addItemWithTitle:title action:action keyEquivalent:key];
     item.target=target;item.tag=tag;
@@ -838,6 +847,8 @@ void startApplication(){
     entry(app,@"About INT RELAY",@selector(command:),@"",NSInteger(Command::About),helper);
     [app addItem:NSMenuItem.separatorItem];
     entry(app,@"Settings…",@selector(command:),@",",NSInteger(Command::Settings),helper);
+    entry(app,@"Screensaver",@selector(command:),@"",NSInteger(Command::Saver),helper);
+    entry(app,@"More Options…",@selector(command:),@"",NSInteger(Command::Options),helper);
     [app addItem:NSMenuItem.separatorItem];
     entry(app,@"Hide INT RELAY",@selector(hide:),@"h");
     entry(app,@"Hide Others",@selector(hideOtherApplications:),@"h").keyEquivalentModifierMask=NSEventModifierFlagCommand|NSEventModifierFlagOption;
@@ -1055,6 +1066,7 @@ void startApplication(){
 
 @implementation RelayApplication
 - (void)command:(NSMenuItem*)item{
+    if(Command(item.tag)==Command::Options){showOptions();return;}
     if(Command(item.tag)==Command::Full){
         if(S.active && alive(S.active))postInput(S.focus && alive(S.focus)?S.focus:S.active,WM_KEYDOWN,VK_F11,1);
         return;
@@ -1073,7 +1085,14 @@ void startApplication(){
     for(auto t:std::vector<HWND>(S.tops))if(alive(t))SendMessageW(t,WM_ENDSESSION,TRUE,0);
     _exit(0);
 }
-- (void)tray:(id)sender{}
+- (NSMenu*)applicationDockMenu:(NSApplication*)a{
+    auto menu=[NSMenu new];
+    entry(menu,@"Open Window",@selector(command:),@"",NSInteger(Command::Map),self);
+    entry(menu,@"Screensaver",@selector(command:),@"",NSInteger(Command::Saver),self);
+    entry(menu,@"Settings…",@selector(command:),@"",NSInteger(Command::Settings),self);
+    entry(menu,@"More Options…",@selector(command:),@"",NSInteger(Command::Options),self);
+    return menu;
+}
 @end
 
 // ---- Messages ----
@@ -2287,32 +2306,8 @@ int TrackPopupMenu(HMENU m,UINT,int x,int y,int,HWND,const RECT*){
         return int(picked);
     }
 }
-@interface RelayStatus:NSObject {@public HWND to;UINT message,uid;NSStatusItem* item;}
-- (void)press:(id)sender;
-@end
-@implementation RelayStatus
-- (void)press:(id)sender{
-    auto e=NSApp.currentEvent;
-    const bool menu=e.type==NSEventTypeRightMouseUp || (e.modifierFlags&NSEventModifierFlagControl);
-    POINT p;GetCursorPos(&p);
-    PostMessageW(to,message,WPARAM(DWORD(MAKELPARAM(int(p.x),int(p.y)))),MAKELPARAM(menu?int(WM_CONTEXTMENU):int(NIN_SELECT),int(uid)));
-}
-@end
-static RelayStatus* status;
 bool Shell_NotifyIconW(DWORD what,NOTIFYICONDATAW* d){
-    if(what==NIM_DELETE){if(status){[NSStatusBar.systemStatusBar removeStatusItem:status->item];status=nil;}return true;}
-    if(what==NIM_SETVERSION)return true;
-    if(what==NIM_ADD){
-        if(status)return false;
-        status=[RelayStatus new];status->to=d->hWnd;status->message=d->uCallbackMessage;status->uid=d->uID;
-        status->item=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
-        auto b=status->item.button;
-        NSImage* art=[NSImage imageNamed:@"MenuBarIcon"]?:[NSApp.applicationIconImage copy];
-        art.size=NSMakeSize(18,18);b.image=art;
-        b.target=status;b.action=@selector(press:);
-        [b sendActionOn:NSEventMaskLeftMouseUp|NSEventMaskRightMouseUp];
-    }
-    if(!status)return false;
-    if(d->uFlags&NIF_TIP)status->item.button.toolTip=ns(d->szTip);
+    if(what==NIM_ADD)options=*d;
+    else if(what==NIM_DELETE)options={};
     return true;
 }

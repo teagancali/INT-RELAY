@@ -1757,14 +1757,9 @@ static int testReadingWindow(){
     }
     // A narrow window must still rotate readings that cannot fit. When
     // it grows again, there is no backlog and the positions settle.
-#ifdef __APPLE__
     layout.grid=MapWindow::fitReadings(580,417,96,40,prefs);
     layout.grid.columns=layout.grid.rows=1;layout.grid.dashboardHeight=8+176+50;
     m.update(c,sample,182000);
-#else
-    layout.grid=MapWindow::fitReadings(580,417,96,40,prefs);
-    m.update(c,sample,182000);
-#endif
     CHECK(layout.grid.capacity()==1 && layout.overflow);
     auto previous=snapshot();
     bool newPanel=false,newStrip=false;
@@ -1797,11 +1792,7 @@ static int testReadingWindow(){
     m.update(c,sample,403000);
     grid=layout.grid;grid.pack(m,c);
     CHECK(!grid.bodyRows() && grid.stripRows()==7 && !layout.overflow);
-#ifdef __APPLE__
-    CHECK(grid.visibleHeight()<=grid.height()); // It scrolls.
-#else
-    CHECK(grid.visibleHeight()<=grid.height() && grid.height()<=417);
-#endif
+    CHECK(grid.visibleHeight()<=grid.height());
     return 0;
 }
 
@@ -2129,15 +2120,10 @@ static int testMapWindow(){
     auto smallGrid=MapWindow::fitReadings(600,445,96,40,source);
     auto largeGrid=MapWindow::fitReadings(1605,1077,96,40,source);
     auto denseGrid=MapWindow::fitReadings(1605,1077,96,maxDensity,source);
-#ifdef __APPLE__
     // Every reading keeps a place, even in a small window.
     CHECK(smallGrid.capacity()>1 && smallGrid.rows>=largeGrid.rows);
-#else
-    CHECK(smallGrid.capacity()==1 && largeGrid.capacity()>smallGrid.capacity());
-#endif
     CHECK(largeGrid.cell>=370 && largeGrid.cell<=400 && denseGrid.cell==365);
     CHECK(denseGrid.capacity()>=largeGrid.capacity() && denseGrid.cell<largeGrid.cell);
-#ifdef __APPLE__
     // The board scrolls and has its own columns, so this grid only has to hold
     // every panel, however small the window is.
     CHECK(denseGrid.rows<=maxGrid && denseGrid.columns<=maxGrid && denseGrid.corner==0);
@@ -2150,9 +2136,6 @@ static int testMapWindow(){
         auto grid=MapWindow::fitReadings(w,h,96,density,source);
         CHECK(grid.capacity()>=std::min(shown,maxGrid*maxGrid) && grid.rows<=maxGrid && grid.columns<=maxGrid);
     }
-#else
-    CHECK(denseGrid.width()<=1605 && denseGrid.height()<=1077 && denseGrid.corner==0);
-#endif
     CHECK(MapWindow::fitReadings(3210,2154,192,maxDensity,source).cell==730);
     Flight airUnit;airUnit.call=L"MEDIC3";airUnit.identify(L"",L"",L"",false);
     CHECK(airUnit.emergencyService() && !airUnit.government);
@@ -5035,37 +5018,7 @@ int main(int argc,char** argv){
             }
         }
         // The first Dashboard: every panel is switched on and none overlap.
-        CHECK(read.panelLayout==starter::name && read.panelDensity==starter::density && read.on(EventLog) && read.on(Roads)==Config{}.on(Roads));
-#ifdef __APPLE__
-        for(int points:{1512,2560}){ // A laptop and a large monitor.
-        const auto plan=starter::plan(points);
-        panelGrid::Slots spots;
-        for(const auto& p:plan){
-            panelGrid::Slot s{p.key,p.x,p.y,p.w,0,p.unitW,p.unitH,p.compact};panelGrid::resize(s,s.w);
-            CHECK(!panelGrid::blocker(spots,s) && !panelGrid::find(spots,s.key) && s.x+s.w<=plan.columns);
-            if(p.key<8000)CHECK(read.readingOn(Metric(p.key/8)));
-            spots.push_back(s);
-        }
-        // Panels hold their spot while their numbers are missing, and after.
-        for(auto& full:spots)if(full.unitW==8 && full.key<8000){
-            auto narrow=full;narrow.unitW=5;
-            auto present=spots;panelGrid::find(present,full.key)->unitW=5;
-            const auto placed=panelGrid::restore(spots,present,plan.columns,144);
-            for(const auto& s:placed)if(s.key!=full.key){auto was=*panelGrid::find(spots,s.key);CHECK(s.x==was.x && s.y==was.y && s.w==was.w);}
-            const auto shown=panelGrid::fit(full,narrow);
-            CHECK(shown.x+shown.w==full.x+full.w && shown.y==full.y && shown.h<=full.h);
-            auto kept=full;panelGrid::remember(kept,shown);
-            CHECK(kept.x==full.x && kept.y==full.y && kept.w==full.w && kept.unitW==8);
-        }
-        const bool small=plan.columns==24;
-        int columns=plan.columns;
-        // The saver takes an untouched laptop layout and nothing else.
-        auto touched=spots;touched[3].x+=1;
-        CHECK(!starter::wall(touched,columns) && columns==plan.columns);
-        CHECK(starter::wall(spots,columns)==small && columns==40);
-        for(size_t a=0;a<spots.size();++a)for(size_t b=0;b<a;++b)CHECK(!panelGrid::hits(spots[a],spots[b]) && spots[a].x+spots[a].w<=40);
-        }
-#else
+        CHECK(read.panelLayout==starter::name && read.panelDensity==starter::density && read.on(FlightRestrictions) && read.on(Roads)==Config{}.on(Roads));
         panelGrid::Slots spots;
         for(const auto& p:starter::spots){
             panelGrid::Slot s{p.key,p.x,p.y,p.w,0,p.unitW,p.unitH,p.compact};panelGrid::resize(s,s.w);
@@ -5073,6 +5026,10 @@ int main(int argc,char** argv){
             if(p.key<8000)CHECK(read.readingOn(Metric(p.key/8)));
             spots.push_back(s);
         }
+#ifdef __APPLE__
+        // Twelve panels in three full rows.
+        CHECK(spots.size()==13 && panelGrid::bottom({spots.begin(),spots.end()-1})==71);
+#endif
         // Panels hold their spot while their numbers are missing, and after.
         for(auto& full:spots)if(full.unitW==8 && full.key<8000){
             auto narrow=full;narrow.unitW=5;
@@ -5084,7 +5041,6 @@ int main(int argc,char** argv){
             auto kept=full;panelGrid::remember(kept,shown);
             CHECK(kept.x==full.x && kept.y==full.y && kept.w==full.w && kept.unitW==8);
         }
-#endif
     }
     {
         // Closing the gaps, and bringing a new panel into view, never overlap or lose one.
@@ -5097,6 +5053,15 @@ int main(int argc,char** argv){
         };
         panelGrid::Slots page;
         for(int i=0;i<18;++i){panelGrid::Slot s{8*i,8*(i%3),40*(i/3),8,0,5,22,i%2==0};panelGrid::resize(s,s.w);page.push_back(s);}
+        // Another density keeps every panel and its size, fills its rows, and leaves the original alone.
+        for(int wanted:{8,17,30,37,48}){
+            int columns=0;
+            const auto before=page;
+            auto rows=panelGrid::reflow(page,wanted,columns);const auto& next=rows;
+            CHECK(clear(next,columns) && next.size()==page.size() && std::abs(columns-wanted)<=std::max(2,wanted/5));
+            for(const auto& p:page){auto n=panelGrid::find(rows,p.key);CHECK(n && n->w==p.w && n->h==p.h && n->compact==p.compact);}
+            CHECK(std::equal(page.begin(),page.end(),before.begin(),[](auto& a,auto& b){return a.x==b.x && a.y==b.y;}));
+        }
         for(int columns:{24,40,51}){
             const auto tight=panelGrid::packed(page,columns);
             CHECK(tight.size()==page.size() && clear(tight,columns) && panelGrid::bottom(tight)<=panelGrid::bottom(page));
@@ -5107,10 +5072,10 @@ int main(int argc,char** argv){
             CHECK(shown.size()==page.size() && clear(shown,24));
             for(const auto& s:shown)if(s.key==8*17)CHECK(s.y>=top && s.y<top+77);
         }
-        auto wide=c;wide.railWidth=333;wide.infoWidth=402;wide.infoHeight=510;wide.mapInfo=false;wide.worldStrip=true;
+        auto wide=c;wide.railWidth=333;wide.infoWidth=402;wide.infoHeight=510;wide.logWidth=410;wide.logRows=14;wide.mapInfo=false;wide.worldStrip=true;
         Config back;
         CHECK(!back.worldStrip && back.mapInfo && saveConfig(path,wide) && loadConfig(path,back));
-        CHECK(back.railWidth==333 && back.infoWidth==402 && back.infoHeight==510 && !back.mapInfo && back.worldStrip);
+        CHECK(back.railWidth==333 && back.infoWidth==402 && back.infoHeight==510 && back.logWidth==410 && back.logRows==14 && !back.mapInfo && back.worldStrip);
     }
     c.feeds.clear();
     CHECK(saveConfig(path,c) && loadConfig(path,read) && read.feeds.empty()); // Removing every feed is remembered.
