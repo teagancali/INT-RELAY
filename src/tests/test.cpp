@@ -1863,6 +1863,13 @@ static int testTrends(){
     c.place.region.clear();CHECK(trendCountry(c)==L"US");
     return 0;
 }
+// Satellite pictures are of yesterday at the latest, and can step back.
+static int testPictureDay(){
+    const Tick noon=11644473600ull+1798632000ull; // 2026-12-30 12:00 UTC
+    CHECK(pictureDay(noon,0)==L"2026-12-29" && pictureDay(noon,1)==L"2026-12-28");
+    CHECK(pictureDay(noon,29)==L"2026-11-30" && pictureDay(noon,-5)==L"2026-12-29");
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4913,6 +4920,7 @@ int main(int argc,char** argv){
     CHECK(testClocks()==0);
     CHECK(testPlaceFocus()==0);
     CHECK(testTrends()==0);
+    CHECK(testPictureDay()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);

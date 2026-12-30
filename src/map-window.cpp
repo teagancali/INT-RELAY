@@ -22,7 +22,7 @@ constexpr COLORREF canvas=RGB(0,0,0),rail=RGB(0,0,0),ink=RGB(239,238,240),
 constexpr int modeActions=4; // Quick controls above the preset divider.
 enum { ReportLinkItem=700,MenuItem=1000,PanelButton=1,FileButton,ModeButton,Minimize,Maximize,Close,WidgetButton,SaverButton,SettingsButton,
        MapPage,ReadingsPage,ScrollThumb,WatchPage,AnalysisPage,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,JammingButton,InfoEdge,InfoBottom,InfoCorner,LogEdge,LogBottom,LogCorner,RailEdge,AllButton,WorldButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
-       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,ChipEnd=699 };
+       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyIsrael,SkyClose,SkyDate,ChipEnd=699 };
 static_assert(SwitchButton+ReadingEnd<=ChipFirst && WorldButton<GroupButton);
 constexpr int OpenPlace=200; // Menu commands for the saved places.
 constexpr int WireRow=3000; // Feeds in the rail of the News page.
@@ -585,6 +585,11 @@ int MapWindow::hit(POINT p) const {
             return ReplayTrack;
         }
     }
+    if(auto bar=satelliteBar();!openMenu && PtInRect(&bar,p)){
+        const int x=p.x-bar.left,w=bar.right-bar.left;
+        // The date between the arrows does nothing when clicked.
+        return x<px(40)?SkyEarlier:x>=w-px(34)?SkyClose:x>=w-px(106)?SkyIsrael:x>=w-px(172)?SkyHome:x>=w-px(212)?SkyLater:int(SkyDate);
+    }
     if(auto box=toolBox();!openMenu && PtInRect(&box,p)){
         auto button=toolButton();
         const int first=box.top+(box.top<button.top?px(3):px(36));
@@ -674,6 +679,20 @@ void MapWindow::act(int id){
     }
     if(id==ChipReplay || id==ReplayClose){startReplay(id==ChipReplay && !manual.replayAt);return;}
     if(id==ReplayPlay){playReplay(!replayRunning);return;}
+    if(id==SkyDate)return;
+    if(id==SkyClose){manual.skyBack=0;chipCommand(ToggleSatellite);return;}
+    if(id==SkyEarlier || id==SkyLater){
+        const int back=std::clamp(manual.skyBack+(id==SkyEarlier?1:-1),0,60);
+        if(back==manual.skyBack)return;
+        manual.skyBack=back;
+        InvalidateRect(window,nullptr,FALSE);PostMessageW(host,mapEvent,RedrawMap,0);return;
+    }
+    if(id==SkyHome || id==SkyIsrael){
+        pan={};pointer={-1,-1};
+        if(id==SkyHome)fly(prefs->place,150);
+        else fly({L"Israel",31.4,35.0},170);
+        InvalidateRect(window,nullptr,FALSE);return;
+    }
     if(id==ChipLock){edit([](Config& c){c.panelsLocked=!c.panelsLocked;},true);return;}
     if(id==ChipNight){chipCommand(ToggleNight);return;}
     if(id==ChipAI){
@@ -1759,8 +1778,9 @@ void MapWindow::paintContent(HDC dc,RECT damage){
         }else if(!map.image.pixels.empty()){
             // Compose the replay bar off screen, then keep the map off its spot.
             RECT bar{};
-            if(manual.replayAt){
-                bar=replayBar();
+            const bool replay=manual.replayAt!=0;
+            bar=replay?replayBar():satelliteBar();
+            if(!IsRectEmpty(&bar)){
                 const int w=bar.right-bar.left,h=bar.bottom-bar.top;
                 HDC memory=w>0?CreateCompatibleDC(dc):nullptr;
                 HBITMAP bits=memory?CreateCompatibleBitmap(dc,w,h):nullptr;
@@ -1768,7 +1788,8 @@ void MapWindow::paintContent(HDC dc,RECT damage){
                     auto old=SelectObject(memory,bits);
                     SetViewportOrgEx(memory,-bar.left,-bar.top,nullptr);
                     map.image.present(memory,area,GetTickCount64());
-                    drawReplay(memory);
+                    if(replay)drawReplay(memory);
+                    else drawSatellite(memory);
                     GdiFlush();
                     BitBlt(dc,bar.left,bar.top,w,h,memory,bar.left,bar.top,SRCCOPY);
                     SelectObject(memory,old);DeleteObject(bits);
@@ -1776,7 +1797,7 @@ void MapWindow::paintContent(HDC dc,RECT damage){
                 if(memory)DeleteDC(memory);
             }
             const int clip=SaveDC(dc);
-            if(manual.replayAt)ExcludeClipRect(dc,bar.left,bar.top,bar.right,bar.bottom);
+            if(!IsRectEmpty(&bar))ExcludeClipRect(dc,bar.left,bar.top,bar.right,bar.bottom);
             const RECT tools=toolBox();
             if(!IsRectEmpty(&tools))ExcludeClipRect(dc,tools.left,tools.top,tools.right,tools.bottom);
             if(!pan.center.empty() || glide.running){

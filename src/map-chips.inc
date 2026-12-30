@@ -188,6 +188,32 @@ RECT MapWindow::replayBar()const{
     int w=std::min<int>(px(620),plot.right-plot.left-px(24)),x=(plot.left+plot.right-w)/2;
     return {x,plot.bottom-px(84),x+w,plot.bottom-px(40)};
 }
+RECT MapWindow::satelliteBar()const{
+    if(readings || news || !prefs->satelliteImage || manual.replayAt)return {};
+    auto plot=plotRect();
+    int w=std::min<int>(px(620),plot.right-plot.left-px(24)),x=(plot.left+plot.right-w)/2;
+    if(w<px(330))return {};
+    return {x,plot.bottom-px(78),x+w,plot.bottom-px(44)};
+}
+// Which day the picture under the map is from, with a way to step back.
+void MapWindow::drawSatellite(HDC dc){
+    const RECT bar=satelliteBar();
+    fill(dc,bar,RGB(54,54,56));
+    fill(dc,{bar.left+1,bar.top+1,bar.right-1,bar.bottom-1},RGB(8,8,10));
+    auto cell=[&](int left,int right,const wstring& words,COLORREF color){
+        label(dc,normal,words.c_str(),{left,bar.top,right,bar.bottom},color,DT_CENTER);
+    };
+    const auto wanted=pictureDay(utcSeconds(),manual.skyBack),shown=map.image.picks.skyDay;
+    const bool narrow=bar.right-bar.left<px(480);
+    cell(bar.left,bar.left+px(40),L"◀",manual.skyBack<60?ink:muted);
+    cell(bar.left+px(40),bar.right-px(212),
+         shown==wanted?(narrow?shown:L"Satellite picture taken "+shown+L" · not live")
+                      :(narrow?L"Loading "+wanted:L"Loading the picture of "+wanted+L"…"),ink);
+    cell(bar.right-px(212),bar.right-px(172),L"▶",manual.skyBack>0?ink:muted);
+    cell(bar.right-px(172),bar.right-px(106),L"Home",ink);
+    cell(bar.right-px(106),bar.right-px(34),L"Israel",ink);
+    cell(bar.right-px(34),bar.right,L"✕",ink);
+}
 void MapWindow::startReplay(bool on){
     if(on==(manual.replayAt!=0))return;
     const Tick now=utcSeconds();

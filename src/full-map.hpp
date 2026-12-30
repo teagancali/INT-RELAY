@@ -109,6 +109,7 @@ struct Highlight {
 };
 struct ManualMap {
     std::shared_ptr<const Highlight> found;
+    int skyBack=0; // Days before yesterday that the satellite picture shows.
     // Popups closed with their X; they stay closed until the app restarts.
     // Replaced, never changed, since the map worker reads its own copy.
     std::shared_ptr<const std::set<wstring>> closed;
@@ -169,6 +170,7 @@ struct MapPicks {
     MapKey selected;
     MapSubject subject;
     Place found; // Where the searched item is now, for the Search box.
+    wstring skyDay; // When the satellite picture on screen was taken.
     // Clean rows beneath the stationary map legend, plus a bounded atlas
     // beyond the visible crop. Only the manual map needs a drag preview.
     struct Neighbor {float x,y,heading; Metric type; bool responder=false,unmeasuredFire=false; Glyph glyph=Glyph::Generic;};

@@ -152,6 +152,8 @@ private:
     void scrubReplay(int x);
     void replayFrame();
     RECT replayBar() const;
+    RECT satelliteBar() const;
+    void drawSatellite(HDC dc);
     void drawReplay(HDC dc);
 public:
     void applyEdit(Config& config){if(pendingEdit)std::exchange(pendingEdit,nullptr)(config);}

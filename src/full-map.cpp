@@ -396,7 +396,7 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
     log=windowed && !forSearch && c.mapLog?model.session:nullptr;
     wideAir=model.air.feed.wide;
     gps=c.jammingMap?model.air.feed.gps:nullptr;
-    sky=c.satelliteImage && windowed?nearPicture(utcSeconds(),c.place.lat,c.place.lon,radius):nullptr;
+    sky=c.satelliteImage && windowed?nearPicture(utcSeconds(),c.place.lat,c.place.lon,radius,manual.skyBack):nullptr;
     jamDay=c.jammingMap?worldJamming(utcSeconds()):nullptr;
     bool wasSolo=singleCategory();
     auto old=std::move(targets);
@@ -2028,7 +2028,7 @@ struct Plot {
                 const int iy=std::min(sky.height-1,int((sky.north-lat)/(sky.north-sky.south)*sky.height));
                 const uint32_t rgb=sky.pixels[size_t(iy)*sky.width+ix];
                 // Four fifths, dimmed, so that coastlines and symbols still read.
-                const uint32_t r=((rgb>>16)&255)*150/255,green=((rgb>>8)&255)*150/255,b=(rgb&255)*150/255;
+                const uint32_t r=((rgb>>16)&255)*175/255,green=((rgb>>8)&255)*175/255,b=(rgb&255)*175/255;
                 held[size_t(y)*w+x]=0xCC000000u|(r<<16)|(green<<8)|b;
             }
         }
@@ -3523,6 +3523,7 @@ void FullMapView::prepareVicinity(MapPicks& picks){
     picks.lat=config.place.lat;picks.lon=config.place.lon;
     picks.miles=radius;picks.unit=unit;
     picks.streets=streetView;picks.contours=contourView;picks.shore=shoreView;
+    picks.skyDay=sky?sky->day:wstring{};
     if(config.worldMap()){vicinity.reset();picks.vicinity.reset();return;} // Nothing beyond the edge.
     int range=int(std::ceil(3*radius));
     double res=std::min(1.25,std::sqrt(1800000./(mapWidth*double(mapHeight))));
