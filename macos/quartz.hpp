@@ -357,7 +357,28 @@ public:
     void SetSmoothingMode(int mode){CGContextSetShouldAntialias(c,mode!=SmoothingModeNone);}
     void SetInterpolationMode(int mode){CGContextSetInterpolationQuality(c,mode==InterpolationModeBilinear?kCGInterpolationLow:kCGInterpolationHigh);}
     void SetCompositingMode(int mode){CGContextSetBlendMode(c,mode==CompositingModeSourceCopy?kCGBlendModeCopy:kCGBlendModeNormal);}
-    void DrawPath(const Pen* p,const GraphicsPath* path){CGContextAddPath(c,path->path);stroke(p);}
+    // Quartz slows down steeply with the number of lines it strokes at once,
+    // so a long coastline goes in pieces, split where one line ends.
+    void DrawPath(const Pen* p,const GraphicsPath* path){
+        if(p->shade){CGContextAddPath(c,path->path);stroke(p);return;}
+        __block int points=0;
+        p->apply(c);
+        CGContextRef to=c;
+        CGPathApplyWithBlock(path->path,^(const CGPathElement* e){
+            const CGPoint* q=e->points;
+            switch(e->type){
+            case kCGPathElementMoveToPoint:
+                if(points>=300){CGContextStrokePath(to);points=0;}
+                CGContextMoveToPoint(to,q[0].x,q[0].y);break;
+            case kCGPathElementAddLineToPoint:CGContextAddLineToPoint(to,q[0].x,q[0].y);break;
+            case kCGPathElementAddQuadCurveToPoint:CGContextAddQuadCurveToPoint(to,q[0].x,q[0].y,q[1].x,q[1].y);break;
+            case kCGPathElementAddCurveToPoint:CGContextAddCurveToPoint(to,q[0].x,q[0].y,q[1].x,q[1].y,q[2].x,q[2].y);break;
+            case kCGPathElementCloseSubpath:CGContextClosePath(to);break;
+            }
+            ++points;
+        });
+        CGContextStrokePath(c);
+    }
     void FillPath(const Brush* b,const GraphicsPath* path){CGContextAddPath(c,path->path);b->paint(c,path->mode==FillModeAlternate);}
     void DrawRectangle(const Pen* p,RectF r){CGContextAddRect(c,r);stroke(p);}
     void DrawRectangle(const Pen* p,float x,float y,float w,float h){DrawRectangle(p,{x,y,w,h});}

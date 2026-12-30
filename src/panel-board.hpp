@@ -118,8 +118,14 @@ struct PanelBoard {
 
     // No layout files at all: a new copy. Nothing is written until a change.
     void begin(){
+#ifdef __APPLE__
+        // Moved panels are kept, and Default stays there to go back to.
+        if(GetFileAttributesW(layoutsFile().c_str())!=INVALID_FILE_ATTRIBUTES)return;
+        const bool moved=GetFileAttributesW(file().c_str())!=INVALID_FILE_ATTRIBUTES;
+#else
         if(GetFileAttributesW(file().c_str())!=INVALID_FILE_ATTRIBUTES ||
            GetFileAttributesW(layoutsFile().c_str())!=INVALID_FILE_ATTRIBUTES)return;
+#endif
 #ifdef __APPLE__
         const auto plan=starter::plan(MulDiv(GetSystemMetrics(SM_CXSCREEN),96,int(GetDpiForSystem())));
         Named first{starter::name,{{},plan.columns,starter::density,{std::begin(starter::readings),std::end(starter::readings)}}};
@@ -133,7 +139,7 @@ struct PanelBoard {
             first.step.slots.push_back(s);
         }
 #ifdef __APPLE__
-        saved=first.step.slots;savedColumns=plan.columns;savedDensity=starter::density;
+        if(!moved){saved=first.step.slots;savedColumns=plan.columns;savedDensity=starter::density;}
 #else
         saved=first.step.slots;savedColumns=starter::columns;savedDensity=starter::density;
 #endif
