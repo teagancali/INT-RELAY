@@ -1556,16 +1556,41 @@ void MapWindow::zoomMap(){
     }
     if(pan.center.empty())return;
     pan.goal=manual.miles;
+    pan.anchored=false;pan.aim=pan.destination;
     if(!pan.zooming){pan.zooming=true;pan.tick=GetTickCount64();SetTimer(window,ZoomTimer,10,nullptr);}
     if(!redrawSoon){redrawSoon=true;SetTimer(window,2,22,nullptr);}
 }
+void MapWindow::zoomAt(POINT pt,double steps){
+    const auto plot=plotRect();
+    const auto& r=map.image.picks.plot;
+    const double high=std::max<LONG>(1,plot.bottom-plot.top);
+    // The place under the pointer, read from what is on screen now.
+    const bool moving=!pan.center.empty() && pan.destination.valid();
+    const Place from=moving?pan.destination:location.valid()?location:prefs->place;
+    const double radius=moving && pan.shown>0?pan.shown:map.image.picks.miles;
+    const double east=(pt.x-(plot.left+plot.right)*.5)*2/high,north=((plot.top+plot.bottom)*.5-pt.y)*2/high;
+    const Place anchor=moving && pan.anchored && std::abs(east-pan.anchorEast)<1e-9 && std::abs(north-pan.anchorNorth)<1e-9
+        ?pan.anchor:offsetPlace(from,east*radius,north*radius);
+    const double before=manual.miles;
+    manual.zoom(steps,ManualMap::limit(r.right-r.left,r.bottom-r.top));
+    if(manual.miles==before)return;
+    zoomMap();
+    if(pan.center.empty() || radius<=0)return;
+    pan.anchor=anchor;pan.anchorEast=east;pan.anchorNorth=north;pan.anchored=true;
+    pan.aim=location=zoomCenter(anchor,east*pan.goal,north*pan.goal);
+    pan.destination=zoomCenter(anchor,east*pan.shown,north*pan.shown);
+    pan.dirty=true;
+    SetTimer(window,1,600,nullptr); // Fetch for the new center once it rests.
+}
 void MapWindow::tickZoom(){
     if(!pan.zooming || readings || news || glide.active || pan.center.empty()){pan.zooming=false;KillTimer(window,ZoomTimer);return;}
-    if(!pan.step(prefs->animate)){
+    const bool going=pan.step(prefs->animate);
+    if(pan.anchored)pan.destination=going?zoomCenter(pan.anchor,pan.anchorEast*pan.shown,pan.anchorNorth*pan.shown):pan.aim;
+    if(!going){
         pan.zooming=false;KillTimer(window,ZoomTimer);
         // The sharp picture may already be here.
         const auto& next=map.image.picks;
-        if(!mapPressed && next.lat==pan.destination.lat && next.lon==pan.destination.lon && std::abs(next.miles/pan.goal-1)<.001)pan={};
+        if(!mapPressed && next.lat==pan.aim.lat && next.lon==pan.aim.lon && std::abs(next.miles/pan.goal-1)<.001)pan={};
     }
     auto plot=plotRect();
     InvalidateRect(window,&plot,FALSE);
@@ -1581,6 +1606,7 @@ void MapWindow::panTo(POINT pt){
     if(!panning){
         if(pan.center.empty()){pan.corner=px(8);pan.black=prefs->blackMap;pan.begin(map.image);}
         if(pan.zooming){pan.shown=pan.goal;pan.zooming=false;KillTimer(window,ZoomTimer);}
+        pan.anchored=false;
         panning=true;
     }
     const double miles=2*pan.shown/(plot.bottom-plot.top);
@@ -2176,15 +2202,17 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
                     const double step=2*manual.miles/std::max<LONG>(1,plot.bottom-plot.top);
                     double lon=WorldMap::lon+(pt.x-(plot.left+plot.right)*.5)*step/(WorldMap::degree*WorldMap::squeeze);
                     double lat=WorldMap::lat-(pt.y-(plot.top+plot.bottom)*.5)*step/WorldMap::degree;
-                    fly({L"Map",std::clamp(lat,-75.,75.),std::remainder(lon,360.)},std::min(1500.,most*.8));
+                    // Arrive with that place still under the pointer.
+                    const double miles=std::min(1500.,most*.8),high=std::max<LONG>(1,plot.bottom-plot.top);
+                    fly(zoomCenter({L"Map",std::clamp(lat,-75.,75.),std::remainder(lon,360.)},
+                            (pt.x-(plot.left+plot.right)*.5)*2*miles/high,((plot.top+plot.bottom)*.5-pt.y)*2*miles/high),miles);
                 }
                 return 0;
             }
             if(glide.active){glide={};KillTimer(window,GlideTimer);}
-            manual.zoom(GET_WHEEL_DELTA_WPARAM(wp)/double(WHEEL_DELTA),ManualMap::limit(r.right-r.left,r.bottom-r.top));
+            zoomAt(pt,GET_WHEEL_DELTA_WPARAM(wp)/double(WHEEL_DELTA));
             RECT header{side,top,width,top+px(50)};
             InvalidateRect(window,&header,FALSE);
-            zoomMap();
         }else if(!collapsed && pt.x<side){
             wheel+=GET_WHEEL_DELTA_WPARAM(wp)*px(93);
             scroll(offset-wheel/WHEEL_DELTA);wheel%=WHEEL_DELTA;
@@ -2414,7 +2442,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(pan.destination.valid()){
                 // Commit exactly the preview center. Keep that preview until
                 // its sharp replacement arrives, skipping older worker frames.
-                location=pan.destination;
+                location=pan.aim=pan.destination;
                 pointer={-1,-1};
                 PostMessageW(host,mapEvent,RefreshMap,0);
             }
@@ -2457,12 +2485,12 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         else if(map.take()){
             glideFrame();
             const auto& next=map.image.picks;
-            if(!mapPressed && pan.destination.valid() && next.lat==pan.destination.lat &&
-               next.lon==pan.destination.lon){
+            const bool there=pan.destination.valid() && next.lat==pan.aim.lat && next.lon==pan.aim.lon;
+            if(!mapPressed && pan.destination.valid() && (pan.anchored || there)){
                 // Any frame at this place is sharper than the stretched one.
                 // The last one takes over when the zoom has come to rest.
                 const double target=pan.zooming?pan.goal:manual.miles;
-                if(!pan.zooming && std::abs(next.miles/target-1)<.001)pan={};
+                if(!pan.zooming && there && std::abs(next.miles/target-1)<.001)pan={};
                 else if(std::abs(std::log(next.miles/pan.shown))<std::abs(std::log(pan.drawn()/pan.shown))){
                     const auto keep=pan.shown;
                     pan.center.clear();pan.begin(map.image);pan.shown=keep;

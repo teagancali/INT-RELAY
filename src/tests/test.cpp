@@ -1800,6 +1800,20 @@ static int testReadingWindow(){
 
 // The spinning globe: taking hold of it, turning and tipping it, and the
 // choice of the drawn map being kept.
+static int testZoomAnchor(){
+    // Zooming keeps the place under the pointer: from the returned center it
+    // lies at the asked offset, at every latitude and size.
+    for(double lat:{0.,32.08,61.,-45.})for(double miles:{3.,60.,700.,1800.}){
+        if(miles>1000 && std::abs(lat)>40)continue; // The pole gets in the way.
+        const Place anchor{L"Here",lat,34.78};
+        for(double east:{-1.6,0.,.9})for(double north:{-.8,0.,1.}){
+            const auto center=zoomCenter(anchor,east*miles,north*miles);
+            const double d=distanceMiles(center.lat,center.lon,anchor.lat,anchor.lon),a=bearingTo(center,anchor.lat,anchor.lon)*3.14159265358979323846/180;
+            CHECK(std::hypot(d*std::sin(a)-east*miles,d*std::cos(a)-north*miles)<miles*.002+.01);
+        }
+    }
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4835,6 +4849,7 @@ int main(int argc,char** argv){
     CHECK(testWatchAndMore()==0);
     CHECK(testRegionalFeeds()==0);
     CHECK(testMapSearch()==0);
+    CHECK(testZoomAnchor()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);

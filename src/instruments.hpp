@@ -74,6 +74,9 @@ wstring remaining(Tick t,Tick utc);
 double bearingTo(const Place& p,double lat,double lon);
 std::pair<double,double> coordinatesAtOffset(const Place& origin,double east,double north);
 Place offsetPlace(const Place& origin,double east,double north);
+// The center from which `anchor` lies `east` and `north` miles away, so that a
+// zoom keeps the point under the pointer where it is.
+Place zoomCenter(const Place& anchor,double east,double north);
 void relocateReport(const Place& from,const Place& to,double& miles,double& bearing);
 vector<string> columns(string_view s,char sep=',');
 string tile(char tag,const Place& p={},double range=470);
