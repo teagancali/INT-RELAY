@@ -155,7 +155,7 @@ std::vector<std::pair<size_t,size_t>> wrap(const Face& f,const wchar_t* s,size_t
 static const struct {wchar_t code;const char* name;float scale;} symbols[]={
     {0xe128,"globe",1},{0xe12a,"newspaper",1.05f},{0xe1d6,"mic",1},{0xe700,"sidebar.left",1.15f},{0xe707,"mappin",1.05f},
     {0xe708,"moon",1.05f},{0xe709,"airplane",1.05f},{0xe70d,"chevron.down",.8f},{0xe710,"plus",1},{0xe711,"xmark",.95f},
-    {0xe721,"magnifyingglass",1.05f},{0xe72c,"arrow.clockwise",1.05f},{0xe72e,"lock",1},{0xe73e,"checkmark",.95f},{0xe768,"play.fill",.95f},
+    {0xe740,"arrow.up.left.and.arrow.down.right",.95f},{0xe721,"magnifyingglass",1.05f},{0xe72c,"arrow.clockwise",1.05f},{0xe72e,"lock",1},{0xe73e,"checkmark",.95f},{0xe768,"play.fill",.95f},
     {0xe769,"pause.fill",.95f},{0xe76c,"chevron.right",.8f},{0xe774,"globe",1.1f},{0xe785,"lock.open",1},{0xe7c3,"doc",1.05f},{0xe81c,"clock.arrow.circlepath",1.1f},
     {0xe8bb,"xmark",.9f},{0xe921,"minus",.9f},{0xe922,"square",.85f},{0xe923,"square.on.square",.9f},{0xe9d2,"square.grid.2x2",1.1f},
 };

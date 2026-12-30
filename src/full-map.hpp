@@ -106,6 +106,8 @@ struct ManualMap {
     static constexpr double homeRadius=homeMapMiles;
     double miles=homeRadius;
     float dpi=1;
+    bool info=true; // The box in the corner. A selected report always opens it.
+    int infoWidth=236,infoHeight=0; // Zero height grows with the content.
     Metric layer=Count;
     Metric spot=Count; // The category picked out in the side list. The rest fades.
     Place startingCity; // Stays at its geographic position while the camera moves.
@@ -150,6 +152,7 @@ struct MapPicks {
     RECT inspector{},scrollTrack{},scrollThumb{};
     vector<std::pair<RECT,wstring>> links;
     int maxScroll=0,scrollPage=0;
+    int infoNeed=0; // The height that would show every row, in unscaled pixels.
     vector<Neighbor> neighbors;
     vector<uint32_t> underlay;
     std::shared_ptr<const MapLayer> vicinity;
@@ -158,8 +161,8 @@ struct MapPicks {
     float unit=1;
     int band=0;
     // The event history box, and the map underneath it.
-    RECT logBox{};
-    vector<uint32_t> logUnder;
+    struct Fixed {RECT box{};vector<uint32_t> under;};
+    Fixed logBox,infoBox;
     void drawNeighbors(vector<uint32_t>& pixels,double scale) const;
     RECT plot{};
     const Mark* nearest(float x,float y,float tolerance) const;
@@ -311,6 +314,8 @@ struct FullMapView {
     bool wideAir=false;
     static constexpr int logWidth=352,logRow=15;
     int logRows()const{return !log || log->entries.empty() || mapWidth<760*unit || mapHeight<400*unit?0:mapHeight<620*unit?5:8;}
+    bool infoShown()const{return windowed && (manual.info || manual.selected.type!=Count || manual.namedPin.valid() || !manual.catalogShip.empty());}
+    mutable RECT infoRect{}; // Where the last frame drew it, inside the plot.
     int logHeight()const{return logRows()?27+logRows()*logRow:0;}
     void collect(const Model& model,const Config& c,Tick utc,Tick now,bool forSearch=false);
     void resize(int w,int h,int stripCount,int cell=0,bool multipleRows=false);

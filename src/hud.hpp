@@ -380,9 +380,18 @@ struct NewsFeed {
     int topic=Local;
     bool on=true;
     Place area{}; // Where a local feed applies.
+    // Feeds the app chose for the home base. They follow it when it moves.
+    enum Kind {Added,Guess,Town,Wide};
+    int home=Added;
     static vector<NewsFeed> defaults();
 };
 std::string downloadUserFeed(const wstring& host,const wstring& path);
+// What a place, its district, region and country are called in one language.
+struct HomeNames {wstring name,district,region,country;};
+HomeNames homeNames(const Place& home,const wstring& language);
+NewsFeed cityFeed(const Place& home);
+// Local news for any town. Empty when the services did not answer.
+vector<NewsFeed> homeFeeds(Place home);
 // Dated stories at an address, or -1 when it cannot be read as a feed.
 int countStories(const wstring& url);
 struct SavedPlace {Place place;double miles=60;};
@@ -451,6 +460,11 @@ struct Config : DisplayOptions {
     bool fahrenheit=true;
     bool windowed=true,windowMaximized=false;
     int windowWidth=1400,windowHeight=866; // Device-independent pixels, excluding maximization.
+    static constexpr int defaultRail=240,defaultInfo=236;
+    int railWidth=defaultRail; // The menu on the left.
+    int infoWidth=defaultInfo,infoHeight=0; // The box over the map. Zero grows with its content.
+    bool mapInfo=true;
+    bool worldStrip=false; // The world's clocks along the top of the Dashboard.
     int windowDensity=defaultDensity;
     int panelDensity=0; // The Readings page. Zero until it was first used.
     bool topography=true,waterways=true; // Window map layers, independent of widget readings.
@@ -549,7 +563,10 @@ struct Report {
     WeatherData weather;
     wstring error;
 };
-Report searchPlaces(wstring city,Language language=Language::English);
+// Typing asks the city list alone. The worldwide lookup also knows full postal
+// codes and hamlets, but its rules allow it only for a finished question.
+Report searchPlaces(wstring city,Language language=Language::English,bool worldwide=false);
+Report parseWorldwide(const std::string& body,bool postal);
 Report forecast(Place place);
 Report parsePlaces(const std::string& body);
 Report parseWeather(const std::string& body);
@@ -1436,6 +1453,6 @@ struct Settings {
     void open(HWND parent,Config& settings,bool show=true,HWND dialogOwner=nullptr);
     void about(HWND parent,Config& settings);
     void updateStatus(wstring text);
-    void found(Report result);
+    void found(Report result,bool worldwide=true);
 };
 } // namespace hud

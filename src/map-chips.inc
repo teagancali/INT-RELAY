@@ -13,7 +13,7 @@ void MapWindow::layoutChips(){
     HDC dc=GetDC(window);
     auto old=SelectObject(dc,normal);
     int x=view.right+px(14);
-    const int end=width-px(150);
+    const int end=titleRight()-px(12);
     auto add=[&](int id,const wstring& title,const wchar_t* glyph=nullptr,bool active=false,bool changed=false){
         SIZE size{};
         GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
@@ -40,6 +40,7 @@ void MapWindow::layoutChips(){
         add(ChipReplay,L"Replay",L"\ue81c",manual.replayAt!=0);
     }
     add(ChipNight,L"Night",L"\ue708",night);
+    add(ChipFull,L"Full view",L"\ue740");
     SelectObject(dc,old);ReleaseDC(window,dc);
     bool same=next.size()==chips.size();
     for(size_t i=0;same && i<next.size();++i)
@@ -59,7 +60,7 @@ void MapWindow::drawBrand(HDC dc){
     const int mark=px(17),gap=px(8),w=mark+gap+size.cx;
     int x=(width-w)/2,used=view.right;
     for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
-    if(naming==NotNaming && x>=used+px(24) && x+w<=width-px(162)){
+    if(naming==NotNaming && x>=used+px(24) && x+w<=titleRight()-px(24)){
         {
             using namespace Gdiplus;
             Graphics g(dc);
@@ -265,7 +266,7 @@ void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint
     SendMessageW(nameBox,WM_SETFONT,WPARAM(normal),FALSE);
     SetWindowTextW(nameBox,value.c_str());
     SendMessageW(nameBox,EM_SETCUEBANNER,TRUE,LPARAM(hint));
-    SetWindowPos(nameBox,HWND_TOP,left,px(9),std::max(px(60),std::min(px(250),width-px(170)-left)),top-px(17),SWP_SHOWWINDOW);
+    SetWindowPos(nameBox,HWND_TOP,left,px(9),std::max(px(60),std::min(px(250),titleRight()-px(32)-left)),top-px(17),SWP_SHOWWINDOW);
     SendMessageW(nameBox,EM_SETSEL,0,-1);
     SetFocus(nameBox);
     RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
@@ -312,7 +313,7 @@ void MapWindow::endNaming(bool accept){
         if(prefs->places.size()>=12){notice=L"Remove a place first. 12 is the most.";break;}
         if(cityLookup.valid())break;
         notice=L"Looking up "+name+L"…";
-        cityLookup=std::async(std::launch::async,searchPlaces,name,prefs->language);
+        cityLookup=std::async(std::launch::async,searchPlaces,name,prefs->language,true);
         SetTimer(window,CityTimer,60,nullptr);
         break;
     case NotNaming:break;
@@ -340,6 +341,24 @@ void MapWindow::chipCommand(int command){
     switch(command){
     case ToggleLock:act(ChipLock);break;
     case ToggleBlack:edit([](Config& c){c.blackMap=!c.blackMap;},true);break;
+    case ToggleInfo:edit([](Config& c){c.mapInfo=!c.mapInfo;},true);break;
+    case ToggleClocks:edit([](Config& c){
+            const bool on=!c.timeEnabled();
+            for(auto id:{Clock,Uptime,LocalDate})c.setReading(id,on);
+        },true);break;
+    case ToggleWorldStrip:edit([](Config& c){c.worldStrip=!c.worldStrip;},true);break;
+    case CompactAll:case ExpandAll:case TidyPanels:case PanelCompact:{
+        if(!board)break;
+        if(command==TidyPanels)board->tidy();
+        else if(command!=PanelCompact)board->setCompact(-1,command==CompactAll);
+        else if(auto t=board->tile(panelKey))board->setCompact(panelKey,!t->slot.compact);
+        PostMessageW(host,mapEvent,RedrawMap,0);
+        break;
+    }
+    case PanelReset:if(board && board->reset(panelKey))animatePanels();break;
+    case PanelOff:
+        if(auto t=board?board->tile(panelKey):nullptr)PostMessageW(host,mapEvent,ChangeReading,t->panel.focus);
+        break;
     case ToggleLog:edit([](Config& c){c.mapLog=!c.mapLog;},true);break;
     case ToggleTidy:edit([](Config& c){c.tidyMap=!c.tidyMap;},true);break;
     case ToggleNight:

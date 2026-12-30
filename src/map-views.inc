@@ -58,10 +58,11 @@ void MapWindow::cleanPlot(const SaverImage& image,vector<uint32_t>& center,vecto
             }
         };
         if(y<p.band || y>=h-p.band)lift(p.underlay.data()+size_t(y<p.band?y:y-h+2*p.band)*w,0,w);
-        const auto& b=p.logBox;
-        const int bw=b.right-b.left;
-        if(bw>0 && b.right<=w && y>=b.top && y<b.bottom && p.logUnder.size()==size_t(bw)*(b.bottom-b.top)){
-            auto clean=p.logUnder.data()+size_t(y-b.top)*bw;
+        for(const auto* fixed:{&p.logBox,&p.infoBox}){
+            const auto& b=fixed->box;
+            const int bw=b.right-b.left;
+            if(bw<=0 || b.right>w || y<b.top || y>=b.bottom || fixed->under.size()!=size_t(bw)*(b.bottom-b.top))continue;
+            auto clean=fixed->under.data()+size_t(y-b.top)*bw;
             if(y<p.band){
                 // Already lifted with the band. Only the clean pixels differ.
                 std::copy_n(clean,bw,dst+b.left);

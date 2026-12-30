@@ -93,6 +93,12 @@ void MapWindow::paint(HDC dc,RECT damage){
 void MapWindow::toggleFull(){
     if(!window)return;
     dismiss();stopSearch();endNaming(false);
+#ifdef __APPLE__
+    // The Mac's own full screen, with nothing but the page in it.
+    full=!full;
+    if(full){wasFullScreen=macFullScreen(window);if(!wasFullScreen)macSetFullScreen(window,true);}
+    else if(!wasFullScreen)macSetFullScreen(window,false);
+#else
     if(!full){
         beforeFull.length=sizeof(beforeFull);
         MONITORINFO monitor{};monitor.cbSize=sizeof(monitor);
@@ -105,6 +111,7 @@ void MapWindow::toggleFull(){
         full=false;
         SetWindowPlacement(window,&beforeFull);
     }
+#endif
     layout();
     InvalidateRect(window,nullptr,FALSE);
     PostMessageW(host,mapEvent,RedrawMap,0);

@@ -218,7 +218,7 @@ void Wire::reconcile(const Config& c){
     for(const auto& f:c.feeds)if(f.on)now+=L"|"+f.url;
     if(!sources.empty() && now==signature)return;
     signature=now;
-    struct Want {wstring name,url;int topic;int every;};
+    struct Want {wstring name,url;int topic;int every;bool home=false;};
     vector<Want> want;
     std::set<wstring> have;
     for(const auto& f:feeds){want.push_back({f.name,f.url,f.topic,f.every});have.insert(f.url);}
@@ -229,14 +229,14 @@ void Wire::reconcile(const Config& c){
         // The same outlet is often already in the list at another address.
         bool same=false;
         for(const auto& w:want)same|=upperCase(w.name)==upperCase(f.name) && w.topic==topic;
-        if(!same)want.push_back({f.name,f.url,topic,240});
+        if(!same)want.push_back({f.name,f.url,topic,240,f.home!=NewsFeed::Added});
     }
     std::stable_sort(want.begin(),want.end(),[](const Want& a,const Want& b){return a.topic<b.topic;});
     auto before=std::move(sources);
     sources.clear();
     vector<int> moved(before.size(),-1);
     for(const auto& w:want){
-        Source next;next.name=w.name;next.url=w.url;next.topic=w.topic;next.every=Tick(w.every);
+        Source next;next.name=w.name;next.url=w.url;next.topic=w.topic;next.home=w.home;next.every=Tick(w.every);
         for(size_t i=0;i<before.size();++i)if(before[i].url==w.url){
             moved[i]=int(sources.size());
             next.due=before[i].due;next.received=before[i].received;next.tried=before[i].tried;
@@ -382,7 +382,7 @@ bool Wire::step(const Config& c,bool visible){
         if(running>=8)break;
         if(!s.on || s.task.valid() || s.due>utc)continue;
         s.tried=utc;s.due=utc+600;++running;
-        try{s.task=std::async(std::launch::async,fetchWire,s.url);}catch(...){break;}
+        try{s.task=std::async(std::launch::async,fetchWire,s.url,s.home);}catch(...){break;}
     }
     if(!settled){
         bool waiting=false;

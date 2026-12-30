@@ -7,6 +7,8 @@ struct Source {
     bool japan=false,ny=false;
     // Feeds from Settings. Stories may link to another host than the feed.
     wstring region{},url{};
+    int home=NewsFeed::Added;
+    wstring town{};
 };
 const Source outlets[]{
     {L"ABC7 NY",L"abc7ny.com",L"/feed/",40.71,-74.01,55,false,true},
@@ -224,20 +226,32 @@ vector<Contact> reports(const Source& source,const string& xml,Tick utc){
         auto stamp=published(item.published);
         if(!stamp || stamp>utc+300 || stamp+storyLifetime<=utc || item.title.empty() ||
            (source.url.empty() && item.link.rfind(L"https://"+source.host+L"/",0)!=0) || !reportUrl(item.link))continue;
-        if(!newsLanguage::english(item.title))continue;
-        if(!newsLanguage::english(item.description))item.description.clear();
+        // The home base's own papers write in the language spoken there.
+        if(!source.home && !newsLanguage::english(item.title))continue;
+        if(!source.home && !newsLanguage::english(item.description))item.description.clear();
+        if(source.host==L"news.google.com" && !item.publisher.empty()){
+            // This index adds the outlet to the headline and repeats both below it.
+            const auto suffix=L" - "+item.publisher;
+            if(item.title.size()>suffix.size() && item.title.compare(item.title.size()-suffix.size(),suffix.size(),suffix)==0)
+                item.title.resize(item.title.size()-suffix.size());
+            item.description.clear();
+        }
         auto place=match(item,cities);
+        const Place around{source.town,source.lat,source.lon};
+        const bool searched=!place && source.home;
+        if(searched)place=&around;
         if(!place)continue;
         Contact p;p.utc=stamp;p.name=item.title;p.brief=item.description;
-        p.lat=place->lat;p.lon=place->lon;p.hasPin=true;
-        p.subtitle=place->name+(source.japan?L", JP":source.ny?L", US":!source.url.empty()?source.region.c_str():L", CA");
+        p.lat=place->lat;p.lon=place->lon;p.hasPin=!searched || source.home!=NewsFeed::Wide;
+        p.subtitle=!p.hasPin?source.publisher.substr(0,source.publisher.rfind(L" news")):place->name+(source.japan?L", JP":source.ny?L", US":!source.url.empty()?source.region.c_str():L", CA");
         p.incidentId=item.link;
-        p.sources.push_back({source.publisher,item.link});
+        p.sources.push_back({source.host==L"news.google.com" && !item.publisher.empty()?item.publisher:source.publisher,item.link});
         putTime(p,L"PUBLISHED",stamp,true);
         p.more(L"Publisher",source.publisher);
         p.more(L"Headline",p.name);
         p.more(L"Feed excerpt",p.brief);
-        p.more(L"Location quality",L"Approximate · matched city in the local feed");
+        p.more(L"Location quality",!searched?L"Approximate · matched city in the local feed":p.hasPin?
+               L"Approximate · found by a search for this town":L"Uncertain · nearest region with news");
         result.push_back(std::move(p));
     }
     return result;
@@ -251,7 +265,7 @@ void append(Instrument& v,Load get,const Config& c,int miles,Tick utc,std::set<w
     vector<Source> sources(std::begin(outlets),std::end(outlets));
     for(const auto& f:c.feeds)if(f.on && f.topic==NewsFeed::Local && f.area.valid() && reportUrl(f.url)){
         Source s{f.name,feedHost(f.url),feedPath(f.url),f.area.lat,f.area.lon,60};
-        s.region=f.area.region;s.url=f.url;
+        s.region=f.area.region;s.url=f.url;s.home=f.home;s.town=f.area.name;
         sources.push_back(std::move(s));
     }
     for(const auto& source:sources){

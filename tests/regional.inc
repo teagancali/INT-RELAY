@@ -524,7 +524,7 @@ static int testRegionalFeeds(){
     {
         auto view=std::make_unique<FullMapView>();
         view->windowed=true;view->resize(1240,740,0);view->utc=utc;
-        CHECK(std::abs(view->sideWidth*view->unit-242)<1);
+        CHECK(view->mapWidth==1240); // The box lies over the map.
         view->cueRandom.seed(21);
         Contact boat;boat.name=L"CG TEST";boat.responder=true;boat.trackId=321;boat.utc=utc-20;
         view->targets.push_back({Marine,boat,0,0,0});

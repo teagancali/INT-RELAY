@@ -301,6 +301,10 @@ bool loadConfig(const wstring& path, Config& c){
     if(groups&(1u<<8))c.windowGroups|=(1u<<NetworkMode)|(1u<<InfrastructureMode); // Global maps
     if(groups&(1u<<9))c.windowGroups|=(1u<<TrafficMode)|(1u<<EnvironmentMode); // Local maps
     c.windowWidth=integer("windowWidth",1400,810,16384);
+    c.railWidth=integer("railWidth",Config::defaultRail,190,420);
+    c.infoWidth=integer("infoWidth",Config::defaultInfo,180,560);
+    c.infoHeight=integer("infoHeight",0,0,16384);
+    flag("mapInfo",c.mapInfo);flag("worldStrip",c.worldStrip);
     c.windowHeight=integer("windowHeight",866,520,16384);
     flag("nowPlaying",c.nowPlaying);
     flag("launches",c.launches);flag("spaceXOnly",c.spaceXOnly);flag("hideEmptyLaunches",c.hideEmptyLaunches);
@@ -337,6 +341,10 @@ bool loadConfig(const wstring& path, Config& c){
             f.topic=std::clamp(int(num(item,"topic",0)),0,NewsFeed::TopicCount-1);
             if(item.get("on").is<bool>())f.on=item.get("on").get<bool>();
             f.area=location(item);
+            f.home=std::clamp(int(num(item,"home",0)),0,int(NewsFeed::Wide));
+            // Earlier versions saved the home base's feed without a mark.
+            if(!item.contains("home") && f.topic==NewsFeed::Local && f.name==f.area.name.substr(0,40)+L" news" &&
+               f.url.rfind(L"https://news.google.com/rss/search?q=%22",0)==0)f.home=NewsFeed::Guess;
             if(!f.name.empty() && reportUrl(f.url))c.feeds.push_back(f);
         }
         // Once: named world and conflict outlets take over from the index.
@@ -482,6 +490,7 @@ bool saveConfig(const wstring& path,const Config& c){
     unsigned groups=0;
     for(int i=0;i<ModeCount;++i)if(c.windowGroups&(1u<<i))groups|=1u<<sidebarBits[i];
     obj["windowGroups"]=Json(double(groups));
+    obj["railWidth"]=Json(double(c.railWidth));obj["infoWidth"]=Json(double(c.infoWidth));obj["infoHeight"]=Json(double(c.infoHeight));obj["mapInfo"]=Json(c.mapInfo);obj["worldStrip"]=Json(c.worldStrip);
     obj["windowWidth"]=Json(double(c.windowWidth));obj["windowHeight"]=Json(double(c.windowHeight));
     obj["nowPlaying"]=Json(c.nowPlaying);
     obj["launches"]=Json(c.launches);obj["spaceXOnly"]=Json(c.spaceXOnly);
@@ -517,7 +526,7 @@ bool saveConfig(const wstring& path,const Config& c){
     for(const auto& f:c.feeds){
         picojson::object item;place(item,f.area);
         item["title"]=Json(utf8(f.name));item["url"]=Json(utf8(f.url));
-        item["topic"]=Json(double(f.topic));item["on"]=Json(f.on);
+        item["topic"]=Json(double(f.topic));item["on"]=Json(f.on);item["home"]=Json(double(f.home));
         feeds.push_back(Json(item));
     }
     obj["newsSet"]=Json(2.);obj["storyIndex"]=Json(c.storyIndex);obj["militaryMap"]=Json(c.militaryMap);
@@ -1294,10 +1303,131 @@ search::Reply search::cities(const wstring& query,Language language){
     reply.retry=retry;
     return reply;
 }
-Report searchPlaces(wstring city,Language language){
-    auto body=download(L"geocoding-api.open-meteo.com",placePath(city,language,10));
-    if(body.empty())return {{},{},L"Search failed. Check your internet connection."};
-    return parsePlaces(body);
+static wstring encoded(const wstring& s){
+    wstring out;
+    for(unsigned char ch:utf8(s)){
+        if((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||(ch>='0'&&ch<='9')||ch=='-')out+=wchar_t(ch);
+        else out+=format(L"%%%02X",unsigned(ch));
+    }
+    return out;
+}
+// OpenStreetMap's own search. It knows postal codes everywhere and places too
+// small for the city list.
+Report parseWorldwide(const string& body,bool postal){
+    Report r;
+    Json root;
+    if(!picojson::parse(root,body).empty() || !root.is<picojson::array>())return r;
+    std::set<wstring> seen;
+    for(const auto& hit:root.get<picojson::array>()){
+        if(!hit.is<picojson::object>())continue;
+        const auto kind=str(hit,"addresstype"),group=str(hit,"category");
+        // A number can also be a house or a shop.
+        if(postal?kind!=L"postcode":group!=L"place" && group!=L"boundary")continue;
+        if(!postal && (kind==L"country" || kind==L"state" || kind==L"continent" || kind==L"ocean"))continue;
+        const auto& a=hit.get("address");
+        if(!a.is<picojson::object>())continue;
+        Place p;
+        p.lat=wcstod(str(hit,"lat").c_str(),nullptr);p.lon=wcstod(str(hit,"lon").c_str(),nullptr);
+        if(!postal)p.name=str(hit,"name");
+        for(auto key:{"city","town","village","municipality","hamlet","suburb","county","state"})
+            if(p.name.empty())p.name=str(a,key);
+        auto country=str(a,"country_code");
+        CharUpperBuffW(country.data(),DWORD(country.size()));
+        if(p.name.rfind(L"City of ",0)==0)p.name.erase(0,8);
+        if(p.name.empty() || country.size()!=2 || str(hit,"lat").empty() || !p.valid())continue;
+        const auto area=str(a,"state").empty()?str(a,"county"):str(a,"state");
+        p.region=(area.empty() || area==p.name?L"":L", "+area)+L", "+country;
+        if(seen.insert(p.name+p.region).second)r.matches.push_back(std::move(p));
+    }
+    return r;
+}
+// The city list finds a name only in the language it is written in.
+static const wchar_t* script(const wstring& s){
+    for(auto ch:s){
+        if(ch>=0x370 && ch<0x400)return L"el";
+        if(ch>=0x400 && ch<0x530)return L"ru";
+        if(ch>=0x590 && ch<0x600)return L"he";
+        if(ch>=0x600 && ch<0x780)return L"ar";
+        if(ch>=0x900 && ch<0x980)return L"hi";
+        if(ch>=0xe00 && ch<0xe80)return L"th";
+        if(ch>=0x3040 && ch<0x3100)return L"ja";
+        if(ch>=0x4e00 && ch<0xa000)return L"zh";
+        if(ch>=0xac00 && ch<0xd7b0)return L"ko";
+    }
+    return nullptr;
+}
+static Report foreignPlaces(const wstring& city,const wchar_t* typed,Language language){
+    Report r;
+    Json obj;
+    auto body=download(L"geocoding-api.open-meteo.com",wstring(L"/v1/search?count=5&language=")+typed+L"&name="+encoded(city),false,nullptr,0,true);
+    if(!picojson::parse(obj,body).empty() || !obj.is<picojson::object>() || !obj.get("results").is<picojson::array>())return r;
+    for(const auto& hit:obj.get("results").get<picojson::array>()){
+        if(!hit.is<picojson::object>() || str(hit,"feature_code").rfind(L"PPL",0)!=0)continue;
+        // The rest of the app, its map and its feeds use the name in the chosen language.
+        auto same=download(L"geocoding-api.open-meteo.com",format(L"/v1/get?id=%.0f&language=",num(hit,"id",0))+locales[size_t(language)].code,false,nullptr,0,true);
+        auto one=readPlaces("{\"results\":["+same+"]}",true);
+        if(!one.matches.empty())r.matches.push_back(one.matches.front());
+    }
+    return r;
+}
+Report searchPlaces(wstring city,Language language,bool worldwide){
+    const auto from=city.find_first_not_of(L' ');
+    if(from==wstring::npos)return {{},{},L"No match. Try a city and country code."};
+    city=city.substr(from,city.find_last_not_of(L' ')-from+1);
+    const bool postal=std::any_of(city.begin(),city.end(),[](wchar_t ch){return ch>=L'0' && ch<=L'9';});
+    // "Springfield IL" needs its comma.
+    auto asked=postal?wstring():search::cityQuery(city);
+    if(asked.empty())asked=city;
+    auto body=download(L"geocoding-api.open-meteo.com",placePath(asked,language,20),false,nullptr,0,true);
+    Report report;
+    if(!body.empty()){
+        report=readPlaces(body,true);
+        if(const auto typed=script(city);typed && report.matches.empty())report=foreignPlaces(city,typed,language);
+        if(report.matches.empty())report=parsePlaces(body);
+        if(!postal){
+            // Best guess first while a name is half typed: it starts that way, then size.
+            std::map<std::pair<double,double>,double> people;
+            Json obj;
+            if(picojson::parse(obj,body).empty() && obj.is<picojson::object>() && obj.get("results").is<picojson::array>())
+                for(const auto& hit:obj.get("results").get<picojson::array>())
+                    if(hit.is<picojson::object>())people[{num(hit,"latitude",999),num(hit,"longitude",999)}]=num(hit,"population",0);
+            const auto key=search::fold(asked.substr(0,asked.find(L',')));
+            auto score=[&](const Place& p){
+                const auto name=search::fold(p.name);
+                return (people[{p.lat,p.lon}]+1)*(name==key?20:name.rfind(key,0)==0?1:.0001);
+            };
+            std::stable_sort(report.matches.begin(),report.matches.end(),[&](const Place& a,const Place& b){return score(a)>score(b);});
+        }
+    }
+    if(worldwide && (postal || report.matches.empty())){
+        auto more=download(L"nominatim.openstreetmap.org",wstring(L"/search?format=jsonv2&addressdetails=1&limit=40&accept-language=")+
+                           locales[size_t(language)].code+L"&q="+encoded(city),false,nullptr,0,true);
+        auto wide=parseWorldwide(more,postal);
+        if(!wide.matches.empty()){
+            for(auto& p:report.matches)
+                if(std::none_of(wide.matches.begin(),wide.matches.end(),[&](const Place& o){return o.name==p.name && o.region==p.region;}))wide.matches.push_back(p);
+            report=std::move(wide);
+        }
+        if(body.empty() && more.empty())return {{},{},L"Search failed. Check your internet connection."};
+    }else if(body.empty())return {{},{},L"Search failed. Check your internet connection."};
+    if(report.matches.size()>25)report.matches.resize(25);
+    if(report.matches.empty())report.error=postal?L"No match. Add the country, or type the town.":L"No match. Try a city and country code.";
+    return report;
+}
+HomeNames homeNames(const Place& home,const wstring& language){
+    auto body=download(L"geocoding-api.open-meteo.com",L"/v1/search?count=20&language="+language+L"&name="+encoded(home.name),false,nullptr,0,true);
+    Json obj;
+    HomeNames out;
+    double nearest=6;
+    if(!picojson::parse(obj,body).empty() || !obj.is<picojson::object>() || !obj.get("results").is<picojson::array>())return out;
+    for(const auto& hit:obj.get("results").get<picojson::array>()){
+        if(!hit.is<picojson::object>())continue;
+        const auto miles=distanceMiles(home.lat,home.lon,num(hit,"latitude",999),num(hit,"longitude",999));
+        if(!(miles<nearest))continue;
+        nearest=miles;
+        out={str(hit,"name"),str(hit,"admin2"),str(hit,"admin1"),str(hit,"country")};
+    }
+    return out;
 }
 Report forecast(Place p){
     wstring path=format(L"/v1/forecast?latitude=%.4f&longitude=%.4f",p.lat,p.lon);

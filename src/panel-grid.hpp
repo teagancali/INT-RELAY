@@ -12,6 +12,7 @@ struct Slot {
     int key=0;
     int x=0,y=0,w=8,h=22;
     int unitW=8,unitH=22; // Size at 100%.
+    bool compact=false;   // Without the column of numbers on its left.
 };
 using Slots=std::vector<Slot>;
 
@@ -145,6 +146,39 @@ inline Slots arrange(const Slots& before,Slot active,int columns,int rows,bool m
         if(nearest(s,settled,columns,rows))settled[i]=s;
     }
     return settled;
+}
+
+// Close every gap, keeping the panels roughly in reading order.
+inline Slots packed(Slots list,int columns){
+    readingOrder(list);
+    Slots placed;
+    for(auto s:list){
+        keepInside(s,columns);
+        const int end=bottom(placed);
+        bool done=false;
+        for(s.y=0;!done && s.y<=end;++s.y)for(s.x=0;s.x+s.w<=columns;++s.x)
+            if(!blocker(placed,s)){placed.push_back(s);done=true;break;}
+    }
+    return placed;
+}
+// Bring a panel that was just switched on into the part of the page in view:
+// the nearest gap there, or the top of it with the others moving down.
+inline Slots reveal(Slots list,int key,int columns,int top,int rows){
+    auto item=find(list,key);
+    if(!item || (item->y>=top && item->y+item->h<=top+rows))return list;
+    Slot s=*item;
+    Slots others;
+    for(auto o:list)if(o.key!=key){o.y-=top;others.push_back(o);}
+    s.y=0;
+    if(nearest(s,others,columns,rows)){s.y+=top;*item=s;return list;}
+    s=*item;s.y=top;keepInside(s,columns);
+    Slots placed{s};
+    readingOrder(list);
+    // What starts above the view and reaches into it stays; the new panel goes below that.
+    for(const auto& o:list)if(o.key!=key && o.y<top){sink(s,{o});}
+    placed.front()=s;
+    for(auto o:list)if(o.key!=key){if(o.y>=top)sink(o,placed);placed.push_back(o);}
+    return placed;
 }
 
 // Where a saved panel goes now. The column of numbers on its left is only

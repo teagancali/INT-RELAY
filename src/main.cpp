@@ -122,6 +122,9 @@ struct App {
     Tick lastSample=0;
     std::future<Report> forecastTask;
     std::future<Report> cityTask;
+    wstring cityAsked;bool cityWide=false,cityAgain=false,cityAgainWide=false;
+    std::future<vector<NewsFeed>> homeTask;
+    Place homeAsked;Tick homeRetry=0;
     std::future<wstring> addressTask;
     PublicAddress publicAddress;
     bool discardAddress=false;
@@ -758,7 +761,8 @@ struct App {
             tracker.refreshAt=now+LaunchTracker::hour;
             launchTask=std::async(std::launch::async,fetchLaunches,false);
         }
-        if(ready(cityTask))settings.found(cityTask.get());
+        if(ready(cityTask))cityFound();
+        followHome(utc);
         bool completed=ready(forecastTask);
         if(completed){
             auto report=forecastTask.get();
@@ -800,6 +804,49 @@ struct App {
         monitor.close();
         hidden=config.windowed || beforeMapHidden;
         if(!hidden&&!saver.window)showHud();
+    }
+    void findCity(bool worldwide){
+        // Keep one request at a time. The newest words win.
+        if(cityTask.valid()){cityAgain=true;cityAgainWide|=worldwide;return;}
+        cityAsked=settings.lookup.query;cityWide=worldwide;
+        cityTask=std::async(std::launch::async,searchPlaces,cityAsked,config.language,worldwide);
+    }
+    void cityFound(){
+        auto reply=cityTask.get();
+        if(cityAgain){
+            const bool wide=cityAgainWide;
+            cityAgain=cityAgainWide=false;
+            if(settings.lookup.query!=cityAsked || wide!=cityWide){findCity(wide);return;}
+        }
+        settings.found(std::move(reply),cityWide);
+    }
+    // The feeds chosen for the home base move with it.
+    void followHome(Tick utc){
+        auto same=[](const Place& a,const Place& b){return a.lat==b.lat && a.lon==b.lon;};
+        if(homeTask.valid()){
+            if(!ready(homeTask))return;
+            vector<NewsFeed> found;try{found=homeTask.get();}catch(...){}
+            if(found.empty() || !same(homeAsked,config.place)){
+                if(found.empty())homeRetry=utc+900;
+                return;
+            }
+            size_t at=config.feeds.size();bool on=false;
+            for(size_t i=0;i<config.feeds.size();){
+                if(!config.feeds[i].home){++i;continue;}
+                on|=config.feeds[i].on;at=std::min(at,i);
+                config.feeds.erase(config.feeds.begin()+std::ptrdiff_t(i));
+            }
+            if(at>config.feeds.size())return; // Removed in the meantime.
+            for(auto& f:found){f.on=on;if(config.feeds.size()<40)config.feeds.insert(config.feeds.begin()+std::ptrdiff_t(at++),f);}
+            change();
+            return;
+        }
+        if(utc<homeRetry || !config.place.valid() || mode!=SaverCommand::Tray)return;
+        bool stale=false;
+        for(const auto& f:config.feeds)stale|=f.home && (f.home==NewsFeed::Guess || !same(f.area,config.place));
+        if(!stale)return;
+        homeAsked=config.place;homeRetry=utc+60;
+        homeTask=std::async(std::launch::async,homeFeeds,homeAsked);
     }
     void change(){
         dirty=true;SetTimer(host,SaveSoon,400,nullptr);
@@ -1123,7 +1170,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_TIMER:
         if(wp==OneSecond){
             if(a.mode==SaverCommand::Configure && !a.saver.window){
-                if(a.ready(a.cityTask))a.settings.found(a.cityTask.get());
+                if(a.ready(a.cityTask))a.cityFound();
                 return 0;
             }
             if(a.mode==SaverCommand::Tray){
@@ -1296,9 +1343,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case previewMsg:if(a.mode==SaverCommand::Tray)a.preview(Metric(wp));return 0;
     case shuffleMsg:a.model.shuffleOnce(a.hudView());a.draw(true);return 0;
     case searchMsg:
-        if(!a.cityTask.valid())
-            a.cityTask=std::async(std::launch::async,searchPlaces,a.settings.lookup.query,a.config.language);
-        return 0;
+        a.findCity(wp!=0);return 0;
     case WM_ENDSESSION:if(wp)a.save();return 0;
     case WM_DESTROY:
         a.save();

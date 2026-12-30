@@ -1719,8 +1719,8 @@ static int testReadingWindow(){
     Model m;
     Sample sample;
     for(auto id:{Aircraft,Marine,Satellites,Outages,TopApps,Vram,GpuWatts,DiskIO,Latency,Connectivity,
-                 Clock,Adapter,MeterBar,GraphBar,Cpu,Ram,Gpu,Rx,Tx,Processes})prefs.setReading(id,true);
-    for(auto id:{Outages,TopApps,Vram,GpuWatts,DiskIO,Latency,Connectivity})m.instruments[id].headline=L"10";
+                 Position,Adapter,MeterBar,GraphBar,Cpu,Ram,Gpu,Rx,Tx,Processes})prefs.setReading(id,true);
+    for(auto id:{Outages,TopApps,Vram,GpuWatts,DiskIO,Latency,Connectivity,Position})m.instruments[id].headline=L"10";
     for(auto id:{Cpu,Ram,Gpu,Rx,Tx,Processes}){
         sample[id].digits=L"10";sample[id].percent=id==Cpu || id==Ram || id==Gpu;
     }
@@ -1791,7 +1791,7 @@ static int testReadingWindow(){
 
     // With only bars on a narrow screen, reclaim the entire panel row.
     prefs.setAllReadings(false);
-    for(auto id:{Clock,Adapter,Vram,GpuWatts,DiskIO,Latency,Connectivity})prefs.setReading(id,true);
+    for(auto id:{Position,Adapter,Vram,GpuWatts,DiskIO,Latency,Connectivity})prefs.setReading(id,true);
     c=window.selection(prefs);
     layout.grid=MapWindow::fitReadings(580,417,96,40,prefs);
     m.update(c,sample,403000);
@@ -1857,6 +1857,17 @@ static int testMapSearch(){
         auto reply=search::decodeCities(json,L"Mariposa, CA");
         CHECK(!reply.failed && reply.results.size()==1 && reply.results.front().rank==0);
         CHECK(parsePlaces(json).matches.size()==2);
+        // Postal codes: only a real code counts, never a house with that number.
+        const string codes=R"([{"category":"place","addresstype":"postcode","lat":"43.64","lon":"-79.38","name":"M5V 3L9","address":{"postcode":"M5V 3L9","city":"Toronto","state":"Ontario","country_code":"ca"}},
+            {"category":"building","addresstype":"building","lat":"1","lon":"2","name":"M5V","address":{"city":"Elsewhere","country_code":"us"}},
+            {"category":"place","addresstype":"hamlet","lat":"5","lon":"6","name":"Tiny","address":{"hamlet":"Tiny","county":"Shire","country_code":"gb"}}])";
+        auto coded=parseWorldwide(codes,true).matches,small=parseWorldwide(codes,false).matches;
+        CHECK(coded.size()==1 && coded[0].name==L"Toronto" && coded[0].region==L", Ontario, CA");
+        CHECK(small.size()==2 && small[1].name==L"Tiny" && small[1].region==L", Shire, GB");
+        CHECK(parseWorldwide("{}",true).matches.empty() && parseWorldwide("",false).matches.empty());
+        const auto town=cityFeed({L"Tarkwa",5.3,-2.,L", Western Region, GH"});
+        CHECK(town.home==NewsFeed::Guess && town.url.find(L"gl=GH")!=wstring::npos && reportUrl(town.url));
+        CHECK(cityFeed({L"Biei",43.6,142.5,L", Hokkaido, JP"}).url.find(L"gl=US")!=wstring::npos);
         CHECK(search::decodeCities("",L"Mariposa").failed);
         auto rows=reply.results;
         search::combine(rows,{{{L"Mariposa",37.485,-119.966},search::City}});
@@ -2265,7 +2276,7 @@ static int testMapWindow(){
         const auto& v=frame->survey;
         CHECK(frame->width==size.first && frame->height==size.second && frame->mapType==Aircraft);
         CHECK(!v.bars && v.top<12 && v.mapHeight>size.second-25);
-        CHECK(v.left+v.mapWidth+(v.sideWidth+v.sideGap)*v.unit<=size.first);
+        CHECK(v.left+v.mapWidth<=size.first);
         CHECK(frame->pixels.size()==size_t(size.first)*size.second);
         auto border=v.top*frame->width+v.left;
         CHECK(v.left==0 && (frame->pixels[border]&0xffffff)==0x181818);
@@ -2298,7 +2309,7 @@ static int testMapWindow(){
     // Arriving registry fields automatically extend the selected report.
     for(int i=0;i<15;++i)v.manual.registry.push_back({L"Extra "+std::to_wstring(i),L"A long value to wrap across multiple lines",L""});
     CHECK(frame->render(model,active,700,427,model.air.stamp,now+10));
-    CHECK(frame->picks.maxScroll>0 && frame->picks.inspector.left>=frame->picks.plot.right);
+    CHECK(frame->picks.maxScroll>0 && frame->picks.inspector.right<=frame->picks.plot.right && frame->picks.inspector.left>frame->picks.plot.left);
     const auto scrollTrack=frame->picks.scrollTrack;
     CHECK(!IsRectEmpty(&scrollTrack) && frame->picks.scrollThumb.top==scrollTrack.top);
     v.manual.scroll=frame->picks.maxScroll;

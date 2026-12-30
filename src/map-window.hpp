@@ -12,7 +12,7 @@ constexpr UINT mapEvent=WM_APP+31;
 enum MapAction { RefreshMap, CloseMap, MapSettings, MapWidget, MapSaver, MapQuit, ChangeReading, ChangeMode, RedrawMap, ChangeDensity, ChangeAge, SaveWindow, ToggleGroup, TogglePriority, ToggleSounds, ToggleAll, ToggleAlerts, ToggleTopography, ToggleWaterways, ResetPanels, UndoPanels, EditConfig, RetryFeed, MapAbout, MapTour,
     // Handled inside the window.
     LocalActions=60, SaveLayout=LocalActions, UpdateLayout, RenameLayout, DeleteLayout, SaveView, FindCity, UpdatePlace, RenamePlace, DeletePlace,
-    ToggleLock, ToggleBlack, ToggleTidy, StartReplay, ToggleNight, ToggleNightAuto, ToggleNightRed, ToggleFull, ToggleLog };
+    ToggleLock, ToggleBlack, ToggleTidy, StartReplay, ToggleNight, ToggleNightAuto, ToggleNightRed, ToggleFull, ToggleLog, ToggleInfo, ToggleClocks, ToggleWorldStrip, CompactAll, ExpandAll, TidyPanels, PanelCompact, PanelReset, PanelOff };
 
 // The tray owns the configuration and feeds. This window owns only its
 // navigation, transient focus and the renderer for the current view.
@@ -90,6 +90,7 @@ private:
     void searchKey(UINT code);
     static constexpr UINT_PTR PanelTimer=9;
     static constexpr UINT_PTR AccentTimer=12;
+    static constexpr UINT_PTR ClockTimer=17;
     void animatePanels();
     // Night mode paints into this buffer, warms it, then shows it.
     bool night=false,nightRed=false;
@@ -256,7 +257,7 @@ private:
     HWND host=nullptr;
     const Config* prefs=nullptr;
     HFONT normal=nullptr,bold=nullptr,icons=nullptr;
-    int dpi=96,width=0,height=0,side=0,top=0,first=0,last=0;
+    int dpi=96,width=0,height=0,side=0,top=0,first=0,last=0,listed=0; // The page buttons end at `listed`, where the menu starts.
     wstring pressedLink;
     int offset=0,limit=0,hover=-1,pressed=-1,cursor=-1,wheel=0;
     int rightPressed=-1;
@@ -287,6 +288,25 @@ private:
     void paintContent(HDC dc,RECT damage);
     void chrome(HDC dc);
     void footer(HDC dc);
+    void layerBar(HDC dc);
+    RECT allButton() const;
+    void toggleAll();
+    struct {vector<int> on;bool topography=false,waterways=false;} cleared; // To put back what "All off" cleared.
+    // Dragging the edge of the menu or of the box over the map.
+    int railWidth=Config::defaultRail,infoWidth=Config::defaultInfo,infoHeight=0,sizing=0;
+    POINT sizeGrab{};
+    RECT infoRect() const;
+    // Thin strips over the Dashboard: date, uptime and local time, then the world.
+    int stripRows() const;
+    int stripsShown=0,panelKey=-1;
+    POINT menuAt{};
+    RECT stripBox{};
+    void drawStrips(HDC dc);
+    void tickClock();
+    int titleLeft() const,titleRight() const; // Room for the window's own buttons.
+    bool wasFullScreen=false;
+    void resizeParts(POINT p);
+    void finishSizing();
     void key(UINT key);
     LRESULT message(UINT msg,WPARAM wp,LPARAM lp);
     static LRESULT CALLBACK procedure(HWND,UINT,WPARAM,LPARAM);

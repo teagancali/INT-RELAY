@@ -1,20 +1,5 @@
 // The first start: pick a home base, then a one-page tour. Included by
 // settings.cpp. File > Quick tour opens the tour alone.
-NewsFeed cityFeed(const Place& home){
-    // A search feed for the chosen city, so local news works anywhere. It can
-    // be switched off or removed like any other feed.
-    auto state=home.region.substr(std::min(home.region.size(),size_t(2)));
-    state=state.substr(0,state.find(L','));
-    std::string bytes;
-    const auto text=L"\""+home.name+L"\" "+(state.size()>2?state+L" ":L"")+L"-obituary when:2d";
-    bytes.resize(WideCharToMultiByte(CP_UTF8,0,text.c_str(),int(text.size()),nullptr,0,nullptr,nullptr));
-    WideCharToMultiByte(CP_UTF8,0,text.c_str(),int(text.size()),bytes.data(),int(bytes.size()),nullptr,nullptr);
-    wstring query;
-    for(unsigned char ch:bytes)
-        if(ch<128 && isalnum(ch))query+=wchar_t(ch);
-        else query+=format(L"%%%02X",unsigned(ch));
-    return {home.name.substr(0,40)+L" news",L"https://news.google.com/rss/search?q="+query+L"&hl=en-US&gl=US&ceid=US%3Aen",NewsFeed::Local,true,home};
-}
 void settleHome(Config& c,const Place& home){
     c.place=home;
     c.places={{home,60}};
@@ -39,7 +24,8 @@ struct Welcome {
     HBRUSH back=nullptr,field=nullptr;
     vector<Place> found;
     std::future<Report> search;
-    wstring note;
+    wstring note,asked;
+    bool wide=false,again=false;
     int px(int v)const{return MulDiv(v,dpi,96);}
     HWND item(int id)const{return GetDlgItem(window,id);}
     void say(wstring s){note=std::move(s);InvalidateRect(window,nullptr,FALSE);}
@@ -56,24 +42,43 @@ struct Welcome {
         int i=int(SendMessageW(item(Cities),LB_GETCURSEL,0,0));
         return i>=0 && i<int(found.size())?i:-1;
     }
-    void look(){
-        if(search.valid())return;
+    static bool postal(const wstring& s){return std::any_of(s.begin(),s.end(),[](wchar_t ch){return ch>=L'0' && ch<=L'9';});}
+    wstring typed()const{wchar_t text[101]{};GetWindowTextW(item(Query),text,101);return text;}
+    // Suggestions follow the typing. The button and Enter ask for everything.
+    void look(bool worldwide){
+        KillTimer(window,2);
+        if(search.valid()){again|=worldwide;return;}
         wchar_t text[101]{};GetWindowTextW(item(Query),text,101);
-        if(!wcspbrk(text,L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") && *text<128){say(L"Type a city or postal code first.");return;}
-        search=std::async(std::launch::async,searchPlaces,wstring(text),cfg->language);
+        if(!wcspbrk(text,L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") && *text<128){
+            if(worldwide)say(L"Type a city or postal code first.");
+            else{found.clear();list();say(L"");}
+            return;
+        }
+        if(!worldwide && wcslen(text)<2 && *text<128)return;
+        asked=text;wide=worldwide;
+        search=std::async(std::launch::async,searchPlaces,asked,cfg->language,worldwide);
         SetTimer(window,1,100,nullptr);
         say(L"Searching…");
+    }
+    void list(){
+        SendMessageW(item(Cities),LB_RESETCONTENT,0,0);
+        for(auto& p:found)SendMessageW(item(Cities),LB_ADDSTRING,0,LPARAM((p.name+p.region).c_str()));
+        if(!found.empty())SendMessageW(item(Cities),LB_SETCURSEL,0,0);
+        EnableWindow(item(Next),!found.empty());
     }
     void results(){
         if(!search.valid() || search.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
         KillTimer(window,1);
         Report reply;try{reply=search.get();}catch(...){reply.error=L"Search failed. Check your internet connection.";}
-        found=std::move(reply.matches);
-        SendMessageW(item(Cities),LB_RESETCONTENT,0,0);
-        for(auto& p:found)SendMessageW(item(Cities),LB_ADDSTRING,0,LPARAM((p.name+p.region).c_str()));
-        if(!found.empty()){SendMessageW(item(Cities),LB_SETCURSEL,0,0);SetFocus(item(Cities));}
-        EnableWindow(item(Next),!found.empty());
-        say(found.empty()?reply.error:L"Choose your city in the list, then Next.");
+        if(tour)return;
+        const bool more=again;again=false;
+        if(typed()!=asked || (more && !wide)){look(more);return;}
+        found=std::move(reply.matches);list();
+        // Typing goes on in the box. Nothing here takes the cursor away.
+        if(!wide && postal(asked))say(found.empty()?L"Press Search to look this code up worldwide.":L"Not here? Press Search for every country.");
+        else if(!found.empty() && postal(asked))say(L"Choose yours, then Next. Too many? Add the country to the code.");
+        else if(found.empty())say(wide?reply.error:L"Nothing yet. Keep typing, or press Search to look further.");
+        else say(L"Choose your city in the list, then Next.");
     }
     void next(){
         if(tour){done=true;DestroyWindow(window);return;}
@@ -135,13 +140,9 @@ struct Welcome {
             text(ui,muted,L"Weather, flights, ships, satellites and local news center on it. You can change it any time in Settings.",32,130,516,42);
             text(ui,fg,note,32,402,516,22);
 #ifdef __APPLE__
-            text(ui,muted,L"Your choice is saved on this Mac. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
+            text(ui,muted,L"Your choice is saved on this Mac. City search by Open-Meteo and \u00a9 OpenStreetMap contributors. Data services receive your search and location.",32,428,516,42);
 #else
-#ifdef __APPLE__
-            text(ui,muted,L"Your choice is saved on this Mac. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
-#else
-            text(ui,muted,L"Your choice is saved on this PC. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
-#endif
+            text(ui,muted,L"Your choice is saved on this PC. City search by Open-Meteo and \u00a9 OpenStreetMap contributors. Data services receive your search and location.",32,428,516,42);
 #endif
         }else{
             text(large,fg,L"A quick tour",32,24,516,34);
@@ -174,7 +175,7 @@ struct Welcome {
         if(!self)return DefWindowProcW(w,msg,wp,lp);
         switch(msg){
         case WM_CREATE:self->build();return 0;
-        case WM_TIMER:self->results();return 0;
+        case WM_TIMER:if(wp==2)self->look(false);else self->results();return 0;
         case WM_ERASEBKGND:return 1;
         case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:
             SetTextColor(HDC(wp),fg);SetBkColor(HDC(wp),panel);return LRESULT(self->field);
@@ -183,7 +184,13 @@ struct Welcome {
         case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(w,&ps);self->paint(dc);EndPaint(w,&ps);return 0;}
         case WM_COMMAND:
             switch(LOWORD(wp)){
-            case Find:self->look();break;
+            case Query:
+                if(HIWORD(wp)==EN_CHANGE && !self->tour){
+                    // The old list no longer answers what is typed.
+                    EnableWindow(self->item(Next),FALSE);SetTimer(w,2,250,nullptr);
+                }
+                break;
+            case Find:self->look(true);break;
             case Next:self->next();break;
             case Back:self->tour=false;self->show();break;
             case Cities:
@@ -191,7 +198,9 @@ struct Welcome {
                 else if(HIWORD(wp)==LBN_DBLCLK)self->next();
                 break;
             case IDOK:
-                if(GetFocus()==self->item(Query) || GetFocus()==self->item(Find))self->look();
+                if(GetFocus()==self->item(Query) && !self->search.valid() && self->typed()==self->asked && !self->found.empty() &&
+                   (self->wide || !postal(self->asked)))self->next();
+                else if(GetFocus()==self->item(Query) || GetFocus()==self->item(Find))self->look(true);
                 else if(GetFocus()==self->item(Back)){self->tour=false;self->show();}
                 else self->next();
                 break;
@@ -208,7 +217,7 @@ struct Welcome {
     }
     bool run(HWND parent,Config& c,bool setup){
         if(window){SetForegroundWindow(window);return false;}
-        cfg=&c;first=setup;tour=!setup;done=false;found.clear();note.clear();
+        cfg=&c;first=setup;tour=!setup;done=false;found.clear();note.clear();asked.clear();wide=again=false;
         auto instance=GetModuleHandleW(nullptr);
         WNDCLASSW wc{};
         wc.hInstance=instance;wc.lpszClassName=welcomeClass;wc.lpfnWndProc=procedure;
@@ -235,6 +244,9 @@ struct Welcome {
             const int got=GetMessageW(&msg,nullptr,0,0);
             if(got<=0){PostQuitMessage(int(msg.wParam));if(window)DestroyWindow(window);return false;}
             if(window && !tour)choice=picked();
+            if(window && !tour && msg.message==WM_KEYDOWN && msg.wParam==VK_DOWN && msg.hwnd==item(Query) && !found.empty()){
+                SetFocus(item(Cities));continue;
+            }
             if(!IsDialogMessageW(window,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
         }
         if(setup && done)settleHome(c,home());

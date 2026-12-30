@@ -35,7 +35,7 @@ vector<WireOdds> fetchOdds();
 // A week of prices for each token.
 std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens);
 WireAgenda fetchAgenda();
-WireReply fetchWire(const wstring& url);
+WireReply fetchWire(const wstring& url,bool home);
 vector<WireGate> fetchGates();
 vector<WireCraft> fetchMilitary();
 vector<WireQuote> fetchQuotes();
@@ -47,6 +47,7 @@ struct Wire {
     static COLORREF topicColor(int topic);
     struct Source {
         wstring name,url;
+        bool home=false; // A town's own papers: any language, and a week of them.
         int topic=World;
         Tick every=300;
         bool on=true;

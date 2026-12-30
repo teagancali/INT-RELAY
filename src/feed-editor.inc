@@ -60,6 +60,8 @@ struct FeedEditor {
             if(f.name.rfind(L"www.",0)==0)f.name.erase(0,4);
         }
         if(f.topic==NewsFeed::Local && moved)f.area=cfg->place;
+        // An edited feed belongs to the person who changed it.
+        if(editing>=0 && (f.url!=cfg->feeds[editing].url || f.topic!=NewsFeed::Local))f.home=NewsFeed::Added;
         int index=editing;
         if(index<0){
             if(cfg->feeds.size()>=40){say(L"40 feeds is the most. Remove one first.");return;}

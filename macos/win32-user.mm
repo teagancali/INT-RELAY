@@ -44,7 +44,7 @@ struct HWND__ {
     UINT_PTR id=0;LONG_PTR user=0,extra=0;
     std::map<std::wstring,HANDLE> props;
     std::vector<Subclass> subs;size_t level=0;
-    bool visible=false,enabled=true,dead=false,erase=false,frozen=false,sized=false,zoomed=false,iconic=false,moving=false,layered=false,covered=false;
+    bool visible=false,enabled=true,dead=false,erase=false,frozen=false,sized=false,zoomed=false,fullScreen=false,iconic=false,moving=false,layered=false,covered=false;
     Rects update;
     std::optional<Rects> shape;
     RECT normal{};
@@ -353,15 +353,27 @@ void presentAll(){for(auto t:S.tops)if(!t->dirty.empty())present(t);}
 // ---- Keeping the native window in step ----
 bool frameless(HWND w){return (w->style&WS_CAPTION)!=WS_CAPTION;}
 bool resizable(HWND w){return w->style&WS_THICKFRAME;}
-void roundCorners(HWND w){
-    if(w->hosts.empty() || !frameless(w) || !resizable(w))return;
-    bool full=false;
-    for(auto& d:displays())full|=EqualRect(&d.area,&w->rect);
-    auto layer=w->hosts[0].view.layer;
-    layer.cornerRadius=full?0:10;layer.masksToBounds=!full;
-    // The whole screen: the menu bar and the Dock step aside until needed.
-    const auto want=full && w->visible && !w->iconic?NSApplicationPresentationAutoHideMenuBar|NSApplicationPresentationAutoHideDock:NSApplicationPresentationDefault;
-    if(NSApp.presentationOptions!=want)NSApp.presentationOptions=want;
+// The main window draws its own title bar, with the real close, minimize and
+// zoom buttons over it. AppKit puts them back at the top whenever it lays the
+// window out, so they are centered again after every change.
+bool titled(HWND w){return frameless(w) && resizable(w) && (w->style&WS_MINIMIZEBOX) && !(w->ex&WS_EX_LAYERED);}
+constexpr CGFloat titleBar=36;
+void placeButtons(HWND w){
+    if(w->hosts.empty() || !titled(w) || w->fullScreen)return;
+    auto win=w->hosts[0].window;
+    NSButton* close=[win standardWindowButton:NSWindowCloseButton];
+    NSView* bar=close.superview.superview;
+    if(!bar)return;
+    const CGFloat high=titleBar*w->dpi/96/w->hosts[0].scale,k=high/titleBar;
+    NSRect r=bar.frame;r.size.height=high;r.origin.y=NSHeight(win.frame)-high;
+    if(!NSEqualRects(r,bar.frame))bar.frame=r;
+    CGFloat x=13*k;
+    for(auto kind:{NSWindowCloseButton,NSWindowMiniaturizeButton,NSWindowZoomButton}){
+        auto b=[win standardWindowButton:kind];
+        const NSPoint at=NSMakePoint(x,std::round((high-NSHeight(b.frame))/2));
+        if(!NSEqualPoints(at,b.frame.origin))[b setFrameOrigin:at];
+        x+=std::max(20.,NSWidth(b.frame)+6);
+    }
 }
 void makeHosts(HWND w){
     auto list=displays();
@@ -379,6 +391,7 @@ void makeHosts(HWND w){
         h.part=part;OffsetRect(&h.part,-w->rect.left,-w->rect.top);
         NSWindowStyleMask mask=NSWindowStyleMaskBorderless;
         if(!frameless(w))mask=NSWindowStyleMaskTitled|NSWindowStyleMaskClosable;
+        if(titled(w))mask=NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskFullSizeContentView;
         if(resizable(w))mask|=NSWindowStyleMaskResizable;
         if(w->style&WS_MINIMIZEBOX)mask|=NSWindowStyleMaskMiniaturizable;
         if(w->ex&WS_EX_NOACTIVATE)mask|=NSWindowStyleMaskNonactivatingPanel;
@@ -393,7 +406,8 @@ void makeHosts(HWND w){
         win.acceptsMouseMovedEvents=YES;
         win.colorSpace=nil;
         win.tabbingMode=NSWindowTabbingModeDisallowed;
-        const bool glass=(w->ex&WS_EX_LAYERED) || (frameless(w) && resizable(w));
+        const bool glass=w->ex&WS_EX_LAYERED;
+        if(titled(w)){win.titlebarAppearsTransparent=YES;win.titleVisibility=NSWindowTitleHidden;}
         win.opaque=!glass;win.backgroundColor=glass?NSColor.clearColor:NSColor.blackColor;
         win.hasShadow=!(w->ex&WS_EX_LAYERED) && !(w->ex&(WS_EX_TOPMOST|WS_EX_NOACTIVATE));
         if(w->ex&WS_EX_TRANSPARENT)win.ignoresMouseEvents=YES;
@@ -404,7 +418,7 @@ void makeHosts(HWND w){
             // The widget rests on the desktop, under every ordinary window.
             win.level=NSNormalWindowLevel-1;
             win.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorStationary|NSWindowCollectionBehaviorIgnoresCycle;
-        }else win.collectionBehavior=NSWindowCollectionBehaviorManaged|NSWindowCollectionBehaviorParticipatesInCycle;
+        }else win.collectionBehavior=NSWindowCollectionBehaviorManaged|NSWindowCollectionBehaviorParticipatesInCycle|(titled(w)?NSWindowCollectionBehaviorFullScreenPrimary:NSWindowCollectionBehaviorFullScreenNone);
         auto view=[[RelayView alloc] initWithFrame:NSMakeRect(0,0,box.size.width,box.size.height)];
         view->hwnd=w;
         view.wantsLayer=YES;
@@ -418,7 +432,7 @@ void makeHosts(HWND w){
         w->hosts.push_back(std::move(h));
     }
     w->dirty.assign(1,whole(w));
-    roundCorners(w);
+    placeButtons(w);
 }
 void syncFrame(HWND w){ // our rectangle changed, move the native window to it
     if(w->hosts.empty())return;
@@ -437,7 +451,7 @@ void syncFrame(HWND w){ // our rectangle changed, move the native window to it
     if(!NSEqualRects(frame,h.window.frame)){
         w->moving=true;[h.window setFrame:frame display:NO];w->moving=false;
     }
-    roundCorners(w);
+    placeButtons(w);
 }
 void resized(HWND w,WPARAM how){
     auto r=whole(w);
@@ -869,7 +883,19 @@ void startApplication(){
 - (void)performMiniaturize:(id)sender{if(hwnd && (hwnd->style&WS_MINIMIZEBOX))ShowWindow(hwnd,SW_MINIMIZE);}
 - (void)cancelOperation:(id)sender{}
 - (BOOL)windowShouldClose:(NSWindow*)w{if(hwnd)PostMessageW(hwnd,WM_CLOSE,0,0);return NO;}
-- (void)windowDidBecomeKey:(NSNotification*)n{if(hwnd)activate(hwnd,true);}
+- (void)windowWillEnterFullScreen:(NSNotification*)n{
+    if(!hwnd)return;
+    if(!hwnd->zoomed && !hwnd->fullScreen)hwnd->normal=hwnd->rect;
+    hwnd->fullScreen=true;
+}
+- (void)windowDidFailToEnterFullScreen:(NSWindow*)w{if(hwnd){hwnd->fullScreen=false;resized(hwnd,SIZE_RESTORED);placeButtons(hwnd);}}
+- (void)windowDidEnterFullScreen:(NSNotification*)n{[self follow];}
+- (void)windowWillExitFullScreen:(NSNotification*)n{if(hwnd)hwnd->fullScreen=false;}
+- (void)windowDidExitFullScreen:(NSNotification*)n{
+    if(!hwnd)return;
+    [self follow];resized(hwnd,SIZE_RESTORED);invalidate(hwnd,nullptr,true,1);placeButtons(hwnd);
+}
+- (void)windowDidBecomeKey:(NSNotification*)n{if(hwnd){activate(hwnd,true);placeButtons(hwnd);}}
 - (void)windowDidResignKey:(NSNotification*)n{if(hwnd && alive(hwnd))activate(hwnd,false);}
 - (void)windowDidMiniaturize:(NSNotification*)n{
     if(!hwnd)return;
@@ -877,7 +903,7 @@ void startApplication(){
 }
 - (void)windowDidDeminiaturize:(NSNotification*)n{
     if(!hwnd)return;
-    hwnd->iconic=false;resized(hwnd,hwnd->zoomed?SIZE_MAXIMIZED:SIZE_RESTORED);
+    hwnd->iconic=false;resized(hwnd,hwnd->zoomed?SIZE_MAXIMIZED:SIZE_RESTORED);placeButtons(hwnd);
     invalidate(hwnd,nullptr,true,1);hwnd->dirty.assign(1,whole(hwnd));wake();
 }
 - (void)windowDidChangeOcclusionState:(NSNotification*)n{
@@ -914,7 +940,7 @@ void startApplication(){
     [helper performSelector:@selector(settle:) withObject:self afterDelay:.35];
 }
 - (void)windowDidMove:(NSNotification*)n{[self follow];}
-- (void)windowDidResize:(NSNotification*)n{[self follow];}
+- (void)windowDidResize:(NSNotification*)n{[self follow];if(hwnd && alive(hwnd))placeButtons(hwnd);}
 - (void)windowDidChangeBackingProperties:(NSNotification*)n{[self follow];}
 - (void)windowWillStartLiveResize:(NSNotification*)n{
     if(!hwnd || hwnd->hosts.empty())return;
@@ -1687,7 +1713,7 @@ bool SetWindowPos(HWND w,HWND after,int x,int y,int width,int height,UINT f){
     if(moved || size){
         auto list=displays();
         if(!list.empty()){const UINT dpi=list[displayFor(list,r)].dpi();if(!w->visible)w->dpi=dpi;}
-        if(!w->zoomed && !w->iconic)w->normal=r;
+        if(!w->zoomed && !w->iconic && !w->fullScreen)w->normal=r;
         syncFrame(w);
     }
     if(size){resized(w,w->zoomed?SIZE_MAXIMIZED:SIZE_RESTORED);if(alive(w)){invalidate(w,nullptr,true,1);placeFields(w);}}
@@ -1746,7 +1772,7 @@ bool ShowWindow(HWND w,int how){
         w->visible=false;w->iconic=false;
         for(auto& h:w->hosts)[h.window orderOut:nil];
         if(S.active==w)activate(w,false);
-        roundCorners(w);updatePresence();
+        placeButtons(w);updatePresence();
         return true;
     case SW_MINIMIZE:case SW_SHOWMINIMIZED:
         if(!w->hosts.empty())[w->hosts[0].window miniaturize:nil];
@@ -1774,7 +1800,7 @@ bool ShowWindow(HWND w,int how){
     if(std::exchange(w->covered,false))uncovered();
     orderIn(w,take);
     invalidate(w,nullptr,true,1);
-    placeFields(w);roundCorners(w);
+    placeFields(w);placeButtons(w);
     if(take && S.active!=w && NSApp.active)activate(w,true);
     return was;
 }
@@ -1782,7 +1808,7 @@ bool GetWindowPlacement(HWND w,WINDOWPLACEMENT* p){
     if(!alive(w))return false;
     p->flags=w->iconic && w->zoomed?WPF_RESTORETOMAXIMIZED:0;
     p->showCmd=w->iconic?SW_SHOWMINIMIZED:w->zoomed?SW_SHOWMAXIMIZED:SW_SHOWNORMAL;
-    p->ptMinPosition=p->ptMaxPosition={-1,-1};p->rcNormalPosition=w->zoomed?w->normal:w->rect;
+    p->ptMinPosition=p->ptMaxPosition={-1,-1};p->rcNormalPosition=w->zoomed || w->fullScreen?w->normal:w->rect;
     return true;
 }
 bool SetWindowPlacement(HWND w,const WINDOWPLACEMENT* p){
@@ -1819,6 +1845,19 @@ bool IsWindowVisible(HWND w){if(!alive(w))return false;for(;w;w=w->parent)if(!w-
 bool IsWindowEnabled(HWND w){if(!alive(w))return false;for(;w;w=w->parent)if(!w->enabled)return false;return true;}
 bool IsIconic(HWND w){return alive(w) && root(w)->iconic;}
 bool IsZoomed(HWND w){return alive(w) && w->zoomed;}
+bool macFullScreen(HWND w){return alive(w) && w->fullScreen;}
+void macSetFullScreen(HWND w,bool on){
+    if(!alive(w) || w->hosts.empty() || w->fullScreen==on)return;
+    if(background){ // Tests stay out of the way: the same size, without taking the screen.
+        if(on && !w->zoomed)w->normal=w->rect;
+        w->fullScreen=on;
+        auto list=displays();
+        const RECT r=on?list[displayFor(list,w->rect)].area:w->normal;
+        SetWindowPos(w,nullptr,int(r.left),int(r.top),int(r.right-r.left),int(r.bottom-r.top),SWP_NOZORDER|SWP_NOACTIVATE);
+        return;
+    }
+    [w->hosts[0].window toggleFullScreen:nil];
+}
 bool IsChild(HWND up,HWND w){if(!alive(w))return false;for(w=w->parent;w;w=w->parent)if(w==up)return true;return false;}
 bool EnableWindow(HWND w,WBOOL on){
     if(!alive(w))return false;

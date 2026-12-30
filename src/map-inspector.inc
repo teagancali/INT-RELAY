@@ -1,10 +1,15 @@
 // Windows-only presentation inside Plot. Deliberately independent of
 // the decorative HUD skins and of the automatic camera and queue.
-    void inspector(Tick now,float w,float h){
+    // A black box in the corner of the map, as tall as what it has to say.
+    void inspector(Tick now,uint32_t* pixels){
         // Match the 14 logical pixels used in the category rail, regardless
         // of the zoom or the independent scale of the map symbols.
         const float pixel=view.manual.dpi;
-        g.ScaleTransform(pixel/u,pixel/u);w*=u/pixel;h*=u/pixel;
+        const int across=std::min(int(view.manual.infoWidth*pixel),view.mapWidth*3/5),edge=view.mapWidth-across;
+        const float w=across/pixel,most=(view.mapHeight-std::ceil(26*u))/pixel;
+        float h=view.manual.infoHeight?std::clamp(float(view.manual.infoHeight),std::min(130.f,most),most):most;
+        // The title is drawn once the height is known.
+        vector<std::function<void()>> opening;
         const Color ink(238,238,240),body(210,209,212),muted(167,166,170),divider(54,54,56);
         const auto* active=view.current();
         const bool catalogOnly=!active && !view.manual.catalogShip.empty();
@@ -37,10 +42,11 @@
             if(!label.empty())CharLowerBuffW(label.data()+1,DWORD(label.size()-1));
             return label;
         };
-        const float pad=3,span=w-2*pad;
-        float x=pad;
-        if(active){symbol(id,11,14,-1,body,.95f,active->item.glyph);x=26;}
-        text(c.tr(id==Count?(c.alertsOnly?L"Alerts only":L"Regional map"):readingName(id)),heading,body,x,14,w-x);
+        const float pad=12,span=w-2*pad;
+        opening.push_back([&,x=active?pad+23:pad]{
+            if(active)symbol(id,pad+8,17,-1,body,.95f,active->item.glyph);
+            text(c.tr(id==Count?(c.alertsOnly?L"Alerts only":L"Regional map"):readingName(id)),heading,body,x,17,w-x-pad);
+        });
         auto name=active?active->item.name:view.manual.namedPin.valid()?view.manual.namedPin.name:c.place.name;
         auto description=active?active->item.description(c):wstring{};
         if(active && newsReading(id))description=(active->item.utc+c.reportAge()<view.utc?
@@ -58,24 +64,29 @@
             Instrument local;local.aqi=view.pollution->values[AirField::count/2];
             description=c.tr(local.airCategory());
         }
-        float y=38;
+        float y=36;
         auto paragraph=[&](const wstring& value,const Font& font,Color color,float maxHeight){
             StringFormat fmt;
             fmt.SetTrimming(StringTrimmingEllipsisCharacter);
             fmt.SetFormatFlags(StringFormatFlagsLineLimit);
             RectF bounds,area(pad,y,span,maxHeight);
             g.MeasureString(value.c_str(),-1,&font,area,&fmt,&bounds);
-            SolidBrush brush(color);
-            g.DrawString(value.c_str(),-1,&font,area,&fmt,&brush);
+            opening.push_back([&g=g,value,&font,color,area]{
+                StringFormat fmt;
+                fmt.SetTrimming(StringTrimmingEllipsisCharacter);
+                fmt.SetFormatFlags(StringFormatFlagsLineLimit);
+                SolidBrush brush(color);
+                g.DrawString(value.c_str(),-1,&font,area,&fmt,&brush);
+            });
             y+=std::min(maxHeight,bounds.Height)+5;
         };
         paragraph(name,nameFont,ink,newsReading(id)?std::clamp(h*.21f,52.f,120.f):52.f);
         if(!description.empty() && description!=name && description.size()<=44)
             paragraph(description,normal,muted,42);
-        y+=9;
-        line(pad,y,w-pad,y,divider);
-        const float begin=y+10,bottom=h-(active?37.f:3.f);
-        const float page=std::max(1.f,bottom-begin),usable=span-9;
+        y+=4;
+        opening.push_back([&,y]{line(pad,y,w-pad,y,divider);});
+        const float begin=y+7,foot=active?37.f:7.f,usable=span;
+        float bottom=h-foot,page=std::max(1.f,bottom-begin);
         const auto& manual=view.manual;
         auto fields=details(active,id,air);
         if(catalogOnly){
@@ -140,7 +151,7 @@
             vector<Metric> layers;
             for(int i=0;i<ReadingEnd;++i)if(counts[i])layers.push_back(Metric(i));
             std::stable_sort(layers.begin(),layers.end(),[&](auto a,auto b){return counts[a]>counts[b];});
-            float pitch=std::clamp(page/std::max<size_t>(1,layers.size()),24.f,34.f);
+            float pitch=std::clamp(page/std::max<size_t>(1,layers.size()),24.f,28.f);
             for(auto type:layers){
                 rows.push_back({c.tr(readingName(type)),std::to_wstring(counts[type]),total,pitch,0,type});
                 total+=pitch;
@@ -169,9 +180,21 @@
         if((active || catalogOnly || manual.namedPin.valid()) && !manual.attribution.empty()){
             rows.push_back({{},manual.attribution,total,27,0});total+=27;
         }
+        const float need=begin+total+foot;
+        if(picks)picks->infoNeed=int(std::ceil(need));
+        if(need<h){h=need;bottom=h-foot;page=std::max(1.f,bottom-begin);}
+        view.infoRect={edge,0,view.mapWidth,std::min(view.mapHeight,int(std::ceil(h*pixel))+1)};
+        g.Flush(FlushIntentionSync);
+        if(picks)keepUnder(picks->infoBox,view.infoRect,pixels);
+        auto placed=g.Save();
+        g.TranslateTransform(float(edge),0);
+        g.ScaleTransform(pixel,pixel);
+        box(0,0,w,h,Color(236,9,11,14));
+        line(0,0,0,h,Color(255,58,58,60));line(0,h,w,h,Color(255,58,58,60));
+        for(auto& part:opening)part();
         const int limit=std::max(0,int(std::ceil(total-page)));
         const int offset=std::clamp(manual.scroll,0,limit);
-        int left=view.left+view.mapWidth+int(view.sideGap*u);
+        const int left=view.left+edge;
         if(picks){
             picks->inspector={left,view.top,left+int(w*pixel),view.top+int(h*pixel)};
             picks->maxScroll=limit;
@@ -190,9 +213,9 @@
                     SolidBrush pick(Color(66,54,40));g.FillRectangle(&pick,RectF(pad-2,top+1,usable+4,row.height-2));
                     SolidBrush mark(Color(255,176,64));g.FillRectangle(&mark,RectF(pad-2,top+1,2.5f,row.height-2));
                 }
-                symbol(row.icon,13,mid,-1,chosen?Color(255,176,64):quiet?Color(96,97,101):muted,.92f);
-                text(row.key,chosen?heading:normal,chosen?ink:quiet?Color(120,121,125):body,28,mid,usable-55);
-                text(row.value,normal,quiet?Color(120,121,125):ink,pad+usable-33,mid,31,true);
+                symbol(row.icon,pad+9,mid,-1,chosen?Color(255,176,64):quiet?Color(96,97,101):muted,.92f);
+                text(row.key,chosen?heading:normal,chosen?ink:quiet?Color(120,121,125):body,pad+25,mid,usable-62);
+                text(row.value,normal,quiet?Color(120,121,125):ink,pad+usable-37,mid,37,true);
                 if(picks)picks->links.push_back({RECT{left,view.top+int(std::max(top,begin)*pixel),
                     left+int((pad+usable)*pixel),view.top+int(std::min(bottom,top+row.height)*pixel)},L"layer:"+std::to_wstring(int(row.icon))});
             }else if(!row.url.empty()){
@@ -214,7 +237,7 @@
         if(limit && page>2){
             float grip=std::clamp(page*page/(page+limit),std::min(20.f,page-1),page-1);
             float start=begin+(page-grip)*offset/limit;
-            line(w-2,start,w-2,start+grip,muted,2.5f);
+            line(w-4,start,w-4,start+grip,muted,2.5f);
             if(picks){
                 auto bounds=[&](float a,float b){
                     return RECT{left+int((w-11)*pixel),view.top+int(a*pixel),left+int(w*pixel),view.top+int(b*pixel)};
@@ -226,6 +249,7 @@
         if(active){
             line(pad,h-36,w-pad,h-36,divider);
             text(reportSource(*active,id,note,now),small,muted,pad,h-18,span-49);
-            if(active->item.utc)text(c.timeLabel(active->item.utc),small,muted,w-59,h-18,56,true);
+            if(active->item.utc)text(c.timeLabel(active->item.utc),small,muted,w-pad-56,h-18,56,true);
         }
+        g.Restore(placed);
     }

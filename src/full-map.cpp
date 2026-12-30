@@ -15,6 +15,7 @@
 #include "scope.hpp"
 #include "quasar.hpp"
 #include <set>
+#include <functional>
 #include <atomic>
 #include <cstring>
 
@@ -924,9 +925,9 @@ void FullMapView::resize(int w,int h,int stripCount,int cell,bool multipleRows){
         bars=0;stripHeight=0;
         // Keep labels compact on large monitors and respect Windows DPI.
         unit=std::clamp(std::min(h/680.f,w/1210.f),.82f,1.06f*manual.dpi);
-        sideWidth=242*manual.dpi/unit;sideGap=17;
         left=0;top=std::max(3,int(5*unit));
-        mapWidth=std::max(8,int((width-2*left-(sideWidth+sideGap)*unit)/2)*2);
+        sideWidth=sideGap=0; // Its box lies over the map.
+        mapWidth=std::max(8,width/2*2);
         mapHeight=std::max(8,(height-2*top)/2*2);
         header.assign(size_t(width)*top,0x181818);
         return;
@@ -1286,10 +1287,15 @@ void FullMapView::placeComments(Tick now){
         float w=std::min((kind==0?208:kind==1?298:240)*s,mapWidth-12*s);
         float h=kind==0?(30+16*std::min<size_t>(4,p.aprs->wideLines.size()))*s:
                 (kind==1 || kind==3?(p.brief.empty()?66:103):82)*s;
-        float l=std::clamp(x-w*.5f,6*s,mapWidth-w-6*s);
+        const float middle=std::clamp(x-w*.5f,6*s,mapWidth-w-6*s);
         for(auto sign:{1,-1}){
+            float l=middle;
             float top=y+sign*21*s-(sign<0?h:0);
             if(top<24*s || top+h>mapHeight-36*s)continue;
+            if(infoShown() && !IsRectEmpty(&infoRect) && l+w>infoRect.left-8*unit && top<infoRect.bottom+8*unit){
+                l=infoRect.left-8*unit-w; // Beside the box, if it still reaches the pin.
+                if(l<6*s || x>l+w)continue;
+            }
             if(logRows() && l<(logWidth+8)*unit && top<(logHeight()+8)*unit)continue;
             if(probe)return true;
             bool overlap=false;
@@ -2750,8 +2756,10 @@ struct Plot {
             if(!theme)label(format(L"%u ",unsigned(view.visible))+upper(c.tr(L"In view")),5,10,w-87,9.8f,legend,false,true);
         }else{
         if(view.logRows())eventHistory();
-        box(w-151,0,151,22,Color(219,1,10,16));
-        label(format(L"%u  /  ",unsigned(view.visible))+upper(c.tr(L"In view")),w-148,11,138,11,legend,true,true);
+        if(!view.infoShown()){
+            box(w-151,0,151,22,Color(219,1,10,16));
+            label(format(L"%u  /  ",unsigned(view.visible))+upper(c.tr(L"In view")),w-148,11,138,11,legend,true,true);
+        }
         double d=80*u/scale;
         double base=std::pow(10.,std::floor(std::log10(d)));
         d=base*(d/base<1.5?1:d/base<3.5?2:d/base<7.5?5:10);
@@ -2943,11 +2951,6 @@ struct Plot {
         g.TranslateTransform(width+view.sideGap*u,0);
         g.ScaleTransform(u,u);
         float w=view.sideWidth,h=height/u;
-        if(view.windowed){
-            inspector(now,w,h);
-            g.Restore(state);
-            return;
-        }
         if(amp){
             deck::casework(g,-4,0,w+6,h);
             deck::well(g,-2,22,w+2,h-25,Color(4,5,9));
@@ -3088,6 +3091,14 @@ struct Plot {
         g.Restore(state);
     }
 #include "map-space.inc"
+    // The map beneath a box that stays put while the map is dragged.
+    void keepUnder(MapPicks::Fixed& kept,RECT r,const uint32_t* pixels)const{
+        kept.box=r;
+        const int w=r.right-r.left;
+        kept.under.resize(size_t(w)*(r.bottom-r.top));
+        for(int y=r.top;y<r.bottom;++y)
+            std::copy_n(pixels+size_t(view.top+y)*view.width+view.left+r.left,w,kept.under.data()+size_t(y-r.top)*w);
+    }
     void draw(Tick now,uint32_t* pixels){
         auto saved=g.Save();
         g.SetClip(RectF(0,0,width,height),CombineModeIntersect);
@@ -3117,18 +3128,16 @@ struct Plot {
                 int y=i<band?i:h-2*band+i;
                 std::copy_n(pixels+size_t(view.top+y)*view.width+view.left,w,picks->underlay.data()+size_t(i)*w);
             }
-            picks->logBox={};
-            if(view.logRows()){
-                auto& r=picks->logBox;
-                r={0,0,std::min(w,int(std::ceil(view.logWidth*u))+1),std::min(h,int(std::ceil(view.logHeight()*u))+1)};
-                picks->logUnder.resize(size_t(r.right)*r.bottom);
-                for(int y=0;y<r.bottom;++y)
-                    std::copy_n(pixels+size_t(view.top+y)*view.width+view.left,r.right,picks->logUnder.data()+size_t(y)*r.right);
-            }
+            picks->logBox.box=picks->infoBox.box={};
+            if(view.logRows())keepUnder(picks->logBox,{0,0,std::min(w,int(std::ceil(view.logWidth*u))+1),std::min(h,int(std::ceil(view.logHeight()*u))+1)},pixels);
         }
         if(view.featured!=Planets && view.featured!=Juno)surround();
         g.Restore(saved);
-        if(view.windowed){side(now);return;}
+        if(view.windowed){
+            view.infoRect={view.mapWidth,0,view.mapWidth,0};
+            if(view.infoShown())inspector(now,pixels);
+            return;
+        }
         Pen border(quasar?dim(ice,120):dim(hot,156),1);
         if(!aero && !amp)g.DrawRectangle(&border,0.f,0.f,width,height);
         if(quasar){

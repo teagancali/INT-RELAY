@@ -67,9 +67,9 @@ void MapWindow::pages(HDC dc){
         r.left=px(46);r.right-=px(10);
         label(dc,active?bold:normal,name,r,active?ink:text);
     };
-    page(MapPage,first-px(108),L"\ue774",tr(L"Map"),!readings && focus==Count);
-    page(ReadingsPage,first-px(72),L"\ue9d2",tr(L"Dashboard"),readings && !news);
-    page(NewsPage,first-px(36),L"\ue12a",L"Newswire",news);
+    page(MapPage,listed-px(108),L"\ue774",tr(L"Map"),!readings && focus==Count);
+    page(ReadingsPage,listed-px(72),L"\ue9d2",tr(L"Dashboard"),readings && !news);
+    page(NewsPage,listed-px(36),L"\ue12a",L"Newswire",news);
 }
 int MapWindow::wireRow(POINT p) const{
     if(p.x<0 || p.x>=side || p.y<first || p.y>=last)return -1;

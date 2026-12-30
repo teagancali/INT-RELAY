@@ -1385,6 +1385,7 @@ int countStories(const wstring& url){
     if(items.empty())return -1;
     return int(std::count_if(items.begin(),items.end(),[](auto& i){return !i.title.empty() && reports::localRss::published(i.published);}));
 }
+#include "home-news.inc"
 vector<uint32_t> terrainTile(int z,int x,int y,unsigned& retry){
     return pixels(terrainData(z,x,y,retry));
 }

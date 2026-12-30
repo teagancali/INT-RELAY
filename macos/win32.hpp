@@ -339,6 +339,9 @@ bool IsWindowVisible(HWND);
 bool IsWindowEnabled(HWND);
 bool IsIconic(HWND);
 bool IsZoomed(HWND);
+// The Mac's own full screen, in a space of its own.
+bool macFullScreen(HWND);
+void macSetFullScreen(HWND,bool);
 bool IsChild(HWND,HWND);
 bool EnableWindow(HWND,WBOOL);
 HWND GetParent(HWND);

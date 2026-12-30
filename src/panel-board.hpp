@@ -18,7 +18,7 @@ struct PanelBoard {
     struct Tile {
         panelGrid::Slot slot;
         Panel panel;
-        bool strip=false;
+        bool strip=false,sides=false; // Has numbers beside the picture to hide.
         std::unique_ptr<Surface> art;
         double x=0,y=0,cell=0; // On screen now, before scrolling.
         bool placed=false;
@@ -99,6 +99,10 @@ struct PanelBoard {
                     panelGrid::resize(s,s.w);
                     saved.push_back(s);
                 }
+            // Older versions stop reading here, which is fine.
+            char word[8]{};
+            if(std::fscanf(f," %7s",word)==1 && !std::strcmp(word,"compact"))
+                for(int key;std::fscanf(f,"%d",&key)==1;)if(auto s=panelGrid::find(saved,key))s->compact=true;
             if(saved.empty())savedColumns=0;
         }else{
             std::rewind(f);
@@ -113,6 +117,11 @@ struct PanelBoard {
         if(!f)return;
         if(!saved.empty())std::fprintf(f,"grid %d %d\n",savedColumns,savedDensity);
         for(const auto& s:saved)std::fprintf(f,"%d %d %d %d %d %d\n",s.key,s.x,s.y,s.w,s.unitW,s.unitH);
+        if(std::any_of(saved.begin(),saved.end(),[](auto& s){return s.compact;})){
+            std::fprintf(f,"compact");
+            for(const auto& s:saved)if(s.compact)std::fprintf(f," %d",s.key);
+            std::fprintf(f,"\n");
+        }
         std::fclose(f);
     }
 
@@ -176,6 +185,13 @@ struct PanelBoard {
                     if(id>=0 && id<ReadingEnd)s.on.push_back(int(id));
                     p=end;
                 }
+            }else if(row.rfind(L"compact ",0)==0){
+                const wchar_t* p=row.c_str()+8;
+                wchar_t* end=nullptr;
+                for(long key=wcstol(p,&end,10);end!=p;key=wcstol(p,&end,10)){
+                    if(auto slot=panelGrid::find(s.slots,int(key)))slot->compact=true;
+                    p=end;
+                }
             }else if(swscanf(row.c_str(),L"grid %d %d",&s.columns,&s.density)!=2){
                 panelGrid::Slot slot;
                 if(s.slots.size()<200 && swscanf(row.c_str(),L"%d %d %d %d %d %d",&slot.key,&slot.x,&slot.y,&slot.w,&slot.unitW,&slot.unitH)==6 &&
@@ -204,6 +220,11 @@ struct PanelBoard {
             }
             for(const auto& s:n.step.slots)
                 good&=std::fwprintf(f,L"%d %d %d %d %d %d\n",s.key,s.x,s.y,s.w,s.unitW,s.unitH)>0;
+            if(std::any_of(n.step.slots.begin(),n.step.slots.end(),[](auto& s){return s.compact;})){
+                good&=std::fwprintf(f,L"compact")>0;
+                for(const auto& s:n.step.slots)if(s.compact)good&=std::fwprintf(f,L" %d",s.key)>0;
+                good&=std::fwprintf(f,L"\n")>0;
+            }
         }
         good&=std::fclose(f)==0;
         return good && MoveFileExW(temporary.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING);
@@ -215,6 +236,11 @@ struct PanelBoard {
     static std::vector<int> readingsOn(const Config& c){
         std::vector<int> on;
         for(int i=0;i<ReadingEnd;++i)if(i!=Count && i!=EndMetric && !mapOnly(Metric(i)) && c.readingOn(Metric(i)))on.push_back(i);
+        return on;
+    }
+    static std::vector<int> everythingOn(const Config& c){
+        std::vector<int> on;
+        for(int i=0;i<ReadingEnd;++i)if(i!=Count && i!=EndMetric && c.readingOn(Metric(i)))on.push_back(i);
         return on;
     }
     // The arrangement on screen, plus spots of panels still waiting for data.
@@ -246,7 +272,7 @@ struct PanelBoard {
         if(columns && s.columns!=columns)return true;
         for(const auto& t:tiles){
             auto it=std::find_if(s.slots.begin(),s.slots.end(),[&](const panelGrid::Slot& o){return o.key==t.slot.key;});
-            if(it==s.slots.end())return true;
+            if(it==s.slots.end() || it->compact!=t.slot.compact)return true;
             const auto spot=panelGrid::fit(*it,t.slot);
             if(spot.x!=t.slot.x || spot.y!=t.slot.y || spot.w!=t.slot.w)return true;
         }
@@ -262,7 +288,7 @@ struct PanelBoard {
         // Not on screen: compare what is saved.
         return saved.size()<=s.slots.size() && std::all_of(saved.begin(),saved.end(),[&](const panelGrid::Slot& a){
             return std::any_of(s.slots.begin(),s.slots.end(),[&](const panelGrid::Slot& o){
-                return o.key==a.key && o.x==a.x && o.y==a.y && o.w==a.w;});});
+                return o.key==a.key && o.x==a.x && o.y==a.y && o.w==a.w && o.compact==a.compact;});});
     }
 
     // ---- Geometry ----
@@ -630,8 +656,10 @@ struct PanelBoard {
             else StretchBlt(dc,r.left,r.top,w,h,t.art->dc,0,crop(t),sw,sh,SRCCOPY);
         }
         if(active<0)drawLink();
+        if(auto t=newest>=0?tile(newest):nullptr)frame(bounds(*t),RGB(120,205,235));
         if(auto t=locked?nullptr:tile(active>=0?active:hover)){
             RECT r=bounds(*t);
+            if(active<0)drawToggle(*t);
             frame(r,active>=0?RGB(120,205,235):RGB(84,84,84));
             grip(r,active>=0 || part>=LeftEdge);
         }
@@ -644,6 +672,91 @@ struct PanelBoard {
         }
         GdiFlush();
     }
+    // Shown on the panel under the pointer: hide or bring back its numbers.
+    RECT toggleBox(const Tile& t) const{
+        if(!t.sides || locked)return {};
+        const RECT r=bounds(t);
+        const int w=MulDiv(66,dpi,96),h=MulDiv(20,dpi,96),gap=MulDiv(9,dpi,96);
+        if(r.right-r.left<w+4*gap)return {};
+        return {r.left+gap,r.bottom-gap-h,r.left+gap+w,r.bottom-gap};
+    }
+    void drawToggle(const Tile& t){
+        RECT box=toggleBox(t);
+        if(IsRectEmpty(&box))return;
+        const bool hot=PtInRect(&box,pointer);
+        auto saved=SaveDC(dc);
+        SetDCBrushColor(dc,hot?RGB(48,92,108):RGB(38,38,40));
+        FillRect(dc,&box,HBRUSH(GetStockObject(DC_BRUSH)));
+        frame(box,hot?RGB(120,205,235):RGB(96,96,98));
+        HFONT face=CreateFontW(-MulDiv(12,dpi,96),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+                               CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        SelectObject(dc,face);SetTextColor(dc,RGB(226,226,228));SetBkMode(dc,TRANSPARENT);
+        DrawTextW(dc,t.slot.compact?L"Expand":L"Compact",-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+        RestoreDC(dc,saved);DeleteObject(face);
+    }
+    // The key of the panel whose Compact or Expand button is at this spot.
+    int toggleAt(POINT p) const{
+        auto t=at(p);
+        if(!t || active>=0)return -1;
+        const RECT box=toggleBox(*t);
+        return PtInRect(&box,p)?t->slot.key:-1;
+    }
+    bool anySides(bool compact) const{
+        return std::any_of(tiles.begin(),tiles.end(),[&](const Tile& t){return t.sides && t.slot.compact==compact;});
+    }
+    // Hide or show the numbers of one panel, or of all of them with key -1.
+    // The picture keeps about its size. The next submit draws and moves it.
+    void setCompact(int key,bool on){
+        if(active>=0 || !columns)return;
+        auto list=slots();
+        bool any=false;
+        for(auto& s:list){
+            auto t=tile(s.key);
+            if(!t->sides || s.compact==on || (key>=0 && s.key!=key))continue;
+            s.compact=on;any=true;
+            const int w=s.unitW==5?on?s.w:(s.w*8+4)/5:std::max(3,s.w*5/8);
+            s.unitW=on?5:8;
+            panelGrid::resize(s,std::min(w,columns));
+            panelGrid::keepInside(s,columns);
+        }
+        if(!any)return;
+        if(key<0)list=panelGrid::packed(list,columns);
+        else list=panelGrid::arrange(list,*panelGrid::find(list,key),columns,visibleRows(),false);
+        place(list);
+    }
+    void tidy(){if(active<0 && columns && !tiles.empty())place(panelGrid::packed(slots(),columns));}
+    void place(const panelGrid::Slots& list){
+        record();
+        for(const auto& s:list){
+            auto known=panelGrid::find(saved,s.key);
+            if(!known)saved.push_back(s);
+            else if(known->compact!=s.compact)*known=s;
+            else panelGrid::remember(*known,s);
+        }
+        savedColumns=columns;savedDensity=shownDensity;
+        save();
+    }
+    // A reading was just switched on. Its panel can take a while to have data.
+    void arrive(Metric id){arrivals[id]=GetTickCount64()+90000;}
+    bool arrived(int key){
+        int kind=key/8;
+        std::vector<int> ids{kind};
+        if(kind>=1000){
+            kind-=1000;
+            ids=kind<Count?std::vector<int>{kind}:kind<2*Count?std::vector<int>{kind-Count}:kind==2*Count?std::vector<int>{LaunchBar}:
+                kind==2*Count+2?std::vector<int>{Temperatures,Fans}:kind==2*Count+3?std::vector<int>{Adapter}:
+                kind>=2*Count+5?std::vector<int>{kind-2*Count-5}:std::vector<int>{};
+        }
+        for(int id:ids)if(auto it=arrivals.find(id);it!=arrivals.end()){
+            const bool good=GetTickCount64()<it->second;
+            arrivals.erase(it);
+            if(good)return true;
+        }
+        return false;
+    }
+    std::map<int,Tick> arrivals;
+    int newest=-1;                 // Outlined for a moment after it appears.
+    Tick newestUntil=0;
     void frame(const RECT& r,COLORREF color){
         SetDCBrushColor(dc,color);
         FrameRect(dc,&r,HBRUSH(GetStockObject(DC_BRUSH)));
@@ -725,6 +838,10 @@ struct PanelBoard {
             Tile t;
             t.slot.key=kind*8+seen[kind]++;
             t.slot.x=x;t.slot.y=y;t.strip=strip;
+            t.sides=!strip && !panel.widePlot && panel.sideCount();
+            if(auto known=panelGrid::find(saved,t.slot.key);known && known->compact && !strip && !panel.widePlot){
+                panel.side.clear();panel.details.clear();t.slot.compact=t.sides=true;
+            }
             t.slot.unitW=strip || panel.widePlot || panel.sideCount()?8:5;
             t.slot.unitH=strip?6:22;
             panelGrid::resize(t.slot,t.slot.unitW);
@@ -771,6 +888,13 @@ struct PanelBoard {
         panelGrid::Slots present;
         for(const auto& t:list)present.push_back(t.slot);
         auto placed=panelGrid::restore(saved,present,columns,visibleRows());
+        const int shown=newest;
+        for(const auto& t:list)if(!tile(t.slot.key) && arrived(t.slot.key)){
+            placed=panelGrid::reveal(std::move(placed),t.slot.key,columns,int(std::ceil(scrollTarget/row()-.01)),visibleRows());
+            newest=t.slot.key;newestUntil=GetTickCount64()+2600;
+        }
+        const bool fresh_=newest!=shown;
+        if(newest>=0 && GetTickCount64()>newestUntil){newest=-1;whole=true;}
         for(auto& t:list){
             t.slot=*panelGrid::find(placed,t.slot.key);
             if(auto last=tile(t.slot.key)){
@@ -793,6 +917,11 @@ struct PanelBoard {
         for(size_t i=0;!whole && i<list.size();++i)whole=!panelGrid::find(present,tiles[i].slot.key);
         tiles=std::move(list);
         for(auto& t:tiles)t.wanted=signature(t);
+        if(auto t=fresh_?tile(newest):nullptr){
+            const double y=homeY(*t,t->slot),h=t->slot.h*row();
+            if(y<scrollTarget || y+h>scrollTarget+height)scrollTarget=y;
+            keep();
+        }
         scrollTarget=std::clamp(scrollTarget,0.,maxScroll());
         scroll=std::clamp(scroll,0.,maxScroll());
         const bool more=refresh(sharesFrames()?0:frameBudget);
@@ -906,14 +1035,14 @@ struct PanelBoard {
         int key=t?t->slot.key:-1;
         Part over=t?partAt(*t,p):Nothing;
         auto link=linkAt(p);
-        bool changed=key!=hover || over!=part || link!=oldLink || link;
+        bool changed=key!=hover || over!=part || link!=oldLink || link || (t && t->sides);
         hover=key;part=over;
         if(changed)compose();
         return changed;
     }
     bool press(POINT p){
         auto t=at(p);
-        if(!t || !dc || locked)return false;
+        if(!t || !dc || locked || toggleAt(p)>=0)return false;
         active=t->slot.key;part=partAt(*t,p);moved=false;start=pointer=p;
         startX=t->x;startY=t->y-scroll;startCell=t->cell;
         before=slots();target=t->slot;

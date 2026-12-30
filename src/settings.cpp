@@ -27,6 +27,7 @@ static_assert(Clocks<CategoryFirst);
 // How the screen saver looks: the Dashboard, the map or the older wall.
 enum SaverStyleChoice {DashboardStyle,MapStyle,WallStyle};
 int styleOf(const DisplayOptions& c){return c.fullMap?MapStyle:c.dashboard?DashboardStyle:WallStyle;}
+constexpr UINT_PTR CityTyping=9; // Suggestions wait for a pause in the typing.
 constexpr UINT refreshLanguage=WM_APP+22,refreshStartup=WM_APP+23,refreshStyle=WM_APP+33;
 constexpr wchar_t settingsClass[]=L"norad-at-home.Settings";
 // The control coordinates below use this compact layout as their reference.
@@ -303,6 +304,13 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         s->action(LOWORD(wp),HIWORD(wp));return 0;
+    case WM_TIMER:
+        if(wp==CityTyping){
+            KillTimer(hwnd,CityTyping);
+            if(s->tab==Settings::GeneralPage && s->lookup.query.size()>=2)PostMessageW(s->owner,searchMsg,0,0);
+            return 0;
+        }
+        break;
     case WM_CLOSE:DestroyWindow(hwnd);return 0;
     case WM_DESTROY:
         DeleteObject(s->ui);DeleteObject(s->heading);DeleteObject(s->background);DeleteObject(s->input);
@@ -902,17 +910,18 @@ void Settings::sync(){
     if(auto button=GetDlgItem(window,Search))EnableWindow(button,!lookup.searching);
 }
 void Settings::updateStatus(wstring text){status=std::move(text);sync();}
-void Settings::found(Report reply){
+void Settings::found(Report reply,bool worldwide){
     auto& results=lookup.results;
     lookup.searching=false;results=std::move(reply.matches);
-    lookup.notice=results.empty()?reply.error:L"Choose a matching city from the list.";
+    lookup.notice=!results.empty()?L"Choose a matching city from the list.":worldwide?reply.error:L"Press Search to look further.";
     if(window&&tab==GeneralPage){
         auto list=GetDlgItem(window,Matches);
         SendMessageW(list,CB_RESETCONTENT,0,0);
         populate(list,cfg->tr(results.empty()?L"No results":L"Choose a location"));
         for(const auto& p:results)populate(list,p.name+p.region);
         choose(list,0);sync();
-        if(!results.empty()&&GetForegroundWindow()==window){
+        // Suggestions wait in the list. Only Search opens it.
+        if(worldwide && !results.empty()&&GetForegroundWindow()==window){
             SetFocus(list);SendMessageW(list,CB_SHOWDROPDOWN,TRUE,0);
         }
     }
@@ -976,7 +985,9 @@ void Settings::action(int id,int code){
         return;
     }
     if(id==City&&code==EN_CHANGE){
-        lookup.query=caption(GetDlgItem(window,City));return;
+        lookup.query=caption(GetDlgItem(window,City));
+        if(!lookup.searching)SetTimer(window,CityTyping,300,nullptr);
+        return;
     }
     if(id==Credits && code==BN_CLICKED){PostMessageW(owner,creditsMsg,0,0);return;}
     if(id==OriginalProject && code==BN_CLICKED){
@@ -1089,7 +1100,7 @@ void Settings::action(int id,int code){
             if(lookup.searching)return;
             lookup.query=caption(GetDlgItem(window,City));
             if(lookup.query.size()<2){lookup.notice=L"Enter at least two characters.";sync();return;}
-            lookup.searching=true;sync();PostMessageW(owner,searchMsg,0,0);return;
+            KillTimer(window,CityTyping);lookup.searching=true;sync();PostMessageW(owner,searchMsg,1,0);return;
         default:
             if(id>=ModesFirst && id<BandsFirst+3){
                 bool bands=id>=BandsFirst;

@@ -19,8 +19,8 @@ constexpr COLORREF canvas=RGB(0,0,0),rail=RGB(0,0,0),ink=RGB(239,238,240),
     text=RGB(209,205,208),muted=RGB(149,144,147),over=RGB(43,40,42),selected=RGB(48,45,48);
 constexpr int modeActions=4; // Quick controls above the preset divider.
 enum { ReportLinkItem=700,MenuItem=1000,PanelButton=1,FileButton,ModeButton,Minimize,Maximize,Close,WidgetButton,SaverButton,SettingsButton,
-       MapPage,ReadingsPage,ScrollThumb,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
-       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipEnd=699 };
+       MapPage,ReadingsPage,ScrollThumb,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,InfoEdge,InfoBottom,InfoCorner,RailEdge,AllButton,WorldButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
+       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ChipEnd=699 };
 static_assert(SwitchButton+ReadingEnd<=ChipFirst);
 constexpr int OpenPlace=200; // Menu commands for the saved places.
 constexpr int WireRow=3000; // Feeds in the rail of the News page.
@@ -89,6 +89,7 @@ Config MapWindow::selection(const Config& source) const {
     if(readings){
         auto c=source.active();
         c.setReading(RoadCameras,false);c.setReading(Roads,false);
+        for(auto id:{Clock,Uptime,LocalDate})c.setReading(id,false); // On the strip above.
         auto grid=readingGrid();
         c.columns=grid.columns;c.rows=grid.rows;c.corner=0;
         c.skin=Skin::Default;c.color=ink;c.brightness=100;
@@ -130,6 +131,7 @@ bool MapWindow::open(HWND owner,const Config& config,const RECT& work){
         home=config.place;location={};newsTown={};density=config.windowDensity;minutes=config.windowMinutes;
         panelDensity=config.panelDensity?config.panelDensity:PanelBoard::fileDensity(density);
         expanded=config.windowGroups;
+        railWidth=config.railWidth;infoWidth=config.infoWidth;infoHeight=config.infoHeight;
         auto module=GetModuleHandleW(nullptr);
         WNDCLASSW wc{};
         wc.lpfnWndProc=procedure;wc.hInstance=module;wc.lpszClassName=windowClass;
@@ -164,6 +166,9 @@ bool MapWindow::rememberSize(Config& config) const {
     // The restored rectangle survives minimize and maximize. Never persist
     // the size of a taskbar icon or replace the user's normal window size.
     if(!window || full)return false;
+#ifdef __APPLE__
+    if(macFullScreen(window))return false; // Keep the size it goes back to.
+#endif
     WINDOWPLACEMENT placement{};placement.length=sizeof(placement);
     if(!GetWindowPlacement(window,&placement))return false;
     RECT r=placement.rcNormalPosition;
@@ -207,6 +212,7 @@ void MapWindow::submit(const Model& model,const Config& active){
     if(!window || IsIconic(window) || area.right-area.left<64 || area.bottom-area.top<64)return;
     if(news)return;
     if(readings){
+        if(stripsShown!=stripRows()){layout();InvalidateRect(window,nullptr,FALSE);}
         if(!board)board=std::make_shared<PanelBoard>();
         board->locked=prefs->panelsLocked;
         if(HDC screen=GetDC(window)){
@@ -256,6 +262,7 @@ void MapWindow::submit(const Model& model,const Config& active){
     manual.layer=focus;
     manual.startingCity=home;
     manual.dpi=dpi/96.f;
+    manual.info=prefs->mapInfo;manual.infoWidth=infoWidth;manual.infoHeight=infoHeight;
     details.update(window,manual,active,plotRect());
     map.submitWindow(window,model,active,area,manual);
 }
@@ -275,6 +282,7 @@ void MapWindow::refresh(){
     auto id=manual.selected.type;
     if(id!=Count && (!prefs->readingOn(id) || (focus!=Count && id!=focus)))manual.setSelection();
     checkNight();
+    if(!sizing && !pendingEdit){railWidth=prefs->railWidth;infoWidth=prefs->infoWidth;infoHeight=prefs->infoHeight;}
     fonts();layout();
     if(news)drawWire();
     InvalidateRect(window,nullptr,FALSE);
@@ -362,18 +370,41 @@ void MapWindow::fonts(){
     icons=make(12,FW_NORMAL,L"Segoe MDL2 Assets");
     if(finder.edit)SendMessageW(finder.edit,WM_SETFONT,WPARAM(normal),TRUE);
 }
+int MapWindow::titleLeft() const{
+#ifdef __APPLE__
+    return macFullScreen(window)?0:px(64);
+#else
+    return 0;
+#endif
+}
+int MapWindow::titleRight() const{
+#ifdef __APPLE__
+    return width;
+#else
+    return width-px(138);
+#endif
+}
+int MapWindow::stripRows() const{return !readings || news || !prefs?0:int(prefs->timeEnabled())+int(prefs->worldStrip);}
 void MapWindow::layout(){
     dismiss();
-    top=px(36);side=collapsed?0:px(240);
-    first=top+px(116);last=height-px(55);
+    auto placeStrips=[&]{
+        stripsShown=stripRows();
+        stripBox={area.left,area.top,area.right,area.top+stripsShown*px(26)};
+        if(!stripsShown){stripBox={};return;}
+        area.top=stripBox.bottom+px(8);
+        SetTimer(window,ClockTimer,200,nullptr);
+    };
+    top=px(36);side=collapsed?0:px(railWidth);
+    listed=top+px(116);first=news?listed:listed+px(36);last=height-px(55);
     int margin=px(17);
     area={side+margin,top+px(50),width-margin,height-margin};
     if(news)area.top=top+px(12);
     if(full){
         // The page alone. Everything else waits outside the window.
         const RECT away{-100,-100,-90,-90};
-        top=side=0;first=0;last=height;
+        top=side=0;first=listed=0;last=height;
         area=readings?RECT{px(10),px(10),width-px(10),height-px(10)}:RECT{0,0,width,height};
+        placeStrips();
         slider=ageSlider=homeButton=file=mode=view=finder.box=away;
         rows.clear();chips.clear();limit=offset=0;
         MARGINS none{0,0,0,0};DwmExtendFrameIntoClientArea(window,&none);
@@ -395,20 +426,21 @@ void MapWindow::layout(){
     // A second toolbar row keeps both controls usable at minimum width.
     int available=width-side-name.cx-ageName.cx;
     bool wrap=!readings && available<px(610);
-    int offset=wrap?px(38):0;
-    area.top+=offset;
+    const int second=wrap?px(38):0;
+    area.top+=second;
+    placeStrips();
     int field=std::clamp((wrap?width-side-px(245):(available-px(310))/2),px(136),px(272));
     finder.box={area.left,top+px(10),area.left+field,top+px(40)};
     searchLayout();
     int a=(readings || wrap?side+px(36):finder.box.right+px(30))+name.cx;
     int length=readings?std::clamp((width-side)/7,px(74),px(158)):
         std::clamp((available-(wrap?px(175):field+px(385)))/2,px(63),px(144));
-    slider={a,top+offset+px(12),a+length,top+offset+px(38)};
+    slider={a,top+second+px(12),a+length,top+second+px(38)};
     a=slider.right+px(72)+ageName.cx;
     ageSlider={a,slider.top,a+length,slider.bottom};
     int end=wrap?finder.box.right:readings?slider.right+px(46):ageSlider.right+px(59);
     homeButton={std::max<LONG>(end+px(73),width-px(204)),top+px(8),width-px(14),top+px(42)};
-    file=menu(px(45),tr(L"File"));
+    file=menu(titleLeft()+px(45),tr(L"File"));
     mode=menu(file.right,tr(L"Mode"));
     view=menu(mode.right,tr(L"View"));
     chips.clear();layoutChips();
@@ -441,6 +473,7 @@ void MapWindow::layout(){
             }
             if(mapOnly(Metric(i)))continue;
             rows.push_back({group,Metric(i),y});y+=px(31);
+            if(i==LocalDate && readings){rows.push_back({group,Count,y,WorldButton});y+=px(31);}
             if(i==Aircraft && !readings){rows.push_back({group,Count,y,MilitaryButton});y+=px(31);}
             if(i==Road && !readings){
                 rows.push_back({group,Roads,y});y+=px(31);
@@ -493,7 +526,7 @@ RECT MapWindow::footerButton(int id) const{
     return {x,y,id==SettingsButton?side-px(10):x+px(36),y+px(36)};
 }
 int MapWindow::hit(POINT p) const {
-    if(openMenu && p.y>=top-px(5) && PtInRect(&dropdown,p)){
+    if(openMenu && PtInRect(&dropdown,p)){
         int offset=p.y-dropdown.top-px(5);
         if(const int split=divider();split && offset>=split*px(29)){
             if(offset<split*px(29)+px(9))return -1;
@@ -503,14 +536,17 @@ int MapWindow::hit(POINT p) const {
         return MenuItem+std::clamp(i,0,int(items.size())-1);
     }
     if(p.y<top){
-        if(p.x<px(46))return PanelButton;
+        if(p.x<titleLeft())return -1;
+        if(p.x<titleLeft()+px(46))return PanelButton;
         if(PtInRect(&file,p))return FileButton;
         if(PtInRect(&mode,p))return ModeButton;
         if(PtInRect(&view,p))return ViewButton;
         for(const auto& chip:chips)if(PtInRect(&chip.box,p))return chip.id==ViewLocal && p.x>=chip.box.right-px(26)?int(ChipPlaces):chip.id;
+#ifndef __APPLE__
         if(p.x>=width-px(46))return Close;
         if(p.x>=width-px(92))return Maximize;
         if(p.x>=width-px(138))return Minimize;
+#endif
         return -1;
     }
     if(manual.replayAt && !readings && !openMenu){
@@ -527,6 +563,14 @@ int MapWindow::hit(POINT p) const {
     if(!readings && PtInRect(&track,p))return Age;
     if(!readings && PtInRect(&homeButton,p))return ReturnHome;
     if(readingAt(p))return ReportLinkItem;
+    if(!full && !collapsed && p.y>top && p.x>=side-px(2) && p.x<side+px(8))return RailEdge;
+    if(auto box=infoRect();!openMenu && !IsRectEmpty(&box)){
+        const int slack=px(5);
+        const bool beside=p.x>=box.left-slack && p.x<box.left+slack && p.y<box.bottom+slack,
+            below=p.y>=box.bottom-slack && p.y<box.bottom+slack && p.x>=box.left-slack && p.x<box.right;
+        if(p.y>=box.top && (beside || below))
+            return p.x<box.left+px(14) && p.y>=box.bottom-px(14)?InfoCorner:beside?InfoEdge:InfoBottom;
+    }
     if(inInspector(p,map.image.picks.scrollTrack))return ReportThumb;
     if(!readings && !openMenu)for(size_t i=0;i<map.image.picks.links.size();++i)
         if(inInspector(p,map.image.picks.links[i].first))return ReportLinkItem+int(i);
@@ -538,7 +582,8 @@ int MapWindow::hit(POINT p) const {
         }
         return -1;
     }
-    if(p.y>=first-px(108) && p.y<first)return p.y<first-px(72)?MapPage:p.y<first-px(36)?ReadingsPage:NewsPage;
+    if(p.y>=listed-px(108) && p.y<listed)return p.y<listed-px(72)?MapPage:p.y<listed-px(36)?ReadingsPage:NewsPage;
+    if(auto all=allButton();!news && PtInRect(&all,p))return AllButton;
     if(news)return p.x>=side-px(9) && limit?int(ScrollThumb):wireRow(p);
     if(p.y>=first && p.y<last){
         if(p.x>=side-px(9) && limit)return ScrollThumb;
@@ -581,6 +626,9 @@ void MapWindow::act(int id){
     if(id==ReplayPlay){playReplay(!replayRunning);return;}
     if(id==ChipLock){edit([](Config& c){c.panelsLocked=!c.panelsLocked;},true);return;}
     if(id==ChipNight){chipCommand(ToggleNight);return;}
+    if(id==AllButton){toggleAll();return;}
+    if(id==WorldButton){chipCommand(ToggleWorldStrip);return;}
+    if(id==ChipFull){toggleFull();return;}
     if(id==MilitaryButton){
         edit([on=!prefs->militaryMap](Config& c){c.militaryMap=on;if(on)c.setReading(Aircraft,true);},true);
         return;
@@ -632,12 +680,16 @@ void MapWindow::act(int id){
         return;
     }
     else if(id>=SwitchButton){
+        if(readings && board && !prefs->readingOn(Metric(id-SwitchButton)))board->arrive(Metric(id-SwitchButton));
         PostMessageW(host,mapEvent,ChangeReading,id-SwitchButton);
         return;
     }else if(id>=RowButton){
         auto reading=Metric(id-RowButton);
         if(readings){
-            if(!prefs->readingOn(reading))PostMessageW(host,mapEvent,ChangeReading,reading);
+            if(!prefs->readingOn(reading)){
+                if(board)board->arrive(reading);
+                PostMessageW(host,mapEvent,ChangeReading,reading);
+            }
             PostMessageW(host,previewMsg,reading,0);
             return;
         }
@@ -677,13 +729,22 @@ void MapWindow::popup(int id){
             add(100+i,tr(modes[i]),L"",prefs->mode==i);
         }
     }else if(id==ViewButton){
-        if(readings)add(ToggleLock,L"Lock panels",L"",prefs->panelsLocked);
-        else{
+        if(readings){
+            add(ToggleClocks,L"Date and time strip",L"",prefs->timeEnabled());
+            add(ToggleWorldStrip,L"World time strip",L"",prefs->worldStrip);
+            add(ToggleLock,L"Lock panels",L"",prefs->panelsLocked);
+            if(board && !prefs->panelsLocked){
+                if(board->anySides(false))add(CompactAll,L"Compact all panels");
+                if(board->anySides(true))add(ExpandAll,L"Expand all panels");
+                add(TidyPanels,L"Close the gaps");
+            }
+        }else{
             add(ToggleTopography,tr(L"Topography"),L"",prefs->topography);
             add(ToggleWaterways,tr(L"Waterways"),L"",prefs->waterways);
             add(ToggleBlack,L"True black map",L"",prefs->blackMap);
             add(ToggleTidy,L"Less clutter",L"",prefs->tidyMap);
             add(ToggleLog,tr(L"Event history"),L"",prefs->mapLog);
+            add(ToggleInfo,L"Info box",L"",prefs->mapInfo);
         }
         add(ToggleNight,L"Night mode",L"",night);
         add(ToggleNightAuto,L"Night from sunset",L"",prefs->nightAuto);
@@ -701,6 +762,13 @@ void MapWindow::popup(int id){
         }
         add(SaveView,L"Save this view…");
         add(FindCity,L"Add a city…");
+    }else if(id==PanelMenu){
+        auto t=board?board->tile(panelKey):nullptr;
+        if(!t){openMenu=0;return;}
+        if(t->sides)add(PanelCompact,t->slot.compact?L"Expand":L"Compact");
+        if(t->slot.w!=t->slot.unitW)add(PanelReset,L"Original size");
+        if(!t->strip && t->panel.focus!=Count)add(PanelOff,L"Turn off");
+        if(items.empty()){openMenu=0;return;}
     }else if(id==ChipMenu){
         if(readings){
             add(UpdateLayout,L"Update to what's on screen");
@@ -728,6 +796,10 @@ void MapWindow::popup(int id){
     if(isChip(id))for(const auto& chip:chips)
         if(chip.id==(readings?ChipFirst+menuChip:int(ViewLocal)))left=chip.box.left;
     int y=top-px(5);
+    if(id==PanelMenu){
+        left=std::min<int>(menuAt.x,width-px(220));
+        y=std::min<int>(menuAt.y,height-px(20)-int(items.size())*px(29));
+    }
     dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
     InvalidateRect(window,nullptr,FALSE);
 }
@@ -792,7 +864,7 @@ void MapWindow::drawMenu(HDC dc){
 }
 
 void MapWindow::chrome(HDC dc){
-    if(full){fill(dc,{0,0,width,height},canvas);return;}
+    if(full){fill(dc,{0,0,width,height},canvas);drawStrips(dc);return;}
     fill(dc,{0,0,width,height},rail);
     pill(dc,{side,top,width+px(14),height+px(14)},px(13),canvas);
     auto icon=[&](const wchar_t* glyph,int center,int y,COLORREF color){
@@ -801,8 +873,9 @@ void MapWindow::chrome(HDC dc){
     auto hoverBox=[&](int id,RECT r){
         if(hover==id || openMenu==id)pill(dc,r,px(6),id==Close?RGB(181,45,55):pressed==id?selected:over);
     };
-    hoverBox(PanelButton,{px(6),px(3),px(40),top-px(3)});
-    icon(L"\ue700",px(23),top/2,muted);
+    const int start=titleLeft();
+    hoverBox(PanelButton,{start+px(6),px(3),start+px(40),top-px(3)});
+    icon(L"\ue700",start+px(23),top/2,muted);
     auto menuHover=[&](int id,RECT r){
         r.top+=px(2);r.bottom-=px(2);
         hoverBox(id,r);
@@ -813,12 +886,15 @@ void MapWindow::chrome(HDC dc){
     drawBrand(dc);
     label(dc,normal,tr(L"File"),file,hover==FileButton||openMenu==FileButton?ink:muted,DT_CENTER);
     label(dc,normal,tr(L"Mode"),mode,hover==ModeButton||openMenu==ModeButton?ink:muted,DT_CENTER);
+#ifndef __APPLE__ // A Mac window has its own three buttons, at the left.
     const wchar_t* glyphs[]={L"\ue921",IsZoomed(window)?L"\ue923":L"\ue922",L"\ue8bb"};
     for(int i=0;i<3;i++){
         int x=width-(3-i)*px(46);
         hoverBox(Minimize+i,{x,0,x+px(46),top});
         icon(glyphs[i],x+px(23),top/2,text);
     }
+#endif
+    drawStrips(dc);
     if(news){
         if(!collapsed){pages(dc);wireRail(dc);footer(dc);}
         return;
@@ -877,6 +953,7 @@ void MapWindow::chrome(HDC dc){
         label(dc,bold,tr(readingName(focus)),{countX+px(51),top,pin-px(109),top+px(50)},text);
     if(collapsed)return;
     pages(dc);
+    layerBar(dc);
     auto saved=SaveDC(dc);
     IntersectClipRect(dc,0,first,side,last);
     // While the camera is still, every enabled layer retains a hover
@@ -960,7 +1037,7 @@ void MapWindow::chrome(HDC dc){
         }
         bool active=!row.overlay && focus==row.id;
         bool enabled=row.overlay==TopoButton?prefs->topography:row.overlay==WaterButton?prefs->waterways:
-            row.overlay==MilitaryButton?prefs->militaryMap:prefs->readingOn(row.id);
+            row.overlay==MilitaryButton?prefs->militaryMap:row.overlay==WorldButton?prefs->worldStrip:prefs->readingOn(row.id);
         bool hot=row.overlay?(hover==row.overlay || cursor==row.overlay):
             hover==RowButton+row.id || hover==SwitchButton+row.id || cursor==RowButton+row.id;
         RECT r{px(8),y,side-px(10),y+px(30)};
@@ -976,7 +1053,7 @@ void MapWindow::chrome(HDC dc){
             }
         }
         auto title=row.overlay==TopoButton?L"Topography":row.overlay==WaterButton?L"Waterways":
-            row.overlay==MilitaryButton?L"Military only":readingName(row.id);
+            row.overlay==MilitaryButton?L"Military only":row.overlay==WorldButton?L"World time strip":readingName(row.id);
         label(dc,active?bold:normal,tr(title),r,active?ink:enabled?text:muted);
         int a=side-px(49),b=side-px(21),cy=y+px(15),h=px(8),k=h-px(2);
         pill(dc,{a,cy-h,b,cy+h},h,enabled?RGB(226,225,228):hot?RGB(104,101,108):RGB(77,75,80));
@@ -1002,6 +1079,116 @@ void MapWindow::chrome(HDC dc){
     if(limit)pill(dc,thumb,px(2),dragging?muted:RGB(72,69,74));
     RestoreDC(dc,saved);
     footer(dc);
+}
+void MapWindow::drawStrips(HDC dc){
+    if(IsRectEmpty(&stripBox))return;
+    const Tick now=utcSeconds();
+    RECT r{stripBox.left,stripBox.top,stripBox.right,stripBox.top+px(26)};
+    struct Part {wstring title,value;COLORREF color;};
+    auto row=[&](const vector<Part>& parts){
+        fill(dc,r,canvas);
+        fill(dc,{r.left,r.bottom-1,r.right,r.bottom},RGB(52,66,74));
+        const int n=int(parts.size()),w=r.right-r.left;
+        for(int i=0;i<n;++i){
+            SIZE a{},b{};
+            SelectObject(dc,normal);GetTextExtentPoint32W(dc,parts[i].title.c_str(),int(parts[i].title.size()),&a);
+            SelectObject(dc,bold);GetTextExtentPoint32W(dc,parts[i].value.c_str(),int(parts[i].value.size()),&b);
+            const int cell=w/n,gap=px(8),all=a.cx+gap+b.cx;
+            const bool named=all<=cell;
+            int x=r.left+w*i/n+std::max<int>(0,(cell-(named?all:int(b.cx)))/2);
+            if(named){label(dc,normal,parts[i].title.c_str(),{x,r.top,x+a.cx+px(2),r.bottom},muted);x+=a.cx+gap;}
+            label(dc,bold,parts[i].value.c_str(),{x,r.top,x+b.cx+px(4),r.bottom},parts[i].color);
+        }
+        OffsetRect(&r,0,px(26));
+    };
+    if(prefs->timeEnabled()){
+        const auto t=prefs->displayTime(now);
+        vector<Part> parts;
+        if(prefs->on(LocalDate))parts.push_back({tr(L"Date"),format(L"%04d-%02d-%02d",t.wYear,t.wMonth,t.wDay),RGB(150,235,190)});
+        if(prefs->on(Uptime)){
+            const auto mins=GetTickCount64()/60000;
+            parts.push_back({tr(L"Uptime"),mins>=1440?format(L"%llu d %llu h",mins/1440,mins/60%24):format(L"%llu h %02llu m",mins/60,mins%60),RGB(122,205,235)});
+        }
+        if(prefs->on(Clock))parts.push_back({prefs->zoneLabel(),format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),ink});
+        row(parts);
+    }
+    if(prefs->worldStrip){
+        static Tick minute=0;static vector<std::pair<wstring,wstring>> cities;
+        if(minute!=now/60){
+            minute=now/60;cities.clear();
+            Series cards;Config universal;universal.useUtc=true;
+            clocks(cards,universal,now);
+            const auto& found=cards.at(WorldTime).points;
+            for(const wchar_t* name:{L"Los Angeles",L"New York",L"São Paulo",L"UTC",L"London",L"Tokyo",L"Sydney"}){
+                if(!wcscmp(name,L"UTC")){cities.push_back({name,format(L"%02d:%02d",int(now/3600%24),int(now/60%60))});continue;}
+                for(const auto& c:found)if(c.name==name)cities.push_back({name,c.subtitle.substr(0,5)});
+            }
+        }
+        vector<Part> parts;
+        for(const auto& c:cities)parts.push_back({c.first,c.second,c.first==L"UTC"?RGB(255,176,82):ink});
+        row(parts);
+    }
+}
+void MapWindow::tickClock(){
+    if(IsRectEmpty(&stripBox) || IsIconic(window)){KillTimer(window,ClockTimer);return;}
+    // Wake just after the next second begins.
+    SYSTEMTIME t{};GetSystemTime(&t);
+    SetTimer(window,ClockTimer,UINT(1010-t.wMilliseconds),nullptr);
+    InvalidateRect(window,&stripBox,FALSE);
+}
+// Above the switches: how many are on, and one button for all of them.
+RECT MapWindow::allButton() const{return {side-px(94),listed+px(3),side-px(10),listed+px(31)};}
+void MapWindow::layerBar(HDC dc){
+    int on=0;
+    for(int i=0;i<ReadingEnd;++i)if(i!=Count && i!=EndMetric && prefs->readingOn(Metric(i)) &&
+        std::any_of(std::begin(groups),std::end(groups),[&](Mode m){return belongs(m,Metric(i),readings);}))++on;
+    auto box=allButton();
+    const bool hot=hover==AllButton || cursor==AllButton;
+    pill(dc,box,px(7),pressed==AllButton?selected:hot?RGB(62,58,61):over);
+    label(dc,normal,prefs->anyReading()?L"All off":cleared.on.empty()?L"All on":L"Put back",box,hot?ink:text,DT_CENTER);
+    label(dc,normal,format(L"%d on",on).c_str(),{px(18),box.top,box.left-px(6),box.bottom},muted);
+}
+void MapWindow::toggleAll(){
+    if(prefs->anyReading()){
+        cleared.on=PanelBoard::everythingOn(*prefs);
+        cleared.topography=prefs->topography;cleared.waterways=prefs->waterways;
+        edit([map=!readings](Config& c){c.setAllReadings(false);if(map)c.topography=c.waterways=false;},true);
+    }else edit([back=cleared,map=!readings](Config& c){
+        if(back.on.empty()){c.setAllReadings(true);return;}
+        for(int id:back.on)c.setReading(Metric(id),true);
+        if(map){c.topography=back.topography;c.waterways=back.waterways;}
+    },true);
+    focus=Count;manual.setSelection();
+}
+RECT MapWindow::infoRect() const{
+    const auto& image=map.image;
+    const auto& r=image.picks.inspector;
+    if(readings || image.pixels.empty() || IsRectEmpty(&r))return {};
+    int w=area.right-area.left,h=area.bottom-area.top;
+    return {area.left+MulDiv(r.left,w,image.width),area.top+MulDiv(r.top,h,image.height),
+            area.left+MulDiv(r.right,w,image.width),area.top+MulDiv(r.bottom,h,image.height)};
+}
+void MapWindow::resizeParts(POINT p){
+    if(sizing==RailEdge){
+        const int next=std::clamp(MulDiv(p.x-sizeGrab.x,96,dpi),190,std::min(420,MulDiv(width,96,dpi)*2/5));
+        if(next==railWidth)return;
+        railWidth=next;pan={};
+        layout();if(news)drawWire();
+        InvalidateRect(window,nullptr,FALSE);
+        SetTimer(window,1,90,nullptr);
+        return;
+    }
+    const int wide=std::clamp(MulDiv(area.right-(p.x-sizeGrab.x),96,dpi),180,560),
+        tall=std::max(130,MulDiv(p.y-sizeGrab.y-infoRect().top,96,dpi));
+    if(sizing!=InfoBottom)infoWidth=wide;
+    // Pulled past its last row, the box goes back to fitting its content.
+    if(sizing!=InfoEdge)infoHeight=tall>=map.image.picks.infoNeed?0:tall;
+    if(!redrawSoon){redrawSoon=true;SetTimer(window,2,16,nullptr);}
+}
+void MapWindow::finishSizing(){
+    if(!std::exchange(sizing,0))return;
+    edit([r=railWidth,w=infoWidth,h=infoHeight](Config& c){c.railWidth=r;c.infoWidth=w;c.infoHeight=h;});
+    PostMessageW(host,mapEvent,RefreshMap,0);
 }
 // Widget, screen saver and Settings, on every page.
 void MapWindow::footer(HDC dc){
@@ -1064,7 +1251,7 @@ void MapWindow::footer(HDC dc){
 // Convert to the displayed bitmap, including interim stretch during resizing.
 // The details column never participates in hit testing or wheel zoom.
 bool MapWindow::insidePlot(POINT p) const{
-    return inInspector(p,map.image.picks.plot);
+    return inInspector(p,map.image.picks.plot) && !inInspector(p,map.image.picks.inspector);
 }
 bool MapWindow::inInspector(POINT p,const RECT& bounds)const{
     if(readings)return false;
@@ -1504,6 +1691,7 @@ void MapWindow::key(UINT k){
     }
     if(k!=VK_UP && k!=VK_DOWN && k!=VK_HOME && k!=VK_END && k!=VK_TAB)return;
     vector<int> stops{MapPage,ReadingsPage,NewsPage};
+    if(!news)stops.push_back(AllButton);
     for(auto r:rows)stops.push_back(r.overlay?r.overlay:r.id==Count?GroupButton+r.group:RowButton+r.id);
     int lastReading=int(stops.size())-1;
     for(int id:footerButtons)stops.push_back(id);
@@ -1647,6 +1835,9 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
     case WM_SIZE:
         if(wp==SIZE_MINIMIZED){details.stop(window,manual);KillTimer(window,1);pan={};map.reset();return 0;}
         width=LOWORD(lp);height=HIWORD(lp);
+#ifdef __APPLE__
+        if(full && !macFullScreen(window))full=false; // Left with the green button.
+#endif
         layout();if(news)drawWire();
         InvalidateRect(window,nullptr,FALSE);
         SetTimer(window,1,90,nullptr);
@@ -1685,6 +1876,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         if(wp==GlideTimer){tickGlide();return 0;}
         if(wp==ZoomTimer){tickZoom();return 0;}
         if(wp==WireTimer){tickWire();return 0;}
+        if(wp==ClockTimer){tickClock();return 0;}
         if(wp==StripTimer){tickStrips();return 0;}
         if(wp==ReplayTimer){tickReplay();return 0;}
         if(wp==4){
@@ -1762,6 +1954,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             }
             return 0;
         }
+        if(sizing){resizeParts(pt);return 0;}
         if(pressed==ReportThumb){dragReport(pt.y);return 0;}
         if(mapPressed){panTo(pt);return 0;}
         if(sliding){moveSlider(pt.x);return 0;}
@@ -1790,6 +1983,9 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         if(before!=after)InvalidateRect(window,&area,FALSE);
         if(after || id>=ReportLinkItem || id==ReportThumb || id==Density || id==Age ||
            id==ReturnHome || isChip(id) || (id>=WidgetButton && id<=SettingsButton))SetCursor(LoadCursorW(nullptr,IDC_HAND));
+        if(id==RailEdge || id==InfoEdge)SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));
+        else if(id==InfoBottom)SetCursor(LoadCursorW(nullptr,IDC_SIZENS));
+        else if(id==InfoCorner)SetCursor(LoadCursorW(nullptr,IDC_SIZENESW));
         if(hover!=id || cursor!=-1){
             if(id==Density || hover==Density || id==Age || hover==Age || id==ReturnHome || hover==ReturnHome){
                 RECT controls{side,top,width,area.top};InvalidateRect(window,&controls,FALSE);
@@ -1831,7 +2027,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         int id=rightPressed;
         if(id<0 && readings && board && !openMenu && PtInRect(&area,pt)){
             auto tile=board->at({pt.x-area.left,pt.y-area.top});
-            if(tile && board->reset(tile->slot.key))animatePanels();
+            if(tile && !prefs->panelsLocked){panelKey=tile->slot.key;menuAt=pt;popup(PanelMenu);}
         }
         if(id>=0){
             ReleaseCapture();
@@ -1864,10 +2060,18 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         if(pressed<0 && insidePlot(pt)){
             mapPressed=true;dragStart=pt;dragDelta={};SetCapture(window);return 0;
         }
+        if(pressed==RailEdge || (pressed>=InfoEdge && pressed<=InfoCorner)){
+            const auto box=infoRect();
+            sizing=pressed;sizeGrab={pt.x-(sizing==RailEdge?side:box.left),pt.y-box.bottom};
+            SetCapture(window);return 0;
+        }
         if(pressed==Density || pressed==Age){
             sliding=true;SetCapture(window);moveSlider(pt.x);return 0;
         }
         if(pressed==ReplayTrack){scrubbing=true;playReplay(false);SetCapture(window);scrubReplay(pt.x);return 0;}
+        if(readings && board && !openMenu && PtInRect(&area,pt))if(int key=board->toggleAt({pt.x-area.left,pt.y-area.top});key>=0){
+            panelKey=key;chipCommand(PanelCompact);return 0;
+        }
         if(readings && board && PtInRect(&area,pt) && board->press({pt.x-area.left,pt.y-area.top}))SetCapture(window);
         if(pressed>=0 && GetCapture()!=window)SetCapture(window);
         if(pressed==ReportThumb){
@@ -1890,6 +2094,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(!address.empty())openReport(window,address);
             return 0;
         }
+        if(sizing){resizeParts(pt);finishSizing();pressed=-1;ReleaseCapture();return 0;}
         if(sliding){
             bool age=pressed==Age;
             moveSlider(pt.x);sliding=false;ReleaseCapture();
@@ -1939,6 +2144,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             mapPressed=panning=sliding=false;
             InvalidateRect(window,nullptr,FALSE);
         }
+        finishSizing();
         if(board && board->held() && board->drop()){board->stale=true;animatePanels();}
         pressed=rightPressed=-1;dragging=scrubbing=false;return 0;
     case WM_NCLBUTTONDOWN:stopSearch();dismiss();break;

@@ -1,6 +1,6 @@
 // Custom build: requests behind the News page. Included by feeds.cpp.
 // Each one reads public headlines or data and never opens an article.
-WireReply fetchWire(const wstring& url){
+WireReply fetchWire(const wstring& url,bool home){
     using namespace reports;
     WireReply reply;
     auto& out=reply.stories;
@@ -20,8 +20,8 @@ WireReply fetchWire(const wstring& url){
                     stamp=iso(format(L"%04d-%02d-%02dT%02d:%02d:00Z",year,int(i/3)+1,day,h,m));
             }
         }
-        if(!stamp || stamp>utc+900 || stamp+36*3600<utc || item.title.empty() || !reportUrl(item.link) ||
-           !newsLanguage::english(item.title))continue;
+        if(!stamp || stamp>utc+900 || stamp+(home?7*86400:36*3600)<utc || item.title.empty() || !reportUrl(item.link) ||
+           (!home && !newsLanguage::english(item.title)))continue;
         out.push_back({std::min(stamp,utc),clean(item.title,220),clean(item.description,520),item.link});
     }
     return reply;
