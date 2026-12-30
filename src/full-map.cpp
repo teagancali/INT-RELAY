@@ -2663,6 +2663,7 @@ struct Plot {
                 // Each station belongs to the corresponding mobile layer.
                 for(size_t i=0;i<points.size();++i){
                     const auto& t=points[i];
+                    if(view.windowed && c.worldMap())break; // Drawn over everything, below.
                     if(i==selected || t.type!=CrewStations || level(t.type)!=z)continue;
                     float x=cx+float(t.plotted.east)*scale,y=cy-float(t.plotted.north)*scale;
                     if(x<12*u || x>width-12*u || y<12*u || y>height-12*u)continue;
@@ -3342,6 +3343,37 @@ struct Plot {
         for(int y=r.top;y<r.bottom;++y)
             std::copy_n(pixels+size_t(view.top+y)*view.width+view.left+r.left,w,kept.under.data()+size_t(y-r.top)*w);
     }
+    // Both space stations on the World view, drawn over the other layers. A
+    // wide window trims the far north and south, which the ISS reaches and
+    // Tiangong does not, so one off the map waits at the edge with a pointer.
+    void worldStations(){
+        const auto spot=view.manual.spot;
+        if(spot!=Count && spot!=CrewStations)return;
+        const auto& found=view.manual.found;
+        for(const auto& t:view.targets){
+            if(t.type!=CrewStations)continue;
+            if(found && found->key.type==CrewStations && found->key==t.key())continue;
+            float x=cx+float(t.plotted.east)*scale,y=cy-float(t.plotted.north)*scale;
+            const float edge=18*u,tx=x,ty=y;
+            x=std::clamp(x,edge,std::max(edge,width-edge));y=std::clamp(y,edge,std::max(edge,height-edge));
+            const bool off=x!=tx || y!=ty;
+            const auto color=stationInk(t.item.trackId);
+            circle(x,y,12*u,Color(230,4,10,16),5*u);circle(x,y,12*u,color,1.8f*u);
+            symbol(t.type,x,y,-1,color,1.1f*u);
+            if(off){
+                const float length=std::max(1.f,std::hypot(tx-x,ty-y)),ex=(tx-x)/length,ey=(ty-y)/length;
+                PointF head[]={{x+ex*17*u,y+ey*17*u},{x+ex*11*u-ey*6*u,y+ey*11*u+ex*6*u},{x+ex*11*u+ey*6*u,y+ey*11*u-ex*6*u}};
+                SolidBrush brush(color);g.FillPolygon(&brush,head,3);
+            }
+            const auto caption=upper(t.item.name);
+            const float size=11*u,w=std::min(width*.3f,size*(caption.size()*.62f+1.2f)),h=size*1.6f;
+            const float left=x+17*u+w<width?x+17*u:x-17*u-w,top=std::clamp(y-h*.5f,2.f,std::max(2.f,height-h-2));
+            box(left,top,w,h,Color(225,4,10,16));
+            label(caption,left+2*u,top+h*.5f,w-4*u,size,color,false,true);
+            reserved.emplace_back(left,top,w,h);
+            if(picks)picks->marks.push_back({x+view.left,y+view.top,-1,t.key(),false,false,t.item.glyph});
+        }
+    }
     // The searched item. A ring and its name over everything else, or an
     // arrow at the edge of the map that points the way to it.
     void foundMark(){
@@ -3398,6 +3430,7 @@ struct Plot {
             contacts();measurement();
             raster={};
             if(view.windowed)commentCards(now);
+            if(view.windowed && c.worldMap())worldStations();
             if(view.windowed)foundMark();
             toolHints();
         }

@@ -106,7 +106,8 @@
         }
     }
 
-    Color stationInk(unsigned id)const{return id==48274?signal:Color(255,207,119);}
+    // Tiangong green; the ISS apart from it and from the gold satellites.
+    Color stationInk(unsigned id)const{return id==48274?signal:view.windowed?Color(120,220,255):Color(255,207,119);}
     // Project the actual SGP4 subpoints. Clip each segment in camera
     // depth, so the ground track ends exactly on the horizon and never
     // connects through the hidden half of a pass, even at the antipode.

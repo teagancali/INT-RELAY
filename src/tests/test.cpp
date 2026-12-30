@@ -1888,6 +1888,25 @@ static int testMapSearch(){
             CHECK(!picks.found.valid());
         }
         {
+            // Both stations stay on the World view, at the edge of a window
+            // too wide to reach them.
+            OrbitCatalog orbits;CHECK(orbits.load(stationElements)==2);
+            Config world;world.setAllReadings(false);world.setReading(CrewStations,true);
+            world.place={L"Tel Aviv",32.08,34.78};world.browsingMap=true;
+            world.windowAspect=2.6;world.windowRadius=WorldMap::height(2.6);
+            const auto from=parseLaunchTime(L"2026-12-16T20:00:00Z");
+            Model sky;sky.satellites.sky=orbits.predict(world.place,from);
+            FullMapView wide;wide.windowed=true;wide.manual.miles=world.windowRadius;wide.resize(1040,400,0);
+            for(Tick when=from;when<from+3600;when+=300){
+                wide.collect(sky,world,when,0);
+                vector<uint32_t> pixels;MapPicks picks;wide.paint(pixels,0,&picks);
+                for(unsigned id:{25544u,48274u})
+                    CHECK(std::any_of(picks.marks.begin(),picks.marks.end(),[&](const auto& m){
+                        return m.key.type==CrewStations && m.key.track==id &&
+                               m.x>=picks.plot.left && m.x<picks.plot.right && m.y>=picks.plot.top && m.y<picks.plot.bottom;}));
+            }
+        }
+        {
             // A space station is followed along its orbit with its layer off.
             OrbitCatalog orbits;CHECK(orbits.load(stationElements)>0);
             Config world;world.setAllReadings(false);world.place={L"Tel Aviv",32.08,34.78};
