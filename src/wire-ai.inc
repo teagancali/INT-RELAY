@@ -271,7 +271,7 @@ void Wire::nowPane(const RECT& all){
         fill({r.right-px(3),at,r.right-px(1),at+size},faint);
     }
 }
-void Wire::analysisView(const RECT& all,const Config& c){
+void Wire::analysisView(const RECT& all,const Config&){
     const int gap=px(6),mid=all.left+(all.right-all.left)*38/100;
     auto left=frame(Top,{all.left,all.top,mid,all.bottom},L"What matters now",L"RANKED BY THE APP, NOT THE AI",bright);
     int chosen=find(explained);

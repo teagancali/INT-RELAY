@@ -525,7 +525,8 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
             p.subtitle=flight.description(c,widget && sideWidth<155);
             // The list keeps the plain word. A report names the kind.
             if(windowed && flight.force!=Force::None && flight.force!=Force::Other)
-                p.more(L"Military type",forceName(flight.force));p.airPriority=flight.priority;
+                p.more(L"Military type",forceName(flight.force));
+            p.airPriority=flight.priority;
             p.responder=flight.emergencyService() && (freshSignal || (!flight.emergencyCode() && flight.emergency.empty()));
             p.trackId=flight.address;p.speedKt=flight.groundSpeedKt.value_or(-1);
             if(freshSignal && (code || !flight.emergency.empty()))p.cautionUntil=p.utc+120;
