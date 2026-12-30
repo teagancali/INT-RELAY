@@ -112,7 +112,7 @@ The program is written to `dist\INT RELAY.exe`. A copy with the extension `.scr`
 
 ## Where it came from
 
-INT RELAY started from [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) 1.30.0, an open source program by Chris Toumanian (ZIPFX). Much of it has since been rebuilt and expanded by Teagan. It has no connection with the North American Aerospace Defense Command.
+INT RELAY started from [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) 1.30.0, an open source program by Chris Toumanian (ZIPFX). Much of it has since been rebuilt and expanded by Teagan Cali. It has no connection with the North American Aerospace Defense Command.
 
 ## License
 

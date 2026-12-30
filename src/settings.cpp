@@ -788,7 +788,7 @@ void Settings::build(){
         text(L"Live public data on a map, a dashboard, a newswire and a screen saver.",20,122,420,40);
         divider(20,166);
         title(L"Where it came from",20,180);
-        text(L"INT RELAY started from NORAD@home 1.30.0, an open source program by Chris Toumanian (ZIPFX). That project is the base. Teagan has since rebuilt and upgraded most of what you see: the movable dashboard, the national and world maps, the Newswire, the news sources, night mode, the look and the speed.",20,204,420,90);
+        text(L"INT RELAY started from NORAD@home 1.30.0, an open source program by Chris Toumanian (ZIPFX). That project is the base. Teagan Cali has since rebuilt and upgraded most of what you see: the movable dashboard, the national and world maps, the Newswire, the news sources, night mode, the look and the speed.",20,204,420,90);
         divider(20,300);
         title(L"Free and open source",20,314);
         text(L"INT RELAY is open source under the MIT License, like the original. Use it, change it, share it or sell it. Just keep the license notice with any copy.",20,338,420,44);
