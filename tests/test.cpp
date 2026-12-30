@@ -3120,6 +3120,12 @@ static int testFlightGrid(){
     CHECK(!mixed.planes[0].altitudeFt && !mixed.planes[0].groundSpeedKt && !mixed.planes[0].verticalFpm);
     CHECK(mixed.planes[1].address==0xa012bc && !mixed.planes[0].address);
     CHECK(mixed.planes[1].altitudeFt==12475 && mixed.planes[1].groundSpeedKt==318 && mixed.planes[1].verticalFpm==1152);
+    // Transponders fill a call sign nobody set with @.
+    auto filler=parseAircraft(R"({"ac":[
+        {"dst":1,"dir":0,"lat":35,"lon":139,"seen_pos":1,"flight":"@@@@@@@@","r":"N42"},
+        {"dst":2,"dir":0,"lat":35,"lon":139,"seen_pos":1,"flight":"UAL12@@@"}
+    ]})");
+    CHECK(filler.planes.size()==2 && filler.planes[0].call==L"—" && filler.planes[1].call==L"UAL12");
     auto other=parseAircraft(R"({"ac":[
         {"dst":1,"dir":0,"lat":35,"lon":139,"seen_pos":1,"alt_geom":-100,"gs":0,"geom_rate":-640,"track":359.8},
         {"dst":2,"dir":0,"lat":35,"lon":139,"seen_pos":1,"alt_baro":"unknown","gs":-1,"baro_rate":1e20},

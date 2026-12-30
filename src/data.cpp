@@ -886,7 +886,7 @@ static AircraftFeed readAircraft(const string& body,bool regional,int density,co
         if(track<0||track>360)track=-1;
         auto call=str(row,"flight");
         call.erase(std::remove_if(call.begin(),call.end(),[](wchar_t ch){
-            return ch<=L' '||ch>126;
+            return ch<=L' '||ch>126||ch==L'@'; // @ is filler for a call sign nobody set.
         }),call.end());
         if(call.empty() && origin)call=str(row,"r");
         if(call.empty() && origin)call=str(row,"hex");
@@ -1036,6 +1036,7 @@ AircraftFeed fetchWideAircraft(Place center,MapArea area,wstring ledger,bool mil
                 if(!(std::abs(lat)<=90 && std::abs(lon)<=180) || seen<=0 || seen+300<utc ||
                    !row[8].is<bool>() || row[8].get<bool>())continue;
                 auto call=text(1);
+                call.erase(std::remove(call.begin(),call.end(),L'@'),call.end()); // Filler
                 Flight plane{call.empty()?wstring(L"—"):call.substr(0,8),0,0,number(10,-1)};
                 if(plane.track<0 || plane.track>360)plane.track=-1;
                 auto hex=text(0);

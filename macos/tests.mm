@@ -4,6 +4,7 @@
 #include "updater-mac.hpp"
 #include "updater.hpp"
 #include "win32-user.hpp"
+#include "screensaver.hpp"
 #import <Cocoa/Cocoa.h>
 #include <ImageIO/ImageIO.h>
 #include <iostream>
@@ -95,6 +96,20 @@ static int updater(bool restart){
     return 0;
 }
 
+// Moving a panel must not lose the Default layout at the next start.
+static int defaultLayout(){
+    auto folder=hud::settingsPath(false);folder.erase(folder.find_last_of(L"\\/")+1);
+    const auto moved=folder+L"panel-layout.txt",kept=folder+L"panel-layouts-saved.txt";
+    auto write=[](const std::wstring& path,const char* text){FILE* f=_wfopen(path.c_str(),L"w");if(f){fputs(text,f);fclose(f);}return f!=nullptr;};
+    const std::vector<std::wstring> only{L"Default"},mine{L"Mine"};
+    EXPECT(hud::layoutNames()==only);
+    EXPECT(write(moved,"grid 24 512\n8368 8 0 8 8 6\n") && hud::layoutNames()==only);
+    EXPECT(write(kept,"layout Mine\ngrid 24 512\n8368 8 0 8 8 6\n") && hud::layoutNames()==mine);
+    EXPECT(write(kept,"") && hud::layoutNames().empty()); // Deleted on purpose, so it stays away.
+    DeleteFileW(moved.c_str());DeleteFileW(kept.c_str());
+    return 0;
+}
+
 int runTests(){
     @autoreleasepool {
         mac::startApplication();
@@ -113,6 +128,7 @@ int runTests(){
         if(int bad=updater(restart))return bad;
         if(restart)return 0;
         char name[]="tests";char* args[]{name,nullptr};
+        if(int bad=defaultLayout())return bad;
         if(int bad=sharedTests(1,args))return bad;
         std::cout<<"All tests passed."<<std::endl;
         return 0;

@@ -2,6 +2,11 @@
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and add an entry here.
 
+## Next version
+
+- The Default Dashboard layout stays in the title bar after you move a panel and restart
+- Aircraft that send no call sign show a dash or their registration instead of "@@@@@@@@"
+
 ## 0.6.1 (2026-12-29)
 
 - Air Traffic says when the daily flight limit is reached and what time planes return, instead of "Checking air traffic…"
