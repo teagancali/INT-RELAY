@@ -77,6 +77,8 @@ static void watchForPictures(){
     dispatch_resume(source);
 }
 
+namespace hud { void observePlayers(); } // media.mm
+
 int main(int argc,char** argv){
     // Layout files hold names in any language.
     setlocale(LC_CTYPE,"en_US.UTF-8");
@@ -92,6 +94,7 @@ int main(int argc,char** argv){
         mac::onCommand=hud::macCommand;
         mac::frameMessage=hud::widgetMapReady;
         watchForPictures();
+        hud::observePlayers(); // Without this, "now playing" stays empty.
         return hud::macRun(args.c_str());
     }
 }

@@ -11,6 +11,10 @@
 #include <csignal>
 
 int sharedTests(int,char**); // src/tests/test.cpp
+namespace hud { // media.mm
+void notePlayer(NSString*,NSDictionary*);
+Song nowPlaying();
+}
 
 std::string mac::testPng(const uint32_t* pixels,int w,int h){
     auto rgb=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -109,6 +113,18 @@ static int updater(bool restart){
     return 0;
 }
 
+// What a player announces becomes the "now playing" reading, until it stops.
+static int players(){
+    hud::notePlayer(@"music",@{@"Player State":@"Playing",@"Name":@"Song",@"Artist":@"Band",@"Total Time":@180000});
+    auto song=hud::nowPlaying();
+    EXPECT(song.available() && song.title==L"Song" && song.artist==L"Band" && song.duration==180);
+    hud::notePlayer(@"other",@{@"Player State":@"Paused"});
+    EXPECT(hud::nowPlaying().available()); // Another player pausing changes nothing.
+    hud::notePlayer(@"music",@{@"Player State":@"Paused"});
+    EXPECT(!hud::nowPlaying().available());
+    return 0;
+}
+
 // Moving a panel must not lose the Default layout at the next start.
 static int defaultLayout(){
     auto folder=hud::settingsPath(false);folder.erase(folder.find_last_of(L"\\/")+1);
@@ -142,6 +158,7 @@ int runTests(){
         if(restart)return 0;
         char name[]="tests";char* args[]{name,nullptr};
         if(int bad=defaultLayout())return bad;
+        if(int bad=players())return bad;
         if(int bad=sharedTests(1,args))return bad;
         std::cout<<"All tests passed."<<std::endl;
         return 0;

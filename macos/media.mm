@@ -93,27 +93,30 @@ void readSpectrum(Instrument& v,bool visible){
         v.headline=retry>GetTickCount64()?L"UNAVAILABLE":L"CORE AUDIO";v.caption=L"FFT 2048";
     }
 }
+// What Music or Spotify just announced about itself.
+void notePlayer(NSString* source,NSDictionary* info){
+    NSString* state=info[@"Player State"];
+    NSString* title=info[@"Name"];
+    NSString* artist=info[@"Artist"];
+    std::lock_guard<std::mutex> guard(playerLock);
+    if(![state isKindOfClass:NSString.class] || ![state isEqual:@"Playing"]){
+        if([player isEqual:source])track={};
+        return;
+    }
+    if(![title isKindOfClass:NSString.class])return;
+    player=source;track={};
+    track.title=mac::wide(title.UTF8String?:"").substr(0,256);
+    if([artist isKindOfClass:NSString.class])track.artist=mac::wide(artist.UTF8String?:"").substr(0,256);
+    NSNumber* length=info[@"Total Time"]?:info[@"Duration"];
+    if([length isKindOfClass:NSNumber.class])track.duration=length.doubleValue/1000;
+}
 // Listen only for player announcements. Never automate a player or start playback.
 void observePlayers(){
     if(mac::offline())return;
     auto center=NSDistributedNotificationCenter.defaultCenter;
     for(NSString* name in @[@"com.apple.Music.playerInfo",@"com.spotify.client.PlaybackStateChanged"]){
         [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* notice){
-            NSDictionary* info=notice.userInfo;
-            NSString* state=info[@"Player State"];
-            NSString* title=info[@"Name"];
-            NSString* artist=info[@"Artist"];
-            std::lock_guard<std::mutex> guard(playerLock);
-            if(![state isKindOfClass:NSString.class] || ![state isEqual:@"Playing"]){
-                if([player isEqual:name])track={};
-                return;
-            }
-            if(![title isKindOfClass:NSString.class])return;
-            player=name;track={};
-            track.title=mac::wide(title.UTF8String?:"").substr(0,256);
-            if([artist isKindOfClass:NSString.class])track.artist=mac::wide(artist.UTF8String?:"").substr(0,256);
-            NSNumber* length=info[@"Total Time"]?:info[@"Duration"];
-            if([length isKindOfClass:NSNumber.class])track.duration=length.doubleValue/1000;
+            notePlayer(name,notice.userInfo);
         }];
     }
 }
