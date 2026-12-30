@@ -23,8 +23,8 @@ The Mac build and its tests run on GitHub. These have not been looked at on a Ma
 2. Get the project.
 
    ```sh
-   git clone https://github.com/teagancali/INT-RELAY.git
-   cd INT-RELAY
+   git clone https://github.com/teagancali/INTMON.git
+   cd INTMON
    git switch -c mac-version
    ```
 

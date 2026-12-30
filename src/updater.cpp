@@ -17,7 +17,7 @@ using Internet=std::unique_ptr<void,decltype(&WinHttpCloseHandle)>;
 constexpr DWORD maxPackage=128*1024*1024;
 constexpr wchar_t executable[]=L"INTMON.exe";
 constexpr wchar_t saver[]=L"INTMON.scr";
-constexpr wchar_t repo[]=L"/teagancali/INT-RELAY";
+constexpr wchar_t repo[]=L"/teagancali/INTMON";
 struct Release {
     Version version{};
     wstring notes;
@@ -325,7 +325,7 @@ struct Dialog {
                        (total?TDF_SHOW_PROGRESS_BAR:TDF_SHOW_MARQUEE_PROGRESS_BAR));
         dialog.dwCommonButtons=TDCBF_CANCEL_BUTTON;
         dialog.pszWindowTitle=L"INTMON";dialog.pszMainInstruction=title.c_str();
-        dialog.pszContent=total?L"0%":L"GitHub  ·  teagancali/INT-RELAY";
+        dialog.pszContent=total?L"0%":L"GitHub  ·  teagancali/INTMON";
         dialog.pfCallback=notify;dialog.lpCallbackData=LONG_PTR(this);
         std::thread thread([&]{
             try{action(work);}

@@ -8,14 +8,14 @@
 
 Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and breaking news, on a live map, a dashboard you arrange yourself, and a newsroom-style wire.
 
-[![Latest release](https://img.shields.io/github/v/release/teagancali/INT-RELAY?label=release&color=2ea3c7)](https://github.com/teagancali/INT-RELAY/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/teagancali/INTMON?label=release&color=2ea3c7)](https://github.com/teagancali/INTMON/releases/latest)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2ea3c7)
 ![macOS 13 or later, Apple silicon](https://img.shields.io/badge/macOS-13%2B%20Apple%20silicon-2ea3c7)
 [![MIT License](https://img.shields.io/badge/license-MIT-2ea3c7)](LICENSE)
 
 ### ⬇ Download
 
-**[Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)**
+**[Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)**
 
 INT RELAY is now called **INTMON**. The 0.8.0 download above still carries the old name: where this page says `INTMON.exe` or `INTMON.app`, that download has `INT RELAY`.
 
@@ -47,7 +47,7 @@ New in 0.8.0, for Mac and Windows.
 
 For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
-1. **[Download INTMON for Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)** and open the ZIP.
+1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)** and open the ZIP.
 2. Drag **INTMON** into your **Applications** folder and open it.
 3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -55,7 +55,7 @@ For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
 For Windows 10 and 11.
 
-1. **[Download INTMON for Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)**, right-click the ZIP and choose **Extract All**.
+1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)**, right-click the ZIP and choose **Extract All**.
 2. Open **INTMON.exe** in the new folder.
 3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
 
@@ -169,7 +169,7 @@ The data comes from free public services, so it can be late, incomplete or brief
 | [Mac](macos/README.md) | What differs on a Mac, and how that version works |
 | [What changed](docs/CHANGELOG.md) | The history of each version |
 
-Found a bug or have an idea? [Open an issue](https://github.com/teagancali/INT-RELAY/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/teagancali/INTMON/issues).
 
 ## Build it yourself
 
@@ -187,7 +187,7 @@ The program is written to `dist\INTMON.exe`. A copy with the extension `.scr` is
 bash macos/build.sh --test
 ```
 
-The app is written to `build/mac/INTMON.app`. GitHub also [builds and tests both versions](https://github.com/teagancali/INT-RELAY/actions) after every change.
+The app is written to `build/mac/INTMON.app`. GitHub also [builds and tests both versions](https://github.com/teagancali/INTMON/actions) after every change.
 
 ## Where it came from
 

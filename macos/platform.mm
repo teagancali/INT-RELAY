@@ -198,7 +198,7 @@ std::string download(const wchar_t* host,const std::wstring& suffix,size_t limit
     auto curl=curl_easy_init();
     if(!curl)return {};
     curl_easy_setopt(curl,CURLOPT_URL,url.c_str());
-    curl_easy_setopt(curl,CURLOPT_USERAGENT,utf8(L"INT-RELAY/" APP_VERSION).c_str());
+    curl_easy_setopt(curl,CURLOPT_USERAGENT,utf8(L"INTMON/" APP_VERSION).c_str());
     curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,follow?1L:0L);
     curl_easy_setopt(curl,CURLOPT_MAXREDIRS,5L);
 #pragma clang diagnostic push
@@ -217,7 +217,7 @@ std::string download(const wchar_t* host,const std::wstring& suffix,size_t limit
     curl_slist* headers=nullptr;
     if(!wcscmp(host,L"rata.digitraffic.fi") && suffix==L"/api/v2/graphql/graphql"){
         headers=curl_slist_append(headers,"Content-Type: application/json");
-        headers=curl_slist_append(headers,"Digitraffic-User: INT-RELAY");
+        headers=curl_slist_append(headers,"Digitraffic-User: INTMON");
         curl_easy_setopt(curl,CURLOPT_HTTPHEADER,headers);
         curl_easy_setopt(curl,CURLOPT_POSTFIELDS,hud::railQuery);
     }

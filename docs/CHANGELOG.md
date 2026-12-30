@@ -6,7 +6,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 ## Next version (not released yet)
 
-**INT RELAY is now INTMON.** Same logo, same program, new name. Copies from 0.6.0 on can still update from inside the app, and settings, layouts, saved places and notes carry over. An updated copy keeps its old file or app name, which you can leave as it is.
+**INT RELAY is now INTMON.** Same logo, same program, new name. Copies from 0.6.0 on can still update from inside the app, and settings, layouts, saved places and notes carry over. An updated copy keeps its old file or app name, which you can leave as it is. The project page moved to github.com/teagancali/INTMON.
 
 **New**
 
@@ -25,6 +25,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 - Globe icons no longer turn into plain boxes
 - Zooming with a trackpad or wheel keeps the spot under the pointer still
 - A narrow Newswire window keeps your home clock rather than UTC
+- Mac: "now playing" shows what Music or Spotify is playing
 
 **Faster**
 

@@ -19,7 +19,7 @@ namespace hud::update {
 using std::string;
 namespace {
 constexpr size_t maxPackage=256*1024*1024;
-constexpr char repo[]="teagancali/INT-RELAY";
+constexpr char repo[]="teagancali/INTMON";
 NSString* const appName=@"INTMON.app";
 // The identifier keeps the old name: macOS ties the login item, permissions
 // and every copy up to 0.8.0 to it.
@@ -168,7 +168,7 @@ bool run(const wstring& title,size_t total,const Config& c,Work action){
     bar.indeterminate=!total;bar.maxValue=double(std::max<size_t>(1,total));
     [bar startAnimation:nil];
     auto a=[NSAlert new];
-    a.messageText=ns(title);a.informativeText=total?@"0%":@"GitHub  ·  teagancali/INT-RELAY";
+    a.messageText=ns(title);a.informativeText=total?@"0%":@"GitHub  ·  teagancali/INTMON";
     a.accessoryView=bar;
     auto cancel=[a addButtonWithTitle:ns(c.tr(L"Cancel"))];
     cancel.keyEquivalent=@"\e";
