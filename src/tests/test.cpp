@@ -5001,6 +5001,19 @@ int main(int argc,char** argv){
         CHECK(saveConfig(path,fresh) && loadConfig(path,read) && read.feeds[0].url==fresh.feeds[0].url && read.wireOff==fresh.wireOff);
         Config none;restorePreferences(path+L".missing",{},none);CHECK(none.firstRun);
         CHECK(!read.firstRun);
+        // The Newswire names a clock after the home city only when it shows that city's time.
+        {
+            const Tick now=utcSeconds();
+            const auto here=read.displayTime(now);
+            const int minutes=here.wHour*60+here.wMinute,offset=((minutes-int(now%86400/60)+1440)%1440)*60;
+            auto same=homeClocks(read,offset,now),away=homeClocks(read,offset+7*3600,now),unknown=homeClocks(read,{},now);
+            CHECK(same.size()==1 && same[0].city==L"DENVER" && unknown.size()==1 && unknown[0].city==L"LOCAL" && unknown[0].time==same[0].time);
+            const int there=(minutes+420)%1440;
+            CHECK(away.size()==2 && away[0].city==L"LOCAL" && away[0].time==same[0].time && away[1].city==L"DENVER" &&
+                  away[1].time==format(L"%02d:%02d",there/60,there%60));
+            // West of Greenwich, just after midnight there.
+            CHECK(homeClocks(read,offset-86400,now).size()==1);
+        }
         // Prediction odds: dates in order, names by chance, finished ones out.
         {
             auto market=[](const char* name,const char* order,const char* price,int volume,const char* closed="false",const char* spread="0.01"){

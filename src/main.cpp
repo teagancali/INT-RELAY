@@ -5,6 +5,7 @@
 #include "desktop-links.hpp"
 #include "screensaver.hpp"
 #include "map-window.hpp"
+#include "wire.hpp"
 #include "windows-saver.hpp"
 #include <objidl.h>
 #include <gdiplus.h>
@@ -508,6 +509,10 @@ struct App {
         auto displayed=saver.window?&saver.image.displayed:widget.showing?&widget.image.displayed:nullptr;
         board.update(model,active,settings,now,orbitPath,hidden,displayed);
         monitor.rememberReports(model,active,utcSeconds());
+        if(monitor.wire && config.place.valid()){
+            const auto& forecast=weatherFor(config.place).data;
+            monitor.wire->homeOffset=forecast.fetched?std::optional<int>(forecast.offset):std::nullopt;
+        }
         if(active.on(Adapter))updateAddress(current.adapter,now);
         bool stagger=record && lastSample && now-lastSample>=800 && now-lastSample<2000;
         if(record){
@@ -1508,7 +1513,10 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR args,int){
         if(command.mode!=hud::SaverCommand::Preview && hud::useTray(command,modulePath))return 0;
     }
     const bool tray=command.mode==hud::SaverCommand::Tray;
-    if(tray && !wcscmp(args,L"--quit")){
+    // PowerShell's Start-Process leaves a space after the last argument.
+    std::wstring request(args);
+    while(!request.empty() && iswspace(request.back()))request.pop_back();
+    if(tray && request==L"--quit"){
         // Graceful local upgrade. Let the tray host save pending changes.
         auto tray=FindWindowW(hud::hostName,L"NORAD@home tray");
         if(!tray)return 0;

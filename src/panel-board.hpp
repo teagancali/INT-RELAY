@@ -709,7 +709,17 @@ struct PanelBoard {
         else list=panelGrid::arrange(list,*panelGrid::find(list,key),columns,visibleRows(),false);
         place(list);
     }
-    void tidy(){if(active<0 && columns && !tiles.empty())place(panelGrid::packed(slots(),columns));}
+    void tidy(){
+        if(active>=0 || !columns || tiles.empty())return;
+        auto now=slots();
+        const auto next=panelGrid::packed(now,columns);
+        // Without gaps there is nothing to undo either.
+        if(std::all_of(next.begin(),next.end(),[&](const auto& s){
+            auto was=panelGrid::find(now,s.key);
+            return was && was->x==s.x && was->y==s.y && was->w==s.w;
+        }))return;
+        place(next);
+    }
     void place(const panelGrid::Slots& list){
         record();adopt();
         for(const auto& s:list){

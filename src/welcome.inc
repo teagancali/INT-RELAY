@@ -57,6 +57,15 @@ constexpr GuidePage guide[]{
         {L"Private by design",L"No account. Your choices are saved on this " THIS_COMPUTER L", and data services only receive what they need for nearby results."},
         {L"See this again",L"Quick tour is in the File menu at the top of the window."}}}};
 constexpr int pages=int(std::size(guide));
+// Without the widget button the others at the bottom left move up a place.
+const wchar_t* guideText(const wchar_t* line,bool widgetOff){
+    constexpr const wchar_t* moved[][2]{
+        {guide[3].lines[0][1],L"The first button at the bottom left. It shows your Dashboard with world clocks, or a full map or the classic wall."},
+        {guide[3].lines[1][1],L"Widget mode in Settings turns it on. It keeps the readings you choose on the desktop, out of the way."},
+        {guide[4].lines[0][1],L"The second button at the bottom left. Pick your readings, news feeds, units, language and home base."}};
+    if(widgetOff)for(const auto& m:moved)if(m[0]==line)return m[1];
+    return line;
+}
 struct Welcome {
     enum {Query=10,Find,Cities,Next,Back};
     HWND window=nullptr;
@@ -205,7 +214,7 @@ struct Welcome {
                 if(!line[0])break;
                 RECT mark{px(32),px(y+3),px(35),px(y+58)};fill(dc,mark,RGB(86,210,245));
                 text(bold,fg,line[0],48,y,500,22);
-                text(ui,muted,line[1],48,y+21,500,42);
+                text(ui,muted,guideText(line[1],cfg && cfg->widgetOff),48,y+21,500,42);
                 y+=78;
             }
         }

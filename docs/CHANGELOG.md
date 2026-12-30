@@ -2,6 +2,17 @@
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## Next version (not released yet)
+
+**Fixed**
+
+- Newswire: the clock with your city's name shows that city's own time. When it differs from your computer's, both are there and the computer's says LOCAL
+- Windows: in a small window the Newswire keeps the names in Military aircraft, Risk watch and Shipping chokepoints, and leaves more room for the article
+- Newswire: the smallest window shows one column instead of two that run into each other
+- "Close the gaps" no longer uses up an Undo when there was nothing to close
+- Windows: `--quit` works from PowerShell too
+- With `widgetOff` set in the settings file, the tour describes the buttons that are there
+
 ## 0.7.0 (2026-12-30)
 
 **New**
