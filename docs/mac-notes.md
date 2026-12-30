@@ -2,6 +2,37 @@
 
 **The Mac version is built.** The [Mac guide](../macos/README.md) says how to build it, how it works and how it differs from Windows. These are the notes it was planned with. The rules on releases below still apply. One thing changed: it is for Apple silicon only.
 
+## To do next time on the Mac: the fixes from 2026-12-30
+
+Six bugs were fixed on Windows, on the branch `pc-fixes` (commit `55130a2`, made on top of `a0cccde`). They have **not been built or tried on a Mac**. The plan is to bring them in along with the next new features.
+
+The Mac app is built from the same files in `src/`, so nothing has to be written again. Get the branch, build it and check it:
+
+```sh
+git status                 # save or commit any unfinished Mac work first
+git fetch origin
+git switch main && git pull
+git switch -c next-version
+git merge origin/pc-fixes
+bash macos/build.sh --test
+```
+
+These four change what the Mac app does. Check each one on screen:
+
+- [ ] **Newswire clock** (`wire.cpp`, `wire.hpp`, `main.cpp`). Set a home city in another time zone. The city shows its own time and the Mac's clock says LOCAL. With a home city in the Mac's own time zone there is one clock, with the city's name. Until the weather has loaded there is only LOCAL.
+- [ ] **Smallest Newswire window** (`wire.cpp`, `Wire::render`). Make the window as narrow as it goes. Below 650 points there is one column: Live wire, Top stories and Reader. Risk watch and Military aircraft come back when the window is wider.
+- [ ] **Close the gaps** (`panel-board.hpp`, `tidy`). Use it until no panel moves, then once more. One Undo takes back the last real change.
+- [ ] **Tour with `widgetOff`** (`welcome.inc`, `guideText`). Close the app, set `"widgetOff": true` in the settings file and open the Quick tour. Pages 4 and 5 describe the buttons that are there. Set it back afterwards.
+
+These two should change nothing on a Mac:
+
+- [ ] **Names in a narrow Newswire** (`wire.cpp`). The Mac already had this. Its `#ifdef __APPLE__` lines were removed so that Windows uses the same code. Check that Risk watch, Military aircraft, Shipping chokepoints and the Reader look as before.
+- [ ] **`--quit`** (`main.cpp`). It was for PowerShell on Windows.
+
+`src/tests/test.cpp` has a new check for the clock, and `build.sh --test` runs it.
+
+When all of it passes, merge into `main`, change the version in `src/version.h`, and give "Next version" in the [changelog](CHANGELOG.md) its number. Test Windows again with `windows/build.ps1` if shared files changed. Then release the Windows and Mac ZIPs together. Delete this section when it is done.
+
 ## Set up the Mac
 
 1. Install Apple's command line tools. Accept the window that opens.
