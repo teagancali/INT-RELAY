@@ -29,6 +29,8 @@ constexpr Feed feeds[]{
     {L"Sky News",L"https://feeds.skynews.com/feeds/rss/world.xml",Wire::World,180},
     {L"NPR World",L"https://feeds.npr.org/1004/rss.xml",Wire::World,240},
     {L"CBS World",L"https://www.cbsnews.com/latest/rss/world",Wire::World,240},
+    {L"JPost",L"https://www.jpost.com/rss/rssfeedsheadlines.aspx",Wire::World,240},
+    {L"Haaretz",L"https://www.haaretz.com/srv/haaretz-latest-headlines",Wire::World,300},
     {L"Yonhap",L"https://en.yna.co.kr/RSS/news.xml",Wire::World,180},
     {L"SCMP",L"https://www.scmp.com/rss/91/feed",Wire::World,240},
     {L"NPR",L"https://feeds.npr.org/1003/rss.xml",Wire::Nation,180},
@@ -1175,10 +1177,10 @@ void Wire::header(const RECT& r,const Config& c){
 void Wire::buildTape(HDC like){
     static const std::map<wstring,std::pair<const wchar_t*,int>> known{
         {L"^GSPC",{L"S&P 500",2}},{L"^DJI",{L"DOW",0}},{L"^IXIC",{L"NASDAQ",0}},{L"^VIX",{L"VIX",2}},{L"^TNX",{L"US 10Y %",2}},
-        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},
+        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},{L"ILS=X",{L"USD/ILS",3}},{L"TA35.TA",{L"TEL AVIV 35",0}},
         {L"LMT",{L"LOCKHEED",2}},{L"RTX",{L"RTX",2}},{L"NOC",{L"NORTHROP",2}},{L"GD",{L"GEN DYNAMICS",2}},
         {L"BTC",{L"BITCOIN",0}},{L"ETH",{L"ETHEREUM",0}},{L"SOL",{L"SOLANA",2}}};
-    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
+    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"ILS=X",L"TA35.TA",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
     const double at=tapeStrip.at;
     const int h=tape.bottom-tape.top,cell=px(236);
     vector<const WireQuote*> list;

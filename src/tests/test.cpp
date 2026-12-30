@@ -1884,6 +1884,11 @@ static int testPostcode(){
     CHECK(readPostcodeTown("{\"result\":{\"records\":[]}}").empty() && readPostcodeTown("not json").empty());
     return 0;
 }
+static int testIsraelTowns(){
+    CHECK(namesTowns(32.08,34.78,120) && namesTowns(31.77,35.21,30) && !namesTowns(32.08,34.78,200));
+    CHECK(!namesTowns(40.7,-74,60) && namesTowns(40.7,-74,20));
+    return 0;
+}
 static int testGlobe(){
     Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
@@ -4937,6 +4942,7 @@ int main(int argc,char** argv){
     CHECK(testPictureDay()==0);
     CHECK(testTranslations()==0);
     CHECK(testPostcode()==0);
+    CHECK(testIsraelTowns()==0);
     CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);

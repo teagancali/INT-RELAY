@@ -588,7 +588,7 @@ bool MapLayer::prepare(const Place& place,int miles,int cell,bool satellite,int 
                 collect(names.tile(row*cols+col),project,south,west,halfWidth,halfHeight,physical,48);
             if(!panel && admin.data && contextVisible &&
                !borders.add(admin.tile(row*cols+col),project,south,west,*this,halfWidth,halfHeight))return false;
-            if(!globe && miles<=detailMapMiles){
+            if(!globe && namesTowns(place.lat,place.lon,miles)){
                 townGroups(row*cols+col,[&](Reader group,const BYTE*){
                     collect(group,project,south,west,halfWidth,halfHeight,cities,wall?192:48);
                 });

@@ -300,6 +300,11 @@ bool parseSkin(const std::string& json,Skin& skin);
 constexpr size_t mapHighlightLimit=8, mapFeedLimit=64;
 constexpr int maxDensity=512, defaultDensity=maxDensity;
 inline constexpr int homeMapMiles=25, detailMapMiles=30;
+// Town names show on a close map, and over Israel from much further out, since
+// the whole country fits inside a view that elsewhere would be a region.
+inline bool namesTowns(double lat,double lon,double miles){
+    return miles<=detailMapMiles || (miles<=150 && lat>29.3 && lat<33.5 && lon>34.1 && lon<36);
+}
 inline constexpr int defaultReportMinutes=24*60,maxReportMinutes=72*60;
 inline constexpr int reportMinutes[]{5,15,30,60,180,360,720,defaultReportMinutes,48*60,maxReportMinutes};
 constexpr Tick mapLifetime=60ull*maxReportMinutes;
