@@ -147,6 +147,23 @@ inline Slots arrange(const Slots& before,Slot active,int columns,int rows,bool m
     return settled;
 }
 
+// Where a saved panel goes now. The column of numbers on its left is only
+// there while it has data. Without it the picture stays where it was, and
+// rounding down keeps the panel inside its saved spot.
+inline Slot fit(const Slot& saved,Slot s){
+    const int w=saved.unitW==s.unitW?saved.w:std::max(1,saved.w*s.unitW/saved.unitW);
+    s.x=std::max(0,saved.x+saved.w-w);s.y=saved.y;
+    resize(s,w);
+    return s;
+}
+// Save where a panel is now. While its numbers are missing, keep the full
+// size on file and only follow a move.
+inline void remember(Slot& saved,const Slot& s){
+    const auto shown=fit(saved,s);
+    if(saved.unitW==s.unitW || shown.w!=s.w){saved=s;return;}
+    saved.x=std::max(0,saved.x+s.x-shown.x);saved.y=s.y;
+}
+
 // Fit a saved arrangement to the panels that exist now. Saved panels keep
 // their place; new ones take the nearest gap, inside the window if possible.
 inline Slots restore(const Slots& saved,Slots present,int columns,int rows){
@@ -155,10 +172,7 @@ inline Slots restore(const Slots& saved,Slots present,int columns,int rows){
         const Slot* old=nullptr;
         for(const auto& item:saved)if(item.key==s.key)old=&item;
         if(!old){fresh.push_back(s);continue;}
-        // Keep the same scale if the panel gained or lost its side column.
-        int w=old->unitW==s.unitW?old->w:std::max(1,(old->w*s.unitW+old->unitW/2)/old->unitW);
-        s.x=old->x;s.y=old->y;
-        resize(s,w);
+        s=fit(*old,s);
         keepInside(s,columns);
         known.push_back(s);
     }

@@ -6,6 +6,7 @@
 // file draws them, animates them and handles the mouse.
 #include "hud.hpp"
 #include "panel-grid.hpp"
+#include "starter-layout.hpp"
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -74,7 +75,7 @@ struct PanelBoard {
     static constexpr double frameBudget=9; // Milliseconds of drawing per frame.
     static constexpr double contentBudget=8; // The same between accent frames.
 
-    PanelBoard(){QueryPerformanceFrequency(&frequency);load();loadLayouts();}
+    PanelBoard(){QueryPerformanceFrequency(&frequency);load();loadLayouts();begin();}
     ~PanelBoard(){release();}
     PanelBoard(const PanelBoard&)=delete;
     PanelBoard& operator=(const PanelBoard&)=delete;
@@ -115,6 +116,19 @@ struct PanelBoard {
         std::fclose(f);
     }
 
+    // No layout files at all: a new copy. Nothing is written until a change.
+    void begin(){
+        if(GetFileAttributesW(file().c_str())!=INVALID_FILE_ATTRIBUTES ||
+           GetFileAttributesW(layoutsFile().c_str())!=INVALID_FILE_ATTRIBUTES)return;
+        Named first{starter::name,{{},starter::columns,starter::density,{std::begin(starter::readings),std::end(starter::readings)}}};
+        for(const auto& spot:starter::spots){
+            panelGrid::Slot s{spot.key,spot.x,spot.y,spot.w,0,spot.unitW,spot.unitH};
+            panelGrid::resize(s,s.w);
+            first.step.slots.push_back(s);
+        }
+        saved=first.step.slots;savedColumns=starter::columns;savedDensity=starter::density;
+        layouts.push_back(std::move(first));
+    }
     // The slider position a saved layout was made with.
     static int fileDensity(int fallback){
         FILE* f=_wfopen(file().c_str(),L"r");
@@ -195,7 +209,7 @@ struct PanelBoard {
     Step current(const Config& c) const{
         Step s{saved,columns?columns:savedColumns,columns?shownDensity:savedDensity,readingsOn(c)};
         for(const auto& slot:slots()){
-            if(auto known=panelGrid::find(s.slots,slot.key))*known=slot;
+            if(auto known=panelGrid::find(s.slots,slot.key))panelGrid::remember(*known,slot);
             else s.slots.push_back(slot);
         }
         return s;
@@ -220,7 +234,9 @@ struct PanelBoard {
         if(columns && s.columns!=columns)return true;
         for(const auto& t:tiles){
             auto it=std::find_if(s.slots.begin(),s.slots.end(),[&](const panelGrid::Slot& o){return o.key==t.slot.key;});
-            if(it==s.slots.end() || it->x!=t.slot.x || it->y!=t.slot.y || it->w!=t.slot.w)return true;
+            if(it==s.slots.end())return true;
+            const auto spot=panelGrid::fit(*it,t.slot);
+            if(spot.x!=t.slot.x || spot.y!=t.slot.y || spot.w!=t.slot.w)return true;
         }
         return false;
     }
@@ -914,7 +930,7 @@ struct PanelBoard {
         record();
         // Panels waiting for data keep their saved spot.
         for(const auto& s:slots()){
-            if(auto known=panelGrid::find(saved,s.key))*known=s;
+            if(auto known=panelGrid::find(saved,s.key))panelGrid::remember(*known,s);
             else saved.push_back(s);
         }
         savedColumns=columns;savedDensity=shownDensity;

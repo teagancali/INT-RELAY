@@ -268,6 +268,7 @@ private:
     void dismiss();
     void choose(int index);
     void drawMenu(HDC dc);
+    int divider() const;
     void paint(HDC dc,RECT damage);
     void paintDay(HDC dc,RECT damage);
     void paintContent(HDC dc,RECT damage);

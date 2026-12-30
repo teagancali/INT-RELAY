@@ -3,6 +3,7 @@
 #include <array>
 #include <functional>
 #include <future>
+#include <map>
 #include <set>
 
 // Custom build: the News page. Dozens of public news feeds side by side,
@@ -13,11 +14,26 @@ struct WireReply {bool answered=false;vector<WireStory> stories;}; // A quiet fe
 struct WireGate {wstring name;Tick day=0;double total=0,tankers=0,mean=0;vector<double> days;};
 struct WireCraft {wstring call,type;double lat=0,lon=0;int feet=0,knots=0;};
 struct WireQuote {wstring symbol;double price=0,change=0;vector<double> line;};
-struct WireOdds {wstring question,choice,link;double chance=0,move=0,volume=0;};
+struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,order=0;};
+struct WireOdds {
+    enum Group {War=1,Politics=2,Economy=4};
+    wstring question,link;
+    vector<WireChoice> choices; // By date for "by…?" questions, or the likeliest first.
+    size_t lead=0;              // The one shown when there is room for one.
+    double volume=0;            // Dollars in the last day.
+    Tick closes=0;
+    int groups=0;
+    // Filled in by the page.
+    vector<double> line;Tick changed=0;int direction=0;
+    const WireChoice& best()const{return choices[lead];}
+};
 struct WireEvent {Tick utc=0;wstring place,name,forecast,before;bool high=false;};
 struct WireNotice {Tick utc=0;bool cyber=false;int level=0;wstring name,link;};
 struct WireAgenda {vector<WireEvent> events;vector<WireNotice> notices;};
+vector<WireOdds> readOdds(const std::string& text,int group);
 vector<WireOdds> fetchOdds();
+// A week of prices for each token.
+std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens);
 WireAgenda fetchAgenda();
 WireReply fetchWire(const wstring& url);
 vector<WireGate> fetchGates();
@@ -80,7 +96,7 @@ struct Wire {
     bool clear();
     bool hot() const {return hovered>=0;}
 private:
-    enum HitKind {Story,Filter,Region,Address};
+    enum HitKind {Story,Filter,Region,Address,Market,MarketGroup};
     struct Hit {RECT box;HitKind kind;int value;};
     struct Strip {
         HDC dc=nullptr;HBITMAP bitmap=nullptr;HGDIOBJ old=nullptr;
@@ -101,12 +117,19 @@ private:
     std::future<vector<WireQuote>> quoteTask;
     std::future<vector<WireOdds>> oddsTask;
     std::future<WireAgenda> agendaTask;
-    Tick oddsDue=0,agendaDue=0;
+    std::future<std::map<wstring,vector<double>>> lineTask;
+    std::map<wstring,vector<double>> lines;
+    Tick oddsDue=0,agendaDue=0,lineDue=0;
+    int oddsGroup=0;             // 0 for all.
+    wstring market;Tick marketUntil=0; // The question under the pointer.
     Tick gateDue=0,craftDue=0,quoteDue=0;
     wstring signature;
     vector<Hit> hits;
     vector<wstring> addresses; // For the hits that open a page of their own.
-    void oddsPane(const RECT& r);
+    void oddsPane(const RECT& r,const Config& c);
+    void oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c);
+    void mergeOdds(vector<WireOdds> next);
+    void chart(const RECT& r,const vector<double>& line,COLORREF color)const;
     void calendarPane(const RECT& r,const Config& c);
     void noticePane(const RECT& r,const Config& c);
     std::array<RECT,PaneCount> panes{};
@@ -117,7 +140,7 @@ private:
     POINT cursor{-1,-1};
     HDC page=nullptr;HBITMAP bitmap=nullptr;HGDIOBJ old=nullptr;
     int width=0,height=0,scale=0;
-    HFONT mono=nullptr,strong=nullptr,prose=nullptr,small=nullptr,title=nullptr,body=nullptr;
+    HFONT mono=nullptr,strong=nullptr,prose=nullptr,small=nullptr,title=nullptr,body=nullptr,huge=nullptr;
     int px(int v)const{return MulDiv(v,scale,96);}
     void reconcile(const Config& c);
     void merge(int source,vector<WireStory> stories);

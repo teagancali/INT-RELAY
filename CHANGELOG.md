@@ -2,6 +2,14 @@
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and add an entry here.
 
+## 0.5.1 (2026-12-29)
+
+- New copies open with a complete Dashboard, saved as "Default". Change it and save your own with +
+- Newswire: a much larger Prediction Odds panel with seven-day charts, every date or name, money bet, subject tabs and marks for odds that just moved
+- Panels keep their place on the Dashboard while their data is missing
+- Saved places moved into a menu on the Local tab
+- The military filter is now a switch in the sidebar, under Traffic
+
 ## 0.5.0 (2026-12-29)
 
 First numbered version. Built on NORAD@home 1.30.0, with these changes:

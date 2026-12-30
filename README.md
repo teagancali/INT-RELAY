@@ -2,7 +2,7 @@
 
 ![INT RELAY icon](src/icon.png)
 
-**Version 0.5.0** · [What changed](CHANGELOG.md)
+**Version 0.5.1** · [What changed](CHANGELOG.md)
 
 INT RELAY is a Windows program that shows live public data: aircraft, ships, satellites, weather, quakes, news and more, on a map, a movable dashboard, a newswire, a desktop widget and a screen saver.
 

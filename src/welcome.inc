@@ -21,6 +21,11 @@ void settleHome(Config& c,const Place& home){
     const auto& r=home.region;
     c.fahrenheit=r.size()>=4 && r.compare(r.size()-4,4,L", US")==0;
     c.feeds.insert(c.feeds.begin(),cityFeed(home));
+    // Begin with the full Dashboard, on a window large enough for it.
+    for(int i=0;i<ReadingEnd;++i)if(i!=Count && i!=EndMetric && !mapOnly(Metric(i)))
+        c.setReading(Metric(i),std::find(std::begin(starter::readings),std::end(starter::readings),i)!=std::end(starter::readings));
+    c.panelLayout=starter::name;c.panelDensity=starter::density;
+    c.windowMaximized=true;
 }
 namespace {
 constexpr wchar_t welcomeClass[]=L"norad-custom.Welcome";
@@ -136,7 +141,7 @@ struct Welcome {
                 {L"Map",L"Planes, ships, fires, quakes and news around you. Switch between Local, National and World at the top, and click anything for details."},
                 {L"Dashboard",L"Live panels. Drag a panel to move it and drag its edge to resize it. Lock keeps everything where you put it."},
                 {L"Newswire",L"Headlines, prediction market odds, the economic calendar and travel advisories. Click a feed on the left to switch it off."},
-                {L"Save your views",L"The + at the top saves a place on the map or a layout on the Dashboard."},
+                {L"Save your views",L"On the map, the arrow on Local holds your places. On the Dashboard, + saves the layout."},
                 {L"Make it yours",L"Settings has the readings, news feeds, units, colors and screen saver. Night dims the screen, and F11 fills it."}};
             int y=74;
             for(auto& line:lines){

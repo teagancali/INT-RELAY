@@ -19,9 +19,10 @@ constexpr COLORREF canvas=RGB(0,0,0),rail=RGB(0,0,0),ink=RGB(239,238,240),
     text=RGB(209,205,208),muted=RGB(149,144,147),over=RGB(43,40,42),selected=RGB(48,45,48);
 constexpr int modeActions=4; // Quick controls above the preset divider.
 enum { ReportLinkItem=700,MenuItem=1000,PanelButton=1,FileButton,ModeButton,Minimize,Maximize,Close,WidgetButton,SaverButton,SettingsButton,
-       MapPage,ReadingsPage,ScrollThumb,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
-       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipMilitary=663,ChipEnd=699 };
+       MapPage,ReadingsPage,ScrollThumb,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
+       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipEnd=699 };
 static_assert(SwitchButton+ReadingEnd<=ChipFirst);
+constexpr int OpenPlace=200; // Menu commands for the saved places.
 constexpr int WireRow=3000; // Feeds in the rail of the News page.
 constexpr UINT openPlaceMessage=WM_APP+40;
 constexpr UINT_PTR CityTimer=10,ReplayTimer=11;
@@ -437,6 +438,7 @@ void MapWindow::layout(){
             }
             if(mapOnly(Metric(i)))continue;
             rows.push_back({group,Metric(i),y});y+=px(31);
+            if(i==Aircraft && !readings){rows.push_back({group,Count,y,MilitaryButton});y+=px(31);}
             if(i==Road && !readings){
                 rows.push_back({group,Roads,y});y+=px(31);
                 rows.push_back({group,RoadCameras,y});y+=px(31);
@@ -490,8 +492,8 @@ RECT MapWindow::footerButton(int id) const{
 int MapWindow::hit(POINT p) const {
     if(openMenu && p.y>=top-px(5) && PtInRect(&dropdown,p)){
         int offset=p.y-dropdown.top-px(5);
-        if(openMenu==ModeButton && offset>=modeActions*px(29)){
-            if(offset<modeActions*px(29)+px(9))return -1;
+        if(const int split=divider();split && offset>=split*px(29)){
+            if(offset<split*px(29)+px(9))return -1;
             offset-=px(9);
         }
         int i=offset/px(29);
@@ -502,7 +504,7 @@ int MapWindow::hit(POINT p) const {
         if(PtInRect(&file,p))return FileButton;
         if(PtInRect(&mode,p))return ModeButton;
         if(PtInRect(&view,p))return ViewButton;
-        for(const auto& chip:chips)if(PtInRect(&chip.box,p))return chip.id;
+        for(const auto& chip:chips)if(PtInRect(&chip.box,p))return chip.id==ViewLocal && p.x>=chip.box.right-px(26)?int(ChipPlaces):chip.id;
         if(p.x>=width-px(46))return Close;
         if(p.x>=width-px(92))return Maximize;
         if(p.x>=width-px(138))return Minimize;
@@ -558,7 +560,13 @@ void MapWindow::act(int id){
         RECT r{0,first,side,last};InvalidateRect(window,&r,FALSE);
         return;
     }
-    if(id>=MenuItem){choose(id-MenuItem);return;}
+    if(id>=MenuItem){
+        const int i=id-MenuItem;
+        // The dots at the end of a saved place open its own menu.
+        if(openMenu==ChipPlaces && i<int(prefs->places.size()) && pointer.x>=dropdown.right-px(40)){menuChip=i;popup(ChipMenu);}
+        else choose(i);
+        return;
+    }
     if(id>=ReportLinkItem){
         if(pressedLink.rfind(L"retry:",0)==0)PostMessageW(host,mapEvent,RetryFeed,_wtoi(pressedLink.c_str()+6));
         else if(pressedLink.rfind(L"layer:",0)==0)spotlight(Metric(_wtoi(pressedLink.c_str()+6)));
@@ -570,19 +578,18 @@ void MapWindow::act(int id){
     if(id==ReplayPlay){playReplay(!replayRunning);return;}
     if(id==ChipLock){edit([](Config& c){c.panelsLocked=!c.panelsLocked;},true);return;}
     if(id==ChipNight){chipCommand(ToggleNight);return;}
-    if(id==ChipMilitary){
+    if(id==MilitaryButton){
         edit([on=!prefs->militaryMap](Config& c){c.militaryMap=on;if(on)c.setReading(Aircraft,true);},true);
         return;
     }
+    if(id==ChipPlaces || (id==ViewLocal && showing(ViewLocal))){popup(ChipPlaces);return;}
     if(id>=ViewLocal && id<=ViewWorld){if(!readings)openView(id);return;}
     if(id==ChipAdd){
         if(readings)chipCommand(SaveLayout);
-        else popup(ChipAddMenu);
         return;
     }
     if(id>=ChipFirst && id<=ChipLast){
         if(readings)openLayout(size_t(id-ChipFirst));
-        else openPlace(size_t(id-ChipFirst));
         return;
     }
     if(isChip(id))return;
@@ -676,7 +683,12 @@ void MapWindow::popup(int id){
         add(ToggleNightAuto,L"Night from sunset",L"",prefs->nightAuto);
         add(ToggleNightRed,L"Night color: red",L"",prefs->nightRed);
         add(ToggleFull,L"Full view",L"F11",full);
-    }else if(id==ChipAddMenu){
+    }else if(id==ChipPlaces){
+        const auto& here=location.valid()?location:prefs->place;
+        for(size_t i=0;i<prefs->places.size();++i){
+            const auto& p=prefs->places[i].place;
+            add(OpenPlace+int(i),p.name.c_str(),L"\u22ef",distanceMiles(here.lat,here.lon,p.lat,p.lon)<std::max(1.,manual.miles*.05));
+        }
         add(SaveView,L"Save this view…");
         add(FindCity,L"Add a city…");
     }else if(id==ChipMenu){
@@ -704,9 +716,9 @@ void MapWindow::popup(int id){
     }
     int left=id==ModeButton?mode.left:id==ViewButton?view.left:file.left;
     if(isChip(id))for(const auto& chip:chips)
-        if(chip.id==(id==ChipAddMenu?int(ChipAdd):ChipFirst+menuChip))left=chip.box.left;
+        if(chip.id==(readings?ChipFirst+menuChip:int(ViewLocal)))left=chip.box.left;
     int y=top-px(5);
-    dropdown={left,y,left+px(id==FileButton || id==ChipMenu?228:209),y+px(id==ModeButton?19:10)+int(items.size())*px(29)};
+    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
     InvalidateRect(window,nullptr,FALSE);
 }
 void MapWindow::dismiss(){
@@ -714,10 +726,15 @@ void MapWindow::dismiss(){
     items.clear();openMenu=0;choice=-1;hover=-1;
     InvalidateRect(window,nullptr,FALSE);
 }
+// How many entries come before the line in the open menu, if it has one.
+int MapWindow::divider() const{
+    return openMenu==ModeButton?modeActions:openMenu==ChipPlaces?int(prefs->places.size()):0;
+}
 void MapWindow::choose(int index){
     if(index<0 || index>=int(items.size()))return;
     int cmd=items[index].command;
     dismiss();
+    if(cmd>=OpenPlace){openPlace(size_t(cmd-OpenPlace));return;}
     if(cmd>=LocalActions && cmd<100){chipCommand(cmd);return;}
     if(cmd==ResetPanels){
         if(board)board->resetAll();
@@ -750,14 +767,14 @@ void MapWindow::drawMenu(HDC dc){
     for(int i=0;i<int(items.size());++i){
         auto& e=items[i];
         int y=r.top+px(5)+i*px(29);
-        if(openMenu==ModeButton && i>=modeActions){
-            if(i==modeActions)fill(dc,{r.left+px(12),y+px(4),r.right-px(12),y+px(4)+1},RGB(63,63,65));
+        if(const int split=divider();split && i>=split){
+            if(i==split)fill(dc,{r.left+px(12),y+px(4),r.right-px(12),y+px(4)+1},RGB(63,63,65));
             y+=px(9);
         }
         RECT item{r.left+px(5),y,r.right-px(5),y+px(28)};
         if(choice==i)pill(dc,item,px(6),RGB(50,50,50));
         if(e.checked)label(dc,icons,L"\ue73e",{r.left+px(10),y,r.left+px(29),item.bottom},ink,DT_CENTER);
-        item.left+=px(openMenu==ModeButton || openMenu==ViewButton?28:10);item.right-=px(10);
+        item.left+=px(openMenu==ModeButton || openMenu==ViewButton || openMenu==ChipPlaces?28:10);item.right-=px(10);
         label(dc,normal,e.shortcut.c_str(),item,muted,DT_RIGHT);
         if(!e.shortcut.empty())item.right-=px(60);
         label(dc,normal,e.title.c_str(),item,ink);
@@ -932,7 +949,8 @@ void MapWindow::chrome(HDC dc){
             continue;
         }
         bool active=!row.overlay && focus==row.id;
-        bool enabled=row.overlay==TopoButton?prefs->topography:row.overlay==WaterButton?prefs->waterways:prefs->readingOn(row.id);
+        bool enabled=row.overlay==TopoButton?prefs->topography:row.overlay==WaterButton?prefs->waterways:
+            row.overlay==MilitaryButton?prefs->militaryMap:prefs->readingOn(row.id);
         bool hot=row.overlay?(hover==row.overlay || cursor==row.overlay):
             hover==RowButton+row.id || hover==SwitchButton+row.id || cursor==RowButton+row.id;
         RECT r{px(8),y,side-px(10),y+px(30)};
@@ -940,14 +958,15 @@ void MapWindow::chrome(HDC dc){
         // The row focuses a feed. Only the switch can turn an enabled one off.
         r.left=px(34);r.right=side-px(57);
         if(!readings && enabled){
-            bool tileBusy=row.overlay==TopoButton?terrainBusy:waterBusy;
+            bool tileBusy=row.overlay==TopoButton?terrainBusy:row.overlay==WaterButton && waterBusy;
             if(row.id==Roads?fetching[Roads]:(!row.overlay || tileBusy)){
                 r.right=side-px(75);
                 if(row.overlay)status(y+px(15),true,0,row);
                 else status(y+px(15),fetching[row.id],deadlines[row.id],row);
             }
         }
-        auto title=row.overlay==TopoButton?L"Topography":row.overlay==WaterButton?L"Waterways":readingName(row.id);
+        auto title=row.overlay==TopoButton?L"Topography":row.overlay==WaterButton?L"Waterways":
+            row.overlay==MilitaryButton?L"Military only":readingName(row.id);
         label(dc,active?bold:normal,tr(title),r,active?ink:enabled?text:muted);
         int a=side-px(49),b=side-px(21),cy=y+px(15),h=px(8),k=h-px(2);
         pill(dc,{a,cy-h,b,cy+h},h,enabled?RGB(226,225,228):hot?RGB(104,101,108):RGB(77,75,80));
@@ -1742,6 +1761,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         InvalidateRect(window,nullptr,FALSE);return 0;
     case WM_RBUTTONDOWN:{
         stopSearch();
+        if(openMenu==ChipPlaces)if(int i=hit(pt)-MenuItem;i>=0 && i<int(prefs->places.size())){menuChip=i;popup(ChipMenu);return 0;}
         if(openMenu){dismiss();return 0;}
         int id=hit(pt);
         if(((id>GroupButton && id<GroupButton+ModeCount) || (id>=ChipFirst && id<=ChipLast)) && GetCapture()!=window){

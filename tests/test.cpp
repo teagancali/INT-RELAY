@@ -1,4 +1,7 @@
 #include "instruments.hpp"
+#include "wire.hpp"
+#include "panel-grid.hpp"
+#include "starter-layout.hpp"
 #include "reading-sources.hpp"
 #include "screensaver.hpp"
 #include "map-window.hpp"
@@ -4866,6 +4869,42 @@ int main(int argc,char** argv){
         CHECK(saveConfig(path,fresh) && loadConfig(path,read) && read.feeds[0].url==fresh.feeds[0].url && read.wireOff==fresh.wireOff);
         Config none;restorePreferences(path+L".missing",{},none);CHECK(none.firstRun);
         CHECK(!read.firstRun);
+        // Prediction odds: dates in order, names by chance, finished ones out.
+        {
+            auto market=[](const char* name,const char* order,const char* price,int volume,const char* closed="false",const char* spread="0.01"){
+                return string("{\"closed\":")+closed+",\"groupItemTitle\":\""+name+"\",\"groupItemThreshold\":\""+order+"\",\"outcomePrices\":\"[\\\""+price+
+                    "\\\", \\\"0.5\\\"]\",\"clobTokenIds\":\"[\\\"123"+order+"\\\", \\\"9\\\"]\",\"volume24hr\":"+std::to_string(volume)+",\"spread\":"+spread+",\"oneDayPriceChange\":0.03}";
+            };
+            auto odds=readOdds("[{\"title\":\"Falls by...?\",\"slug\":\"falls-by\",\"volume24hr\":50,\"endDate\":\"2027-01-01T04:59:00Z\",\"markets\":["+
+                market("June","2","0.4",9)+","+market("March","1","0.2",20)+","+market("May","0","0.3",99,"true")+"]},"
+                "{\"title\":\"Who wins?\",\"slug\":\"who\",\"markets\":["+market("A","0","0.1",90)+","+market("B","1","0.7",5)+","+market("C","2","0.001",99)+","+market("D","3","0.9",1,"false","0.98")+"]},"
+                "{\"title\":\"Bad\",\"slug\":\"../x\",\"markets\":["+market("A","0","0.5",1)+"]}]",WireOdds::War);
+            CHECK(odds.size()==2);
+            if(odds.size()==2){
+                CHECK(odds[0].choices.size()==2 && odds[0].choices[0].name==L"March" && odds[0].best().name==L"March" && odds[0].best().token==L"1231" && odds[0].closes>0);
+                CHECK(odds[1].choices.size()==2 && odds[1].best().name==L"B" && odds[1].groups==WireOdds::War);
+            }
+        }
+        // The first Dashboard: every panel is switched on and none overlap.
+        CHECK(read.panelLayout==starter::name && read.panelDensity==starter::density && read.on(EventLog) && read.on(Roads)==Config{}.on(Roads));
+        panelGrid::Slots spots;
+        for(const auto& p:starter::spots){
+            panelGrid::Slot s{p.key,p.x,p.y,p.w,0,p.unitW,p.unitH};panelGrid::resize(s,s.w);
+            CHECK(!panelGrid::blocker(spots,s) && !panelGrid::find(spots,s.key) && s.x+s.w<=starter::columns);
+            if(p.key<8000)CHECK(read.readingOn(Metric(p.key/8)));
+            spots.push_back(s);
+        }
+        // Panels hold their spot while their numbers are missing, and after.
+        for(auto& full:spots)if(full.unitW==8 && full.key<8000){
+            auto narrow=full;narrow.unitW=5;
+            auto present=spots;panelGrid::find(present,full.key)->unitW=5;
+            const auto placed=panelGrid::restore(spots,present,starter::columns,144);
+            for(const auto& s:placed)if(s.key!=full.key){auto was=*panelGrid::find(spots,s.key);CHECK(s.x==was.x && s.y==was.y && s.w==was.w);}
+            const auto shown=panelGrid::fit(full,narrow);
+            CHECK(shown.x+shown.w==full.x+full.w && shown.y==full.y && shown.h<=full.h);
+            auto kept=full;panelGrid::remember(kept,shown);
+            CHECK(kept.x==full.x && kept.y==full.y && kept.w==full.w && kept.unitW==8);
+        }
     }
     c.feeds.clear();
     CHECK(saveConfig(path,c) && loadConfig(path,read) && read.feeds.empty()); // Removing every feed is remembered.

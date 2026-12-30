@@ -1,5 +1,6 @@
 // Custom build: title bar chips. Included by map-window.cpp.
-// Readings page: saved layouts, plus, lock. Map page: saved places, plus.
+// Readings page: saved layouts, plus, lock. Map page: the views, with the
+// saved places in a menu on Local.
 // The app owns the settings. Hand it the change and let it save.
 void MapWindow::edit(std::function<void(Config&)> change,bool refreshNow){
     if(pendingEdit)change=[first=std::move(pendingEdit),next=std::move(change)](Config& c){first(c);next(c);};
@@ -16,7 +17,7 @@ void MapWindow::layoutChips(){
     auto add=[&](int id,const wstring& title,const wchar_t* glyph=nullptr,bool active=false,bool changed=false){
         SIZE size{};
         GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
-        int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph?38:22);
+        int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph || id==ViewLocal?38:22);
         if(x+w>end)return false;
         next.push_back({id,{x,px(5),x+w,top-px(5)},title,glyph,active,changed});
         x+=w+px(4);
@@ -36,15 +37,6 @@ void MapWindow::layoutChips(){
         add(ViewNational,L"National",nullptr,showing(ViewNational));
         add(ViewWorld,L"World",nullptr,showing(ViewWorld));
         x+=px(8);
-        add(ChipMilitary,L"Military",L"\ue709",prefs->militaryMap);
-        x+=px(8);
-        for(size_t i=0;i<prefs->places.size();++i){
-            const auto& item=prefs->places[i];
-            const auto& here=location.valid()?location:prefs->place;
-            bool active=distanceMiles(here.lat,here.lon,item.place.lat,item.place.lon)<std::max(1.,manual.miles*.05);
-            if(!add(ChipFirst+int(i),item.place.name,nullptr,active))break;
-        }
-        add(ChipAdd,L"",L"\ue710");
         add(ChipReplay,L"Replay",L"\ue81c",manual.replayAt!=0);
     }
     add(ChipNight,L"Night",L"\ue708",night);
@@ -100,7 +92,8 @@ void MapWindow::drawChips(HDC dc){
     }
     int right=0;
     for(const auto& chip:chips){
-        bool hot=hover==chip.id || (openMenu==ChipMenu && chip.id==ChipFirst+menuChip) || (openMenu==ChipAddMenu && chip.id==ChipAdd);
+        bool hot=hover==chip.id || (openMenu==ChipMenu && chip.id==(readings?ChipFirst+menuChip:int(ViewLocal))) ||
+            (chip.id==ViewLocal && (hover==ChipPlaces || openMenu==ChipPlaces));
         if(chip.active || hot)pill(dc,chip.box,px(7),pressed==chip.id?selected:chip.active?RGB(56,53,57):over);
         RECT r=chip.box;
         auto color=chip.active || hot?ink:muted;
@@ -111,6 +104,10 @@ void MapWindow::drawChips(HDC dc){
             label(dc,normal,chip.title.c_str(),r,color);
         }else{
             InflateRect(&r,-px(8),0);
+            if(chip.id==ViewLocal){
+                label(dc,icons,L"\ue70d",{chip.box.right-px(24),chip.box.top,chip.box.right-px(4),chip.box.bottom},color,DT_CENTER);
+                r.right-=px(16);
+            }
             label(dc,normal,chip.title.c_str(),r,color,DT_CENTER);
         }
         // A small dot: the panels have moved since this layout was saved.

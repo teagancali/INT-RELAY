@@ -1,4 +1,5 @@
 #include "hud.hpp"
+#include "starter-layout.hpp"
 #include <commdlg.h>
 #include <shellapi.h>
 #include <commctrl.h>

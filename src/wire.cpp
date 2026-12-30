@@ -4,6 +4,8 @@
 #include <cmath>
 #include <map>
 #include <unordered_map>
+#include <objidl.h>
+#include <gdiplus.h>
 
 // Custom build: the News page. Everything is drawn with GDI into one bitmap,
 // at most once a second. The two moving strips are drawn once and then slid.
@@ -181,7 +183,7 @@ COLORREF Wire::topicColor(int t){
 }
 Wire::~Wire(){
     release();tapeStrip.release();crawlStrip.release();crawlNext.release();
-    for(auto f:{mono,strong,prose,small,title,body})if(f)DeleteObject(f);
+    for(auto f:{mono,strong,prose,small,title,body,huge})if(f)DeleteObject(f);
 }
 void Wire::Strip::release(){
     if(dc){SelectObject(dc,old);DeleteDC(dc);dc=nullptr;}
@@ -400,8 +402,13 @@ bool Wire::step(const Config& c,bool visible){
         quoteDue=utc+180;changed=true;
     }
     if(ready(oddsTask)){
-        try{auto next=oddsTask.get();if(!next.empty())odds=std::move(next);}catch(...){}
-        oddsDue=utc+600;changed=true;
+        try{auto next=oddsTask.get();if(!next.empty())mergeOdds(std::move(next));}catch(...){}
+        oddsDue=utc+120;changed=true;
+    }
+    if(ready(lineTask)){
+        try{for(auto& [token,line]:lineTask.get())lines[token]=std::move(line);}catch(...){}
+        for(auto& o:odds)if(auto it=lines.find(o.best().token);it!=lines.end())o.line=it->second;
+        lineDue=utc+600;changed=true;
     }
     if(ready(agendaTask)){
         bool ok=false;
@@ -416,7 +423,18 @@ bool Wire::step(const Config& c,bool visible){
     }
     if(visible){
         try{
-            if(!oddsTask.valid() && utc>=oddsDue){oddsDue=utc+600;oddsTask=std::async(std::launch::async,fetchOdds);}
+            if(!oddsTask.valid() && utc>=oddsDue){oddsDue=utc+120;oddsTask=std::async(std::launch::async,fetchOdds);}
+            if(!lineTask.valid() && utc>=lineDue && !odds.empty()){
+                // The busiest questions of every group have a chart.
+                vector<wstring> want;
+                int each[3]{};
+                for(const auto& o:odds){
+                    bool take=false;
+                    for(int g=0;g<3;++g)if(o.groups&(1<<g))take|=each[g]++<10;
+                    if(take && !o.best().token.empty())want.push_back(o.best().token);
+                }
+                lineDue=utc+600;lineTask=std::async(std::launch::async,fetchOddsLines,std::move(want));
+            }
             if(!agendaTask.valid() && utc>=agendaDue){agendaDue=utc+3600;agendaTask=std::async(std::launch::async,fetchAgenda);}
             if(!gateTask.valid() && utc>=gateDue){gateDue=utc+600;gateTask=std::async(std::launch::async,fetchGates);}
             if(!craftTask.valid() && utc>=craftDue){craftDue=utc+300;craftTask=std::async(std::launch::async,fetchMilitary);}
@@ -443,13 +461,13 @@ vector<int> Wire::choose(int topic)const{
 void Wire::fonts(int dpi){
     if(scale==dpi && mono)return;
     scale=dpi;
-    for(auto f:{mono,strong,prose,small,title,body})if(f)DeleteObject(f);
+    for(auto f:{mono,strong,prose,small,title,body,huge})if(f)DeleteObject(f);
     auto make=[&](int size,int weight,const wchar_t* face){
         return CreateFontW(-px(size),0,0,0,weight,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
     };
     mono=make(12,FW_NORMAL,L"Consolas");strong=make(12,FW_BOLD,L"Consolas");small=make(11,FW_NORMAL,L"Consolas");
     prose=make(14,FW_NORMAL,L"Bahnschrift SemiCondensed");
-    title=make(22,FW_SEMIBOLD,L"Bahnschrift SemiCondensed");body=make(14,FW_NORMAL,L"Segoe UI");
+    title=make(22,FW_SEMIBOLD,L"Bahnschrift SemiCondensed");body=make(14,FW_NORMAL,L"Segoe UI");huge=make(44,FW_SEMIBOLD,L"Bahnschrift SemiCondensed");
 }
 void Wire::fill(const RECT& r,COLORREF color)const{
     SetDCBrushColor(page,color);FillRect(page,&r,HBRUSH(GetStockObject(DC_BRUSH)));
@@ -666,26 +684,168 @@ void Wire::militaryPane(const RECT& all){
         text(mono,p.a->knots?format(L"%d KT",p.a->knots):L"—",x+w-px(58),y,px(58),row,normal,DT_RIGHT);
     }
 }
-void Wire::oddsPane(const RECT& all){
-    auto r=frame(Odds,all,L"Prediction odds",L"BETS, NOT FACTS  ·  24 H MOVE",amber);
-    const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(19);
-    if(odds.empty()){text(mono,settled?L"NO ANSWER FROM POLYMARKET YET":L"WAITING FOR POLYMARKET…",x,r.top,w,px(24),faint);return;}
-    depth[Odds]=std::max<int>(0,int(odds.size())-std::max<int>(0,(r.bottom-r.top)/row));
+// Keep the charts, and remember which odds just moved.
+void Wire::mergeOdds(vector<WireOdds> next){
+    const auto utc=utcSeconds();
+    for(auto& o:next){
+        if(auto it=lines.find(o.best().token);it!=lines.end())o.line=it->second;
+        for(const auto& was:odds)if(was.link==o.link && was.best().token==o.best().token){
+            const double by=o.best().chance-was.best().chance;
+            if(std::abs(by)>=.0045){o.changed=utc;o.direction=by>0?1:-1;}
+            else{o.changed=was.changed;o.direction=was.direction;}
+        }
+    }
+    odds=std::move(next);
+}
+namespace {
+wstring percent(double v){return v<.01?wstring(L"<1%"):v>.99?wstring(L">99%"):format(L"%.0f%%",v*100);}
+wstring points(double v){const int n=int(std::round(v*100));return n?format(n>0?L"▲%d":L"▼%d",std::abs(n)):wstring(L"·");}
+COLORREF moved(double v){const int n=int(std::round(v*100));return n>0?green:n<0?red:faint;}
+wstring dollars(double v){return v>=1e6?format(L"$%.1fM",v/1e6):v>=1e3?format(L"$%.0fK",v/1e3):format(L"$%.0f",v);}
+}
+// A filled line with its own scale, for the last seven days.
+void Wire::chart(const RECT& r,const vector<double>& line,COLORREF color)const{
+    auto [lo,hi]=std::minmax_element(line.begin(),line.end());
+    double low=std::max(0.,std::floor((*lo-.01)*20)/20),high=std::min(1.,std::ceil((*hi+.01)*20)/20);
+    const int side=px(34),w=r.right-r.left-side,h=r.bottom-r.top,n=int(line.size());
+    if(w<px(40) || h<px(24))return;
+    for(int i=0;i<=2;++i){
+        const int y=r.top+(h-1)*i/2;
+        fill({r.left,y,r.left+w,y+1},RGB(28,30,33));
+        text(small,format(L"%.0f%%",100*(high-(high-low)*i/2)),r.left+w,std::clamp<int>(y-px(7),r.top-px(2),r.bottom-px(12)),side,px(14),faint,DT_RIGHT);
+    }
+    for(int i=1;i<7;++i)fill({r.left+w*i/7,r.top,r.left+w*i/7+1,r.bottom},RGB(18,20,22));
+    vector<Gdiplus::PointF> at;
+    for(int i=0;i<n;++i)at.push_back({float(r.left+double(w-px(4))*i/(n-1)),float(r.top+(h-1)*(high-line[i])/(high-low))});
+    Gdiplus::Graphics g(page);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    const auto R=GetRValue(color),G=GetGValue(color),B=GetBValue(color);
+    Gdiplus::GraphicsPath area;
+    area.AddLines(at.data(),n);
+    area.AddLine(at.back().X,float(r.bottom),at.front().X,float(r.bottom));area.CloseFigure();
+    Gdiplus::LinearGradientBrush shade(Gdiplus::PointF(0,float(r.top-1)),Gdiplus::PointF(0,float(r.bottom+1)),Gdiplus::Color(96,R,G,B),Gdiplus::Color(4,R,G,B));
+    g.FillPath(&shade,&area);
+    Gdiplus::Pen pen(Gdiplus::Color(R,G,B),float(px(2)));pen.SetLineJoin(Gdiplus::LineJoinRound);
+    g.DrawLines(&pen,at.data(),n);
+    Gdiplus::SolidBrush halo(Gdiplus::Color(70,R,G,B)),dot(Gdiplus::Color(R,G,B));
+    const float a=float(px(6)),b=float(px(3));
+    g.FillEllipse(&halo,at.back().X-a,at.back().Y-a,2*a,2*a);g.FillEllipse(&dot,at.back().X-b,at.back().Y-b,2*b,2*b);
+}
+// One question in full: its chance, a week of prices and every date or name.
+void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c){
+    const auto& best=o.best();
+    const int x=r.left+px(12),w=r.right-r.left-px(24);
+    const double trend=o.line.size()>2?best.chance-o.line.front():best.week;
+    const COLORREF color=std::abs(trend)<.005?amber:trend>0?green:red;
+    fill(r,RGB(11,12,14));
+    const int number=px(132);
+    SelectObject(page,title);SetTextColor(page,bright);SetBkMode(page,TRANSPARENT);
+    RECT box{x,r.top+px(8),x+w-number-px(10),r.top+px(62)};
+    DrawTextW(page,o.question.c_str(),int(o.question.size()),&box,DT_WORDBREAK|DT_NOPREFIX|DT_END_ELLIPSIS|DT_EDITCONTROL);
+    text(huge,percent(best.chance),x+w-number,r.top+px(4),number,px(46),bright,DT_RIGHT);
+    text(strong,best.name.empty()?wstring(L"CHANCE OF YES"):upperCase(best.name),x+w-number-px(40),r.top+px(50),number+px(40),px(16),amber,DT_RIGHT);
+    const int top=r.top+px(74),foot=r.bottom-px(24);
+    const bool several=o.choices.size()>1;
+    const int left=several?w*54/100:w;
+    if(o.line.size()>2)chart({x,top,x+left,foot-px(8)},o.line,color);
+    else text(mono,lineTask.valid() || !lineDue?L"LOADING THE CHART…":L"NO CHART FOR THIS ONE",x,top,left,foot-top,faint,DT_CENTER);
+    if(several){
+        const int step=px(19),room=std::max(1,(foot-top)/step),n=int(o.choices.size());
+        const int first=std::clamp(int(o.lead)-room/2,0,std::max(0,n-room));
+        const int lx=x+left+px(16),lw=w-left-px(16),bar=px(60);
+        for(int i=first,y=top-px(2);i<n && i<first+room;++i,y+=step){
+            const auto& choice=o.choices[i];
+            const bool lead=i==int(o.lead);
+            const int name=lw-bar-px(82);
+            text(prose,choice.name,lx,y,name-px(6),step,lead?bright:normal);
+            fill({lx+name,y+px(7),lx+name+bar,y+px(12)},RGB(34,36,40));
+            fill({lx+name,y+px(7),lx+name+std::max<int>(1,int(bar*choice.chance)),y+px(12)},lead?amber:RGB(150,112,58));
+            text(strong,percent(choice.chance),lx+name+bar,y,px(42),step,lead?bright:normal,DT_RIGHT);
+            text(mono,points(choice.move),lx+name+bar+px(44),y,px(38),step,moved(choice.move),DT_RIGHT);
+        }
+    }
+    int fx=x;
+    auto stat=[&](const wchar_t* name,const wstring& value,COLORREF shade){
+        SIZE a{},b{};
+        SelectObject(page,small);GetTextExtentPoint32W(page,name,lstrlenW(name),&a);
+        SelectObject(page,strong);GetTextExtentPoint32W(page,value.c_str(),int(value.size()),&b);
+        if(fx+a.cx+b.cx+px(6)>x+w-px(80))return;
+        text(small,name,fx,foot,a.cx+2,px(20),quiet);text(strong,value,fx+a.cx+px(6),foot,b.cx+2,px(20),shade);
+        fx+=a.cx+b.cx+px(24);
+    };
+    stat(L"24 H",points(best.move),moved(best.move));
+    stat(L"7 DAYS",points(trend),moved(trend));
+    stat(L"BET TODAY",dollars(o.volume),bright);
+    if(o.closes){auto t=c.displayTime(o.closes);stat(L"CLOSES",format(L"%02d/%02d/%d",t.wMonth,t.wDay,t.wYear),bright);}
+    for(int i=0;i<count;++i){
+        const int dx=x+w-(count-i)*px(9);
+        fill({dx,foot+px(8),dx+px(5),foot+px(12)},i==at?amber:RGB(50,52,56));
+    }
+}
+void Wire::oddsPane(const RECT& all,const Config& c){
+    auto r=frame(Odds,all,L"Prediction odds",L"WHAT PEOPLE BET ON POLYMARKET. NOT FACTS.",amber);
+    if(odds.empty()){text(mono,settled?L"NO ANSWER FROM POLYMARKET YET":L"WAITING FOR POLYMARKET…",r.left+px(9),r.top,r.right-r.left-px(18),px(24),faint);return;}
+    const auto utc=utcSeconds();
+    // One tab for each subject.
+    constexpr std::pair<const wchar_t*,int> tabs[]{{L"ALL",0},{L"CONFLICT",WireOdds::War},{L"POLITICS",WireOdds::Politics},{L"ECONOMY",WireOdds::Economy}};
+    int x=r.left+px(6);
+    const int tabHeight=px(20);
+    for(auto [name,group]:tabs){
+        SIZE size{};SelectObject(page,strong);GetTextExtentPoint32W(page,name,lstrlenW(name),&size);
+        RECT tab{x,r.top,x+size.cx+px(16),r.top+tabHeight};
+        const bool on=oddsGroup==group;
+        if(on)fill(tab,amber);else if(PtInRect(&tab,cursor))fill(tab,RGB(34,36,40));
+        text(on?strong:mono,name,tab.left,tab.top,tab.right-tab.left,tabHeight,on?ground:amber,DT_CENTER);
+        hits.push_back({tab,MarketGroup,group});
+        x=tab.right+px(4);
+    }
+    r.top+=tabHeight+px(4);
+    vector<int> list;
+    for(int i=0;i<int(odds.size());++i)if(!oddsGroup || (odds[i].groups&oddsGroup))list.push_back(i);
+    if(list.empty()){text(mono,L"NOTHING OPEN IN THIS GROUP",r.left+px(9),r.top,r.right-r.left-px(18),px(24),faint);return;}
+    // The big card takes turns through the busiest questions, or shows the
+    // one under the pointer.
+    if(r.bottom-r.top>=px(290)){
+        const int count=std::min<int>(8,int(list.size()));
+        int at=int(utc/10%Tick(count));
+        int show=list[at];
+        if(!market.empty() && marketUntil>utc)for(size_t i=0;i<list.size();++i)if(odds[list[i]].link==market){show=list[i];at=int(i);}
+        RECT card{r.left+px(4),r.top,r.right-px(4),r.top+std::clamp<int>((r.bottom-r.top)*52/100,px(196),px(300))};
+        oddsCard(card,odds[show],at,count,c);
+        addresses.push_back(odds[show].link);hits.push_back({card,Address,int(addresses.size())-1});
+        r.top=card.bottom+px(6);
+    }
+    const int row=px(21),shown=std::max<int>(0,(r.bottom-r.top)/row);
+    depth[Odds]=std::max<int>(0,int(list.size())-shown);
     scrolls[Odds]=std::clamp(scrolls[Odds],0,depth[Odds]);
+    x=r.left+px(9);
+    const int w=r.right-r.left-px(20),line=px(64),bar=px(56),number=px(44),move=px(40),money=px(52);
+    const bool roomy=w>=px(480);
+    const int right=x+w-number-move-bar-(roomy?line+money+px(12):0);
     int y=r.top;
-    for(size_t i=size_t(scrolls[Odds]);i<odds.size() && y+row<=r.bottom;++i,y+=row){
-        const auto& o=odds[i];
-        RECT line{r.left,y,r.right,y+row};
-        const bool over=PtInRect(&line,cursor);
-        if(over)fill(line,RGB(34,36,40));
-        const int bar=px(70),number=px(40),move=px(44),left=x+w-bar-number-move;
-        text(prose,o.choice.empty()?o.question:o.question+L"  "+o.choice,x,y,left-x-px(8),row,over?bright:normal);
-        fill({left,y+px(8),left+bar,y+px(12)},RGB(34,36,40));
-        fill({left,y+px(8),left+std::max<int>(1,int(bar*o.chance)),y+px(12)},amber);
-        text(strong,o.chance<.01?wstring(L"<1%"):format(L"%.0f%%",o.chance*100),left+bar,y,number,row,bright,DT_RIGHT);
-        const int points=int(std::round(o.move*100));
-        text(mono,points?format(points>0?L"▲%d":L"▼%d",std::abs(points)):wstring(L"·"),left+bar+number,y,move,row,points>0?green:points<0?red:faint,DT_RIGHT);
-        addresses.push_back(o.link);hits.push_back({line,Address,int(addresses.size())-1});
+    for(size_t i=size_t(scrolls[Odds]);i<list.size() && y+row<=r.bottom;++i,y+=row){
+        const auto& o=odds[list[i]];const auto& best=o.best();
+        RECT box{r.left,y,r.right,y+row};
+        const bool over=PtInRect(&box,cursor),flash=o.changed && o.changed+20>utc;
+        if(over)fill(box,RGB(34,36,40));
+        else if(flash)fill(box,o.direction>0?RGB(12,44,26):RGB(56,20,16));
+        if(flash)fill({box.left,box.top,box.left+px(3),box.bottom},o.direction>0?green:red);
+        text(prose,best.name.empty()?o.question:o.question+L"  "+best.name,x,y,right-x-px(10),row,over||flash?bright:normal);
+        int at=right;
+        if(roomy){
+            const double trend=o.line.size()>2?best.chance-o.line.front():0;
+            if(o.line.size()>2)spark({at,y+px(4),at+line,y+row-px(4)},o.line,std::abs(trend)<.005?quiet:trend>0?green:red,false);
+            at+=line+px(12);
+        }
+        fill({at,y+px(8),at+bar,y+px(13)},RGB(34,36,40));
+        fill({at,y+px(8),at+std::max<int>(1,int(bar*best.chance)),y+px(13)},amber);
+        text(strong,percent(best.chance),at+bar,y,number,row,bright,DT_RIGHT);
+        text(mono,points(best.move),at+bar+number,y,move,row,moved(best.move),DT_RIGHT);
+        if(roomy)text(mono,dollars(o.volume),at+bar+number+move,y,money,row,quiet,DT_RIGHT);
+        hits.push_back({box,Market,list[i]});
+    }
+    if(depth[Odds]>0 && shown){
+        const int h=r.bottom-r.top,size=std::max(px(16),h*shown/int(list.size())),sy=r.top+(h-size)*scrolls[Odds]/depth[Odds];
+        fill({r.right-px(3),sy,r.right-px(1),sy+size},faint);
     }
 }
 void Wire::calendarPane(const RECT& all,const Config& c){
@@ -973,23 +1133,23 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     auto risks=[&](const RECT& r){riskPane(r);};
     auto military=[&](const RECT& r){militaryPane(r);};
     auto passages=[&](const RECT& r){gatePane(r,c);};
+    auto bets=[&](const RECT& r){oddsPane(r,c);};
     const int wide=MulDiv(w,96,scale);
     if(wide>=1750){
         const int a=(w-3*gap)*29/100,b=(w-3*gap)*245/1000,d=w-3*gap-a-2*b;
-        auto bets=[&](const RECT& r){oddsPane(r);};
         // The calendar and the notices share the last row.
         auto pair=[&](const RECT& r){
             const int middle=r.left+(r.right-r.left)*47/100;
             calendarPane({r.left,r.top,middle-gap/2,r.bottom},c);
             noticePane({middle+gap-gap/2,r.top,r.right,r.bottom},c);
         };
-        column(0,a,{{46,everything},{17,read},{19,bets},{18,pair}});
+        column(0,a,{{29,everything},{46,bets},{14,read},{11,pair}});
         column(a+gap,b,{{34,leading},{33,worldPart},{33,nation}});
         column(a+b+2*gap,b,{{30,conflict},{26,market},{22,cyber},{22,local}});
         column(a+2*b+3*gap,d,{{33,risks},{37,military},{30,passages}});
     }else if(wide>=1050){
         const int a=(w-2*gap)*36/100,b=(w-2*gap)*33/100,d=w-2*gap-a-b;
-        column(0,a,{{60,everything},{30,read}});
+        column(0,a,{{36,everything},{46,bets},{18,read}});
         column(a+gap,b,{{28,leading},{26,worldPart},{24,nation},{22,local}});
         column(a+b+2*gap,d,{{36,risks},{36,military},{28,passages}});
     }else{
@@ -1041,6 +1201,9 @@ bool Wire::point(POINT p){
     hovered=next;
     if(next>=0 && next<int(hits.size()) && hits[next].kind==Story && hits[next].value<int(items.size()))
         reading=items[hits[next].value].story.link;
+    if(next>=0 && next<int(hits.size()) && hits[next].kind==Market && hits[next].value<int(odds.size())){
+        market=odds[hits[next].value].link;marketUntil=utcSeconds()+20;
+    }
     return true;
 }
 bool Wire::wheel(int delta){
@@ -1066,6 +1229,8 @@ bool Wire::press(POINT p,wstring& open){
     for(const auto& hit:hits)if(PtInRect(&hit.box,p)){
         if(hit.kind==Story){if(hit.value<int(items.size()))open=items[hit.value].story.link;return false;}
         if(hit.kind==Address){if(hit.value<int(addresses.size()))open=addresses[hit.value];return false;}
+        if(hit.kind==Market){if(hit.value<int(odds.size()))open=odds[hit.value].link;return false;}
+        if(hit.kind==MarketGroup){oddsGroup=hit.value;market.clear();scrolls[Odds]=0;return true;}
         if(hit.kind==Filter)filter=hit.value;
         else region=region==hit.value?-1:hit.value;
         scrolls[Everything]=0;

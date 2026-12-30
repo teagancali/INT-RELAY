@@ -27,29 +27,75 @@ WireReply fetchWire(const wstring& url){
     return reply;
 }
 // What people bet on, as a measure of what they expect. Read only.
-vector<WireOdds> fetchOdds(){
+vector<WireOdds> readOdds(const string& text,int group){
     using namespace reports;
     vector<WireOdds> out;
-    auto root=json(downloadFeed(L"gamma-api.polymarket.com",L"/events?limit=40&active=true&closed=false&order=volume24hr&ascending=false&tag_slug=geopolitics"));
+    auto root=json(text);
     for(auto& event:arr(root)){
-        WireOdds best;best.volume=-1;
+        WireOdds o;o.groups=group;
         for(auto& m:arr(at(event,"markets"))){
             if(at(m,"closed").is<bool>() && at(m,"closed").get<bool>())continue;
             // The prices are a list written as text. The first is Yes.
             auto prices=str(m,"outcomePrices");
             auto start=prices.find_first_of(L"0123456789");
             if(start==wstring::npos)continue;
-            const double chance=wcstod(prices.c_str()+start,nullptr),volume=num(m,"volume24hr",0);
-            if(!(chance>=.005 && chance<=.995) || volume<=best.volume)continue;
-            best.volume=volume;best.chance=chance;best.choice=clean(str(m,"groupItemTitle"),60);
-            best.move=std::clamp(num(m,"oneDayPriceChange",0),-1.,1.);
+            WireChoice c;
+            c.chance=wcstod(prices.c_str()+start,nullptr);
+            // With hardly any offers the price is only the middle of a wide gap.
+            if(!(c.chance>=.005 && c.chance<=.995) || num(m,"spread",0)>.15)continue;
+            c.name=clean(str(m,"groupItemTitle"),60);
+            c.move=std::clamp(num(m,"oneDayPriceChange",0),-1.,1.);
+            c.week=std::clamp(num(m,"oneWeekPriceChange",0),-1.,1.);
+            c.volume=num(m,"volume24hr",0);
+            c.order=wcstod(str(m,"groupItemThreshold").c_str(),nullptr);
+            auto tokens=str(m,"clobTokenIds");
+            auto from=tokens.find_first_of(L"0123456789");
+            if(from!=wstring::npos)c.token=tokens.substr(from,tokens.find_first_not_of(L"0123456789",from)-from);
+            o.choices.push_back(std::move(c));
         }
-        if(best.volume<0)continue;
-        best.question=clean(str(event,"title"),140);best.volume=num(event,"volume24hr",0);
+        if(o.choices.empty())continue;
+        o.question=clean(str(event,"title"),140);o.volume=num(event,"volume24hr",0);
+        o.closes=iso(str(event,"endDate"));
         auto slug=str(event,"slug");
-        if(best.question.empty() || slug.empty() || slug.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789-")!=wstring::npos)continue;
-        best.link=L"https://polymarket.com/event/"+slug;
-        out.push_back(std::move(best));
+        if(o.question.empty() || slug.empty() || slug.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789-")!=wstring::npos)continue;
+        o.link=L"https://polymarket.com/event/"+slug;
+        const bool dates=o.question.find(L"...?")!=wstring::npos || o.question.find(L"…?")!=wstring::npos;
+        std::stable_sort(o.choices.begin(),o.choices.end(),[&](const WireChoice& a,const WireChoice& b){return dates?a.order<b.order:a.chance>b.chance;});
+        if(dates)for(size_t i=1;i<o.choices.size();++i)if(o.choices[i].volume>o.best().volume)o.lead=i;
+        out.push_back(std::move(o));
+    }
+    return out;
+}
+vector<WireOdds> fetchOdds(){
+    vector<WireOdds> out;
+    const std::pair<const wchar_t*,int> tags[]{{L"geopolitics",WireOdds::War},{L"politics",WireOdds::Politics},{L"economy",WireOdds::Economy}};
+    for(auto [tag,group]:tags){
+        const auto path=wstring(L"/events?limit=30&active=true&closed=false&order=volume24hr&ascending=false&tag_slug=")+tag;
+        for(auto& o:readOdds(downloadFeed(L"gamma-api.polymarket.com",path),group)){
+            auto same=std::find_if(out.begin(),out.end(),[&](const WireOdds& x){return x.link==o.link;});
+            if(same==out.end())out.push_back(std::move(o));else same->groups|=group;
+        }
+    }
+    std::stable_sort(out.begin(),out.end(),[](const WireOdds& a,const WireOdds& b){return a.volume>b.volume;});
+    return out;
+}
+std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens){
+    using namespace reports;
+    std::map<wstring,vector<double>> out;
+    for(const auto& token:tokens){
+        auto root=json(downloadFeed(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
+        vector<double> line;
+        for(auto& p:arr(at(root,"data"))){
+            const double v=num(p,"price",-1);
+            if(v>=0 && v<=1)line.push_back(v);
+        }
+        // Should the service send finer steps than asked for, thin them out.
+        if(line.size()>200){
+            vector<double> few;
+            for(int i=0;i<168;++i)few.push_back(line[size_t(i)*(line.size()-1)/167]);
+            line=std::move(few);
+        }
+        if(line.size()>2)out[token]=std::move(line);
     }
     return out;
 }
