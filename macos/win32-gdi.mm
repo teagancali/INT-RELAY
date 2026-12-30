@@ -42,7 +42,7 @@ void add(Rects& list,const RECT& r){
     for(auto& a:list){RECT o;if(IntersectRect(&o,&a,&r) && EqualRect(&o,&r))return;}
     subtract(list,r);list.push_back(r);
     // Many small pieces cost more to walk than the area they save.
-    if(list.size()>160){auto all=bounds(list);list.assign(1,all);}
+    if(list.size()>320){auto all=bounds(list);list.assign(1,all);}
 }
 static CGColorSpaceRef rgbSpace(){static auto space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);return space;}
 CGContextRef Canvas::context(){
@@ -76,9 +76,10 @@ CanvasView canvas(HDC dc){
     return v;
 }
 void touched(HDC dc,const RECT* area){
-    if(!dc || !dc->window || dc->painting)return;
+    if(!dc || !dc->window || (dc->painting && dc->same.empty()))return;
     RECT r=bounds(dc->clips());
     if(area && !IntersectRect(&r,&r,area))return;
+    if(dc->painting){subtract(dc->same,r);return;}
     markDirty(dc->window,r);
 }
 HDC makeDC(Canvas* target,HWND window,POINT base,Rects system,bool painting){
@@ -359,7 +360,38 @@ bool LineTo(HDC dc,int x,int y){
     return true;
 }
 // Copy unscaled pixels to picture coordinates.
+// A moving map sends the whole picture although only a few symbols moved. Copy
+// the tiles that differ and remember the others, so they need not be shown again.
+static bool copyChanged(HDC dc,const RECT& r,const uint32_t* src,int pitch){
+    if(!dc->window || !dc->painting || !dc->same.empty())return false;
+    RECT all;
+    if(!IntersectRect(&all,&r,&dc->system[0]) || long(all.right-all.left)*(all.bottom-all.top)<400000)return false;
+    constexpr LONG tw=192,th=64;
+    auto& t=*dc->target;
+    Rects same;
+    for(auto& c:dc->clips()){
+        RECT o;
+        if(!IntersectRect(&o,&c,&r))continue;
+        for(LONG y=o.top;y<o.bottom;y+=th){
+            const LONG end=std::min(y+th,o.bottom);
+            LONG run=o.left;
+            for(LONG x=o.left;x<o.right;x+=tw){
+                const LONG right=std::min(x+tw,o.right);const size_t bytes=size_t(right-x)*4;
+                LONG row=y;
+                for(;row<end;++row)if(memcmp(t.px+size_t(row)*t.pitch+x,src+ptrdiff_t(row-r.top)*pitch+(x-r.left),bytes))break;
+                if(row==end)continue;
+                if(run<x)same.push_back({run,y,x,end});
+                run=right;
+                for(;row<end;++row)memcpy(t.px+size_t(row)*t.pitch+x,src+ptrdiff_t(row-r.top)*pitch+(x-r.left),bytes);
+            }
+            if(run<o.right)same.push_back({run,y,o.right,end});
+        }
+    }
+    dc->same=std::move(same);
+    return true;
+}
 static void copyIn(HDC dc,RECT r,const uint32_t* src,int pitch){
+    if(!dc->system.empty() && copyChanged(dc,r,src,pitch))return;
     auto& t=*dc->target;
     for(auto& c:dc->clips()){
         RECT o;

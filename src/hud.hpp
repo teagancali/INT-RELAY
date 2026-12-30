@@ -87,16 +87,40 @@ inline constexpr Channel channels[]{
     {Juno,L"Juno dashboard",Juno,SpaceGroup,L"NASA / JPL",86400},
     {CrewStations,L"Space stations",CrewStations,SpaceGroup,L"CelesTrak / SGP4",1},
     {StarChart,L"Star chart",StarChart,SpaceGroup,L"Astronomy Engine / D3-Celestial",60},
+#ifdef __APPLE__
+    {Vram,L"GPU memory",Vram,HardwareGroup,L"Mac",2},
+#else
     {Vram,L"GPU memory",Vram,HardwareGroup,L"Windows / NVML",2},
+#endif
     {GpuWatts,L"GPU power",Vram,InfrastructureGroup,L"NVML / WMI",2},
     {CpuWatts,L"CPU power",Vram,InfrastructureGroup,L"Hardware Monitor",2},
+#ifdef __APPLE__
+    {DiskIO,L"Disk activity",Vram,HardwareGroup,L"macOS",2},
+#else
     {DiskIO,L"Disk activity",Vram,HardwareGroup,L"Windows PDH",2},
+#endif
+#ifdef __APPLE__
+    {Health,L"Drive health",Health,HardwareGroup,L"macOS",3600},
+#else
     {Health,L"Drive health",Health,HardwareGroup,L"Windows storage",3600},
+#endif
     {Latency,L"Network latency",Latency,HardwareGroup,L"ICMP • 1.1.1.1",15},
+#ifdef __APPLE__
+    {Connectivity,L"Connectivity",Vram,HardwareGroup,L"macOS",2},
+#else
     {Connectivity,L"Connectivity",Vram,HardwareGroup,L"Windows NLM",2},
+#endif
+#ifdef __APPLE__
+    {TopApps,L"Top processes",TopApps,HardwareGroup,L"macOS",5},
+#else
     {TopApps,L"Top processes",TopApps,HardwareGroup,L"Windows",5},
+#endif
     {Spectrum,L"Audio spectrum",Spectrum,HardwareGroup,L"WASAPI • FFT",1},
+#ifdef __APPLE__
+    {BatteryLife,L"Battery health",Health,InfrastructureGroup,L"macOS",3600},
+#else
     {BatteryLife,L"Battery health",Health,InfrastructureGroup,L"Windows battery",3600},
+#endif
     {LocalAI,L"Local inference",LocalAI,HardwareGroup,L"Ollama / ComfyUI",10},
     {Ups,L"UPS telemetry",Ups,InfrastructureGroup,L"NUT / Windows",60},
     {TotalQuakes,L"Quake count",Quakes,EarthGroup,L"USGS • 24H",300},
@@ -113,7 +137,11 @@ inline constexpr Channel channels[]{
     {Pressure,L"Air pressure",Snow,EarthGroup,L"Open-Meteo",3600},
     {Stations,L"Weather stations",Metar,EarthGroup,L"NOAA AWC",1800},
     {Metar,L"Airport weather",Metar,EarthGroup,L"NOAA METAR",1800},
+#ifdef __APPLE__
+    {Zulu,L"24-hour clock",Zulu,TimeGroup,L"macOS",1},
+#else
     {Zulu,L"24-hour clock",Zulu,TimeGroup,L"Windows",1},
+#endif
     {Julian,L"Julian date",Zulu,TimeGroup,L"UTC",1},
     {GpsWeek,L"GPS week",Zulu,TimeGroup,L"GPS",1},
     {Sidereal,L"Sidereal time",Zulu,TimeGroup,L"LST",1},
@@ -121,9 +149,17 @@ inline constexpr Channel channels[]{
     {Declination,L"Magnetic north",Zulu,TimeGroup,L"WMM 2025",1},
     {Position,L"Coordinates",Zulu,TimeGroup,L"WGS84",1},
     {Antipode,L"Antipode",Zulu,TimeGroup,L"Great circle",1},
+#ifdef __APPLE__
+    {WorldTime,L"World clocks",Zulu,TimeGroup,L"Time zones",1},
+#else
     {WorldTime,L"World clocks",Zulu,TimeGroup,L"Windows zones",1},
+#endif
     {EventLog,L"Event history",EventLog,TimeGroup,L"HUD",1},
+#ifdef __APPLE__
+    {PcPower,L"Mac power",Vram,InfrastructureGroup,L"Mac sensors",2},
+#else
     {PcPower,L"PC power",Vram,InfrastructureGroup,L"PC sensors",2},
+#endif
     {EnergyUse,L"Energy consumption",Vram,InfrastructureGroup,L"Sampled power",2},
     {GenerationMix,L"Generation mix",PowerGrid,InfrastructureGroup,L"California ISO",900},
     {GridCapacity,L"Grid capacity",PowerGrid,InfrastructureGroup,L"California ISO",900},
@@ -178,7 +214,11 @@ constexpr int defaultSwitchSeconds=20;
 constexpr int launchRadii[]{100,250,500,750,1000,2000};
 constexpr const wchar_t* names[Count]{
     L"CPU load", L"Memory", L"Local drives", L"Download", L"Upload", L"GPU load",
+#ifdef __APPLE__
+    L"Battery", L"Processes", L"Volume", L"Idle time", L"Local clock", L"Uptime", L"Weather", L"System info", L"Weekly forecast", L"Flight grid", L"Satellite grid", L"Date", L"Temperatures", L"Fan speeds", L"Network adapter", L"Marine traffic"
+#else
     L"Battery", L"Processes", L"Volume", L"Idle time", L"Local clock", L"Uptime", L"Weather", L"System info", L"Weekly forecast", L"Flight grid", L"Satellite grid", L"Date", L"PC temperatures", L"Fan speeds", L"Network adapter", L"Marine traffic"
+#endif
 };
 constexpr const wchar_t* corners[]{L"Top left",L"Top right",L"Bottom left",L"Bottom right"};
 

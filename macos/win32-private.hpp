@@ -81,6 +81,7 @@ struct HDC__ {
     HWND window=nullptr;
     bool painting=false;
     POINT base{};
+    mac::Rects same;   // while painting: parts that came out exactly as they were
     mac::Rects system; // what may be drawn on at all, in picture coordinates
     State s;
     std::vector<State> saves;

@@ -662,6 +662,9 @@ void MapWindow::popup(int id){
     auto add=[&](int command,const wchar_t* title,const wchar_t* shortcut=L"",bool checked=false){
         wstring name(title);
         name.erase(std::remove(name.begin(),name.end(),L'&'),name.end());
+#ifdef __APPLE__
+        if(!wcsncmp(shortcut,L"Ctrl+",5)){items.push_back({command,name,L"\u2318"+wstring(shortcut+5),checked});return;}
+#endif
         items.push_back({command,name,shortcut,checked});
     };
     if(id==ModeButton){

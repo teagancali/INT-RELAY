@@ -137,7 +137,11 @@ struct Welcome {
 #ifdef __APPLE__
             text(ui,muted,L"Your choice is saved on this Mac. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
 #else
+#ifdef __APPLE__
+            text(ui,muted,L"Your choice is saved on this Mac. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
+#else
             text(ui,muted,L"Your choice is saved on this PC. Data services receive the search and the location so they can send nearby results.",32,428,516,42);
+#endif
 #endif
         }else{
             text(large,fg,L"A quick tour",32,24,516,34);

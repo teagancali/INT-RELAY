@@ -519,6 +519,9 @@ constexpr Row strings[]{
     {L"TX / UP",L"TX / 送信",L"TX / 송신",L"TX / 发送",L"TX / SUBIDA",L"TX / SENDEN",L"TX / SORTIE"},
     {L"TX POWER",L"送信電力",L"송신 전력",L"发射功率",L"POT. TX",L"TX-LEISTUNG",L"PUISS. TX"},
     {L"Temperature unit",L"温度の単位",L"온도 단위",L"温度单位",L"Unidad de temperatura",L"Temperatureinheit",L"Unité de température"},
+#ifdef __APPLE__
+    {L"Temperatures",L"温度",L"온도",L"温度",L"Temperaturas",L"Temperaturen",L"Températures"},
+#endif
     {L"Test",L"テスト",L"테스트",L"测试",L"Probar",L"Testen",L"Tester"},
     {L"Tides",L"潮汐",L"조석",L"潮汐",L"Mareas",L"Gezeiten",L"Marées"},
     {L"Time and place",L"時刻と場所",L"시간 및 위치",L"时间与位置",L"Hora y lugar",L"Zeit und Ort",L"Heure et lieu"},

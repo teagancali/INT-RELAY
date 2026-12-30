@@ -1,5 +1,6 @@
 // The Mac entry point, and the few parts that Windows does its own way.
 #include "hud.hpp"
+#include "screensaver.hpp"
 #include "updater.hpp"
 #include "windows-saver.hpp"
 #include "app.hpp"
@@ -70,6 +71,7 @@ static void watchForPictures(){
     const auto at=[args indexOfObject:@"--pictures"];
     if(at==NSNotFound || at+1>=args.count)return;
     std::string folder=args[at+1].fileSystemRepresentation;
+    mac::alwaysShown=![args containsObject:@"--rest"];
     signal(SIGUSR1,SIG_IGN);
     static dispatch_source_t source=dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL,SIGUSR1,0,dispatch_get_main_queue());
     dispatch_source_set_event_handler(source,^{
@@ -92,6 +94,7 @@ int main(int argc,char** argv){
     @autoreleasepool {
         mac::startApplication();
         mac::onCommand=hud::macCommand;
+        mac::frameMessage=hud::widgetMapReady;
         watchForPictures();
         return hud::macRun(args.c_str());
     }

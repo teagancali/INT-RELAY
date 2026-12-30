@@ -120,13 +120,23 @@ struct PanelBoard {
     void begin(){
         if(GetFileAttributesW(file().c_str())!=INVALID_FILE_ATTRIBUTES ||
            GetFileAttributesW(layoutsFile().c_str())!=INVALID_FILE_ATTRIBUTES)return;
+#ifdef __APPLE__
+        const auto plan=starter::plan(MulDiv(GetSystemMetrics(SM_CXSCREEN),96,int(GetDpiForSystem())));
+        Named first{starter::name,{{},plan.columns,starter::density,{std::begin(starter::readings),std::end(starter::readings)}}};
+        for(const auto& spot:plan){
+#else
         Named first{starter::name,{{},starter::columns,starter::density,{std::begin(starter::readings),std::end(starter::readings)}}};
         for(const auto& spot:starter::spots){
+#endif
             panelGrid::Slot s{spot.key,spot.x,spot.y,spot.w,0,spot.unitW,spot.unitH};
             panelGrid::resize(s,s.w);
             first.step.slots.push_back(s);
         }
+#ifdef __APPLE__
+        saved=first.step.slots;savedColumns=plan.columns;savedDensity=starter::density;
+#else
         saved=first.step.slots;savedColumns=starter::columns;savedDensity=starter::density;
+#endif
         layouts.push_back(std::move(first));
     }
     // The slider position a saved layout was made with.

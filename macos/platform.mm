@@ -191,12 +191,13 @@ std::vector<uint32_t> radarImage(const std::string& body){
         auto source=CGImageSourceCreateWithData((__bridge CFDataRef)data,nullptr);
         if(!source)return {};
         auto image=CGImageSourceCreateImageAtIndex(source,0,nullptr);
-        if(image && CGImageGetWidth(image)==256 && CGImageGetHeight(image)==256){
-            pixels.resize(256*256);
+        const size_t side=image?CGImageGetWidth(image):0; // The caller has checked it against the size it asked for.
+        if((side==256 || side==512) && CGImageGetHeight(image)==side){
+            pixels.resize(side*side);
             auto rgb=CGColorSpaceCreateDeviceRGB();
-            auto ctx=CGBitmapContextCreate(pixels.data(),256,256,8,1024,rgb,
+            auto ctx=CGBitmapContextCreate(pixels.data(),side,side,8,side*4,rgb,
                        kCGBitmapByteOrder32Little|uint32_t(kCGImageAlphaPremultipliedFirst));
-            CGContextDrawImage(ctx,CGRectMake(0,0,256,256),image);
+            CGContextDrawImage(ctx,CGRectMake(0,0,side,side),image);
             CGContextRelease(ctx);CGColorSpaceRelease(rgb);
         }
         if(image)CGImageRelease(image);

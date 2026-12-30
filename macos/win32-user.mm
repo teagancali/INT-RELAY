@@ -64,6 +64,7 @@ struct State {
     std::deque<HWND> grave;
     std::mutex gate;
     std::deque<MSG> queue;
+    std::vector<MSG> held; // Frames for covered windows
     bool quit=false;int code=0;
     std::vector<Timer> timers;
     HWND focus=nullptr,capture=nullptr,hot=nullptr,tracked=nullptr,active=nullptr;
@@ -94,6 +95,7 @@ RECT whole(HWND w){return {0,0,w->rect.right-w->rect.left,w->rect.bottom-w->rect
 RECT client(HWND w){auto r=whole(w);r.right=std::max<LONG>(0,r.right-barWidth(w));return r;}
 bool shown(HWND w){for(;w;w=w->parent)if(!w->visible || (!w->parent && w->iconic))return false;return true;}
 void wake();
+void uncovered();
 void changeFocus(HWND next,bool native=false);
 void placeField(HWND);
 void placeFields(HWND);
@@ -638,7 +640,14 @@ void activate(HWND w,bool on){
 void wake(){
     if(S.source){CFRunLoopSourceSignal(S.source);CFRunLoopWakeUp(CFRunLoopGetMain());}
 }
-double nextDue(){double d=1e18;for(auto& t:S.timers)d=std::min(d,t.due);return d;}
+void uncovered(){
+    {std::lock_guard<std::mutex> lock(S.gate);for(auto& m:S.held)S.queue.push_back(m);S.held.clear();}
+    wake();
+}
+// Nobody sees a window that others cover completely, so its animations wait.
+// Slower timers, which keep the readings current, go on.
+bool resting(const Timer& t){return t.period<1000 && alive(t.window) && root(t.window)->covered;}
+double nextDue(){double d=1e18;for(auto& t:S.timers)if(!resting(t))d=std::min(d,t.due);return d;}
 void armClock(){
     if(!S.clock)return;
     const double due=nextDue();
@@ -648,14 +657,18 @@ bool popQueue(MSG* out){
     std::lock_guard<std::mutex> lock(S.gate);
     while(!S.queue.empty()){
         *out=S.queue.front();S.queue.pop_front();
-        if(!out->hwnd || S.live.count(out->hwnd))return true;
+        if(!out->hwnd)return true;
+        if(!S.live.count(out->hwnd))continue;
+        // The map draws its next frame only after this one is taken.
+        if(out->message==frameMessage && root(out->hwnd)->covered){S.held.push_back(*out);continue;}
+        return true;
     }
     return false;
 }
 bool dueTimer(MSG* out){
     const double now=seconds();
     Timer* first=nullptr;
-    for(auto& t:S.timers)if(t.due<=now && (!first || t.due<first->due))first=&t;
+    for(auto& t:S.timers)if(t.due<=now && (!first || t.due<first->due) && !resting(t))first=&t;
     if(!first)return false;
     // Late frames are skipped, never made up for in a burst.
     first->due=std::max(first->due+first->period/1000.,now+first->period/2000.);
@@ -680,6 +693,8 @@ void serviced(){if(S.waiting)poke();else serviceNested();}
 }
 namespace mac {
 void (*onCommand)(Command)=nullptr;
+UINT frameMessage=0;
+bool alwaysShown=false;
 void markDirty(HWND w,const RECT& r){add(root(w)->dirty,r);}
 std::vector<HWND> topWindows(){return S.tops;}
 void* nativeWindow(HWND w){w=root(w);return w && !w->hosts.empty()?(__bridge void*)w->hosts[0].window:nullptr;}
@@ -761,6 +776,7 @@ void script(const std::string& text,const std::string& folder){
             else if(v=="size")SetWindowPos(top,nullptr,0,0,x,y,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         }
         if(v=="wait")wait=atof(rest.c_str());
+        else if(v=="show")[NSApp unhide:nil];
         else if(v=="menu" && onCommand)onCommand(Command(x));
         else if(v=="pic"){
             int i=0;
@@ -851,8 +867,8 @@ void startApplication(){
 - (void)windowDidChangeOcclusionState:(NSNotification*)n{
     if(!hwnd || hwnd->hosts.size()>1)return;
     // Nothing is painted while other windows cover all of it.
-    hwnd->covered=!(self.occlusionState&NSWindowOcclusionStateVisible);
-    if(!hwnd->covered)wake();
+    hwnd->covered=!alwaysShown && !(self.occlusionState&NSWindowOcclusionStateVisible);
+    if(!hwnd->covered)uncovered();
 }
 - (void)follow{
     if(!hwnd || hwnd->moving || hwnd->hosts.size()!=1 || hwnd->iconic)return;
@@ -996,7 +1012,13 @@ void startApplication(){
 @end
 
 @implementation RelayApplication
-- (void)command:(NSMenuItem*)item{if(onCommand)onCommand(Command(item.tag));}
+- (void)command:(NSMenuItem*)item{
+    if(Command(item.tag)==Command::Full){
+        if(S.active && alive(S.active))postInput(S.focus && alive(S.focus)?S.focus:S.active,WM_KEYDOWN,VK_F11,1);
+        return;
+    }
+    if(onCommand)onCommand(Command(item.tag));
+}
 - (BOOL)validateMenuItem:(NSMenuItem*)item{return YES;}
 - (void)pick:(NSMenuItem*)item{picked=item.tag;}
 - (void)settle:(RelayWindow*)w{
@@ -1710,7 +1732,7 @@ bool ShowWindow(HWND w,int how){
     first();
     if(!alive(w))return was;
     const bool take=how!=SW_SHOWNA && how!=SW_SHOWNOACTIVATE;
-    w->covered=false;
+    if(std::exchange(w->covered,false))uncovered();
     orderIn(w,take);
     invalidate(w,nullptr,true,1);
     placeFields(w);roundCorners(w);
@@ -1907,7 +1929,11 @@ HDC BeginPaint(HWND w,PAINTSTRUCT* ps){
     return dc;
 }
 bool EndPaint(HWND w,const PAINTSTRUCT* ps){
-    if(alive(w))for(auto& r:ps->hdc->system)markDirty(w,r);
+    if(alive(w)){
+        auto shown=std::move(ps->hdc->system);
+        for(auto& r:ps->hdc->same)subtract(shown,r);
+        for(auto& r:shown)markDirty(w,r);
+    }
     freeDC(ps->hdc);
     return true;
 }

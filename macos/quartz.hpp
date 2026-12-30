@@ -300,7 +300,7 @@ public:
         CGContextTranslateCTM(c,0,height);CGContextScaleCTM(c,1,-1);
         std::vector<CGRect> area;
         for(int i=0;i<v.clips;++i){auto& r=v.clip[i];area.push_back(CGRectMake(r.left,r.top,r.right-r.left,r.bottom-r.top));}
-        if(area.empty())CGContextClipToRect(c,CGRectNull);else CGContextClipToRects(c,area.data(),area.size());
+        if(area.empty())CGContextClipToRect(c,CGRectZero);else CGContextClipToRects(c,area.data(),area.size());
         CGContextTranslateCTM(c,v.origin.x,v.origin.y);
     }
     Graphics(const Graphics&)=delete;

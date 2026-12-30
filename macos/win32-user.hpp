@@ -7,6 +7,8 @@ namespace mac {
 // What the menu bar and the Dock icon ask the app to do.
 enum class Command {About,Settings,Map,Quit,Close,Full};
 extern void (*onCommand)(Command);
+extern UINT frameMessage;  // Held back while its window is covered.
+extern bool alwaysShown;   // For test pictures: draw even behind other windows.
 void startApplication(); // once, before the first window
 // Windows and regular Dock presence. The widget alone needs no Dock icon.
 void updatePresence();
