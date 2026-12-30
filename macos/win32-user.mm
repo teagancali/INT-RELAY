@@ -669,10 +669,10 @@ bool popQueue(MSG* out){
     }
     return false;
 }
-bool dueTimer(MSG* out){
+bool dueTimer(MSG* out,HWND only=nullptr){
     const double now=seconds();
     Timer* first=nullptr;
-    for(auto& t:S.timers)if(t.due<=now && (!first || t.due<first->due) && !resting(t))first=&t;
+    for(auto& t:S.timers)if((!only || t.window==only) && t.due<=now && (!first || t.due<first->due) && !resting(t))first=&t;
     if(!first)return false;
     // Late frames are skipped, never made up for in a burst.
     first->due=std::max(first->due+first->period/1000.,now+first->period/2000.);
@@ -1070,7 +1070,17 @@ bool PostMessageW(HWND w,UINT m,WPARAM a,LPARAM b){
     return true;
 }
 void PostQuitMessage(int code){S.quit=true;S.code=code;wake();}
-bool PeekMessageW(MSG* out,HWND,UINT,UINT,UINT remove){
+bool PeekMessageW(MSG* out,HWND w,UINT low,UINT high,UINT remove){
+    if(w || low || high){
+        // Just one kind of message, or those of one window.
+        auto wanted=[&](HWND to,UINT m){return (!w || to==w) && ((!low && !high) || (m>=low && m<=high));};
+        {
+            std::lock_guard<std::mutex> lock(S.gate);
+            auto at=std::find_if(S.queue.begin(),S.queue.end(),[&](const MSG& m){return wanted(m.hwnd,m.message) && (!m.hwnd || S.live.count(m.hwnd));});
+            if(at!=S.queue.end()){*out=*at;if(remove)S.queue.erase(at);return true;}
+        }
+        return remove && wanted(w,WM_TIMER) && dueTimer(out,w);
+    }
     if(!remove){std::lock_guard<std::mutex> lock(S.gate);if(S.queue.empty())return false;*out=S.queue.front();return true;}
     return popQueue(out) || dueTimer(out);
 }
@@ -2157,6 +2167,11 @@ HICON LoadIconW(HINSTANCE,LPCWSTR name){static HICON app=[]{auto i=new HICON__;i
 HANDLE LoadImageW(HINSTANCE,LPCWSTR name,UINT,int,int,UINT){return LoadIconW(nullptr,name);}
 
 // ---- Questions, colors, menus and the menu bar icon ----
+long mac::runAlert(void* alert){
+    [NSApp activateIgnoringOtherApps:YES];
+    Modal modal;
+    return [(__bridge NSAlert*)alert runModal];
+}
 int MessageBoxW(HWND,LPCWSTR text,LPCWSTR title,UINT f){
     @autoreleasepool {
         auto a=[NSAlert new];
@@ -2169,9 +2184,7 @@ int MessageBoxW(HWND,LPCWSTR text,LPCWSTR title,UINT f){
             if(f&MB_DEFBUTTON2){yes.keyEquivalent=@"";no.keyEquivalent=@"\r";}
             else no.keyEquivalent=@"\e";
         }
-        [NSApp activateIgnoringOtherApps:YES];
-        Modal modal;
-        const auto r=[a runModal];
+        const auto r=mac::runAlert((__bridge void*)a);
         if(kind==MB_YESNO)return r==NSAlertFirstButtonReturn?IDYES:IDNO;
         return r==NSAlertFirstButtonReturn?IDOK:IDCANCEL;
     }

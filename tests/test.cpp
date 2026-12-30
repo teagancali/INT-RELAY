@@ -2735,7 +2735,11 @@ static int testHiddenSettings(){
         SendMessageW(button(L"News"),BM_CLICK,0,0);
         CHECK(dialog.readingScroll==dialog.categoryOffsets.back());
         CHECK(!FindWindowExW(dialog.readingList,nullptr,L"EDIT",nullptr));
+#ifdef __APPLE__
+        CHECK(reading(L"Mac power") && reading(L"Energy consumption"));
+#else
         CHECK(reading(L"PC power") && reading(L"Energy consumption"));
+#endif
         CHECK(!reading(L"Apply") && !reading(L"Smart plug") && !reading(L"Electricity cost"));
         for(int i=0;i<ModeCount;++i){
             CHECK(SendMessageW(mode,CB_SETCURSEL,i,0)==i);
@@ -5361,4 +5365,7 @@ int main(int argc,char** argv){
         std::cout<<"Tokyo lookup, current conditions and seven-day forecast passed."<<std::endl;
     }
     std::cout<<"Settings, independent timers, monitors, live sampling, staggered updates, shuffled layouts, weather and transparency passed."<<std::endl;
+#ifdef __APPLE__
+    return 0; // Here this is called by macos/tests.mm.
+#endif
 }

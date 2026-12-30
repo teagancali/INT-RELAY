@@ -1,7 +1,6 @@
 // The Mac entry point, and the few parts that Windows does its own way.
 #include "hud.hpp"
 #include "screensaver.hpp"
-#include "updater.hpp"
 #include "windows-saver.hpp"
 #include "app.hpp"
 #import <Cocoa/Cocoa.h>
@@ -14,15 +13,6 @@
 __attribute__((weak)) int runTests(){fputs("Run macos/build.sh --test\n",stderr);return 2;}
 
 namespace hud {
-// The Mac updater comes last. Until it works, its button and setting stay hidden.
-namespace update {
-bool available(){return false;}
-wstring currentVersion(){return L"v" APP_VERSION;}
-wstring newer(){return {};}
-void show(HWND,HWND,const Config&,bool){}
-void restarted(const wchar_t*){}
-int finish(int code){return code;}
-}
 // Windows starts a separate .scr program. Here the saver runs inside the app.
 SaverCommand SaverCommand::parse(const wchar_t*){return {};}
 SaverSetup SaverSetup::beside(const wstring&){return {};}

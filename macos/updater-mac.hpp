@@ -1,0 +1,23 @@
+#pragma once
+// The separate steps of the Mac updater, so the tests can try each of them.
+#include "hud.hpp"
+#include <array>
+#include <atomic>
+#include <functional>
+
+namespace hud::update {
+using Version=std::array<unsigned,3>;
+struct Release {
+    Version version{};
+    wstring notes;
+    std::string digest;
+    size_t size=0;
+};
+// All of these throw a message for the person when something is wrong.
+Release parseRelease(const std::string& response);
+std::string sha256(const std::string& path);
+void unpack(const std::string& folder,const Release&,const std::atomic<bool>* cancel=nullptr);
+void verify(const std::string& app,const Version&);
+bool replaceApp(const std::string& app,const std::string& folder,const std::function<bool()>& start);
+bool launch(const std::string& app,const std::string& folder,const std::string& id,const vector<std::string>& options);
+}

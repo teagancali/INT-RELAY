@@ -16,4 +16,5 @@ bool savePicture(HWND,const std::string& path);
 std::vector<HWND> topWindows();
 void script(const std::string& lines,const std::string& folder); // For the tests.
 void* nativeWindow(HWND);
+long runAlert(void* alert); // An NSAlert, while the app keeps drawing.
 }

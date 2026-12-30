@@ -46,10 +46,10 @@ cp third_party/astronomy/LICENSE "$resources/Astronomy.txt"
 cp third_party/sky/LICENSE "$resources/Sky.txt"
 cp third_party/picojson-LICENSE.txt third_party/maps/SeaRoute-LICENSE.txt third_party/maps/Parks-LICENSE.txt "$resources/"
 
-# The updater, the installed screen saver and the hardware readings are
-# separate programs on Windows. macos/ has its own versions of those.
+# The updater, the installed screen saver and the hardware readings work
+# differently on Windows. macos/ has its own versions of those.
 sources=(third_party/astronomy/astronomy.c
-    macos/{app,platform,metrics,media,text,win32-gdi,win32-user}.mm
+    macos/{app,platform,metrics,media,text,win32-gdi,win32-user,updater}.mm
     src/{aircraft,cooling,cruises,data,desktop,dsn,energy,ephemeris,feeds,full-map,instruments,juno,language,launch,layout,main,map,map-search,map-window,marine,receivers,render,restrictions,satellites,screensaver,settings,stations,wire}.cpp)
 compile() {
     local source=$1 out="$OBJ/$(basename "$1").o"
@@ -73,7 +73,7 @@ printf '%s\n' "${sources[@]}" | xargs -P "$(sysctl -n hw.perflevel0.physicalcpu 
 objects=()
 for file in "${sources[@]}"; do objects+=("$OBJ/$(basename "$file").o"); done
 exe="$app/Contents/MacOS/$name"
-frameworks=(-framework NaturalLanguage -framework Cocoa -framework QuartzCore \
+frameworks=(-framework NaturalLanguage -framework Cocoa -framework Security -framework QuartzCore \
     -framework IOSurface -framework ServiceManagement -framework CoreText -framework IOKit -framework ImageIO -framework CoreAudio -lcurl -lxml2)
 clang++ $ARCH_FLAGS -isysroot "$SDK" -Wl,-dead_strip "${objects[@]}" -o "$exe" "${frameworks[@]}"
 for arch in "${archs[@]}"; do lipo "$exe" -verify_arch "$arch"; done

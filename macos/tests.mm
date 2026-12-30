@@ -1,10 +1,12 @@
 // The tests of the Mac copy: the shared ones from tests/, then those for the Mac layer.
 // build.sh links them into a separate program, never into the app itself.
 #include "test-support.hpp"
+#include "updater-mac.hpp"
 #include "win32-user.hpp"
 #import <Cocoa/Cocoa.h>
 #include <ImageIO/ImageIO.h>
 #include <iostream>
+#include <csignal>
 
 int sharedTests(int,char**); // tests/test.cpp
 
@@ -20,10 +22,79 @@ std::string mac::testPng(const uint32_t* pixels,int w,int h){
     return out;
 }
 
+// ---- The updater. Works in a temporary folder, with copies of the app just built. ----
+#define EXPECT(x) do{if(!(x)){std::cerr<<"Failed at macos/tests.mm line "<<__LINE__<<": " #x "\n";return 1;}}while(0)
+template<class F> static bool refused(F work){try{work();return false;}catch(const wchar_t*){return true;}}
+static int shell(const std::string& line){return system(line.c_str());}
+static int updater(bool restart){
+    using namespace hud::update;
+    const std::string digest(64,'a');
+    auto answer=[&](const std::string& tag){
+        return R"({"draft":false,"prerelease":false,"tag_name":")"+tag+R"(","assets":[{"name":"INT-RELAY-)"+(tag.empty()?tag:tag.substr(1))+
+            R"(-mac.zip","size":123,"digest":"sha256:)"+digest+R"("}]})";
+    };
+    auto good=parseRelease(answer("v1.10.12"));
+    EXPECT(good.version>parseRelease(answer("v1.9.99")).version && good.size==123 && good.digest==digest);
+    for(auto tag:{"","v","v1","v1.2.","v1.2.3-beta","v01.2.3","v1.2.65536","v1.2.3/..","v0.0.0"})EXPECT(refused([&]{parseRelease(answer(tag));}));
+    auto change=[&](const char* from,const char* to){auto s=answer("v2.0.1");s.replace(s.find(from),strlen(from),to);return s;};
+    for(auto& s:{change("aaaa","aaaX"),change("false","true"),change(":123,",":999999999,"),change("-mac.zip",".zip"),std::string("{}"),std::string("[")})
+        EXPECT(refused([&]{parseRelease(s);}));
+
+    NSString* made=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    const std::string root=made.fileSystemRepresentation,q="'"+root+"'",app=root+"/INT RELAY.app",stage=root+"/stage",
+        built=[NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"INT RELAY.app"].fileSystemRepresentation;
+    struct Clean {NSString* path;~Clean(){[NSFileManager.defaultManager removeItemAtPath:path error:nil];}} clean{made};
+    // A newer version, zipped the way build.sh does it.
+    EXPECT(shell("mkdir -p "+q+"/stage "+q+"/new && cp -Rc '"+built+"' "+q+" && cp -Rc '"+built+"' "+q+"/new && cd "+q+
+        "/new && plutil -replace CFBundleShortVersionString -string 9.9.9 'INT RELAY.app/Contents/Info.plist' && "
+        "codesign --force --sign - 'INT RELAY.app' 2>/dev/null && ditto -c -k --norsrc --keepParent 'INT RELAY.app' ../good.zip")==0);
+    auto pack=[&](const char* zip){
+        shell("rm -rf "+q+"/stage/* && cp "+q+"/"+zip+" "+q+"/stage/package.zip");
+        Release r;r.version={9,9,9};r.digest=sha256(root+"/"+zip);r.size=size_t([[NSFileManager.defaultManager attributesOfItemAtPath:[made stringByAppendingPathComponent:@(zip)] error:nil] fileSize]);
+        return r;
+    };
+    auto r=pack("good.zip");
+    auto wrong=r;++wrong.size;EXPECT(refused([&]{unpack(stage,wrong);}));
+    wrong=r;wrong.digest=digest;EXPECT(refused([&]{unpack(stage,wrong);}));
+    wrong=r;wrong.version={9,9,8};EXPECT(refused([&]{unpack(stage,wrong);}));
+    // Changed after signing, a link inside, and an extra file beside the app.
+    EXPECT(shell("cd "+q+"/new && echo x >>'INT RELAY.app/Contents/Resources/LICENSE' && ditto -c -k --norsrc --keepParent 'INT RELAY.app' ../changed.zip && "
+        "ln -s /etc/hosts 'INT RELAY.app/Contents/Resources/link' && codesign --force --sign - 'INT RELAY.app' 2>/dev/null; "
+        "ditto -c -k --norsrc --keepParent 'INT RELAY.app' ../link.zip && touch extra && ditto -c -k --norsrc . ../extra.zip")==0);
+    for(auto zip:{"changed.zip","link.zip","extra.zip"}){auto bad=pack(zip);EXPECT(refused([&]{unpack(stage,bad);}));}
+    r=pack("good.zip");unpack(stage,r);
+    EXPECT(access((stage+"/package.zip").c_str(),F_OK)!=0);
+    EXPECT(refused([&]{verify(app,{9,9,9});}));verify(stage+"/next.app",{9,9,9});
+    // Not started: the old one is back. Started: the new one stays.
+    EXPECT(!replaceApp(app,stage,[]{return false;}));EXPECT(refused([&]{verify(app,{9,9,9});}));verify(stage+"/next.app",{9,9,9});
+    if(!restart){EXPECT(replaceApp(app,stage,[]{return true;}));verify(app,{9,9,9});return 0;}
+
+    // For real: a broken program is rolled back, and the good one opens and answers.
+    const std::string id=NSUUID.UUID.UUIDString.UTF8String,folder=root+"/.relay-update-"+id;
+    EXPECT(shell("mv "+q+"/stage '"+folder+"' && mkdir "+q+"/data && printf '{\"name\":\"Chicago\",\"latitude\":41.85,\"longitude\":-87.65,\"checkUpdates\":false}' >"+q+"/data/norad-at-home.json && cd '"+folder+"' && mv next.app good.app && cp -Rc good.app next.app && "
+        "printf '#!/bin/sh\\nexit 1\\n' >'next.app/Contents/MacOS/INT RELAY' && codesign --force --sign - next.app 2>/dev/null")==0);
+    const std::vector<std::string> options{"--data",root+"/data","--offline"};
+    auto open=[&]{return launch(app,folder,id,options);};
+    EXPECT(!replaceApp(app,folder,open));EXPECT(refused([&]{verify(app,{9,9,9});}));
+    EXPECT(shell("cd '"+folder+"' && rm -rf next.app && mv good.app next.app")==0);
+    EXPECT(replaceApp(app,folder,open));verify(app,{9,9,9});
+    EXPECT(access((folder+"/ready").c_str(),F_OK)==0);
+    int closed=0;
+    for(NSRunningApplication* a in NSWorkspace.sharedWorkspace.runningApplications)
+        if([a.bundleURL.path.stringByResolvingSymlinksInPath isEqual:@(app.c_str()).stringByResolvingSymlinksInPath]){kill(a.processIdentifier,SIGTERM);++closed;}
+    EXPECT(closed==1);
+    std::cout<<"The update installed, restarted and was rolled back when broken."<<std::endl;
+    return 0;
+}
+
 int runTests(){
     @autoreleasepool {
         mac::startApplication();
         mac::alwaysShown=true; // Windows that nobody sees would rest otherwise.
+        // tests --test --restart also opens a real updated copy for a moment.
+        const bool restart=[NSProcessInfo.processInfo.arguments containsObject:@"--restart"];
+        if(int bad=updater(restart))return bad;
+        if(restart)return 0;
         char name[]="tests";char* args[]{name,nullptr};
         if(int bad=sharedTests(1,args))return bad;
         std::cout<<"All tests passed."<<std::endl;
