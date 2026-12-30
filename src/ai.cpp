@@ -165,7 +165,7 @@ long transport(const char* method,const char* path,const std::string& body,long 
                const std::function<bool(const char*,size_t)>& chunk){
     // Loopback only. No proxy, redirects, cookies or sign-in.
     struct Http {HINTERNET h;~Http(){if(h)WinHttpCloseHandle(h);}};
-    Http session{WinHttpOpen(L"INT-RELAY",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+    Http session{WinHttpOpen(L"INTMON",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
     if(!session.h)return 0;
     // A download may sit quiet while it checks the file.
     const int wait=seconds?int(seconds)*1000:600000;

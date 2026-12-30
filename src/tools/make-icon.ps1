@@ -1,5 +1,5 @@
 ﻿param([string]$Out,[string]$Preview)
-# Draws the INT RELAY mark at every icon size and packs them into one .ico file.
+# Draws the INTMON mark at every icon size and packs them into one .ico file.
 Add-Type -AssemblyName System.Drawing
 function New-Mark([int]$size){
     $big=$size*8; $b=New-Object Drawing.Bitmap $big,$big,([Drawing.Imaging.PixelFormat]::Format32bppArgb)

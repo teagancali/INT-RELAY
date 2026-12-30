@@ -1283,7 +1283,7 @@ bool ScreenSaver::open(HWND host,const RECT& work,Model& model,bool hidden,const
     int x=GetSystemMetrics(SM_XVIRTUALSCREEN),y=GetSystemMetrics(SM_YVIRTUALSCREEN);
     display=monitor.rcMonitor;
     OffsetRect(&display,-x,-y);
-    window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,wc.lpszClassName,L"INT RELAY",
+    window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,wc.lpszClassName,L"INTMON",
         WS_POPUP,x,y,GetSystemMetrics(SM_CXVIRTUALSCREEN),GetSystemMetrics(SM_CYVIRTUALSCREEN),
         nullptr,nullptr,wc.hInstance,this);
     if(!window)return false;

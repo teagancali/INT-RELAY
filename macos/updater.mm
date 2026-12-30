@@ -20,7 +20,9 @@ using std::string;
 namespace {
 constexpr size_t maxPackage=256*1024*1024;
 constexpr char repo[]="teagancali/INT-RELAY";
-NSString* const appName=@"INT RELAY.app";
+NSString* const appName=@"INTMON.app";
+// The identifier keeps the old name: macOS ties the login item, permissions
+// and every copy up to 0.8.0 to it.
 NSString* const identifier=@"io.github.teagancali.int-relay";
 struct Progress {
     std::atomic<size_t> bytes{0};
@@ -48,7 +50,7 @@ bool parseVersion(const string& text,Version& out){
     }
     return pos==text.size() && out!=Version{};
 }
-// Nothing unless this really is a copy of INT RELAY.
+// Nothing unless this really is a copy of INTMON.
 Version bundleVersion(NSString* path){
     NSDictionary* info=[NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Contents/Info.plist"]];
     id name=info[@"CFBundleIdentifier"],number=info[@"CFBundleShortVersionString"];
@@ -87,7 +89,7 @@ void get(Progress& state,const string& url,size_t limit,const std::function<bool
     state.bytes=0;
     auto c=curl.get();
     curl_easy_setopt(c,CURLOPT_URL,url.c_str());
-    curl_easy_setopt(c,CURLOPT_USERAGENT,mac::utf8(L"INT-RELAY/" APP_VERSION).c_str());
+    curl_easy_setopt(c,CURLOPT_USERAGENT,mac::utf8(L"INTMON/" APP_VERSION).c_str());
     curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,5L);
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -123,7 +125,7 @@ struct Stage {
     void create(NSString* root){
         id=NSUUID.UUID.UUIDString;
         auto dir=[root stringByAppendingPathComponent:[@".relay-update-" stringByAppendingString:id]];
-        require(mkdir(dir.fileSystemRepresentation,0700)==0,L"Please move INT RELAY to your Applications folder before updating.");
+        require(mkdir(dir.fileSystemRepresentation,0700)==0,L"Please move INTMON to your Applications folder before updating.");
         folder=dir;
     }
     ~Stage(){
@@ -142,7 +144,7 @@ void download(Progress& p,Stage& stage,const Release& release){
         std::unique_ptr<FILE,decltype(&fclose)> out(fopen(zip.fileSystemRepresentation,"wbx"),fclose);
         require(bool(out),L"Cannot write the update. Check free space and folder permissions.");
         const auto number=digits(release.version);
-        get(p,string("https://github.com/")+repo+"/releases/download/v"+number+"/INT-RELAY-"+number+"-mac.zip",release.size,
+        get(p,string("https://github.com/")+repo+"/releases/download/v"+number+"/INTMON-"+number+"-mac.zip",release.size,
             [&](const char* data,size_t n){return fwrite(data,1,n,out.get())==n;});
         require(fflush(out.get())==0,L"Cannot save update. Check free space.");
     }
@@ -199,7 +201,7 @@ bool validId(NSString* id){return id && [[NSUUID alloc] initWithUUIDString:id]!=
 } // namespace
 
 Release parseRelease(const string& response,bool needed){
-    const auto bad=L"GitHub did not return a valid stable INT RELAY release.";
+    const auto bad=L"GitHub did not return a valid stable INTMON release.";
     picojson::value data;
     require(picojson::parse(data,response).empty() && data.is<picojson::object>(),bad);
     auto text=[](const picojson::value& v){return v.is<string>()?v.get<string>():string();};
@@ -211,7 +213,7 @@ Release parseRelease(const string& response,bool needed){
     release.notes=mac::wide(text(data.get("body")));
     if(release.notes.size()>700)release.notes=release.notes.substr(0,697)+L"…";
     // Rebuilt from the numbers, never taken from the answer.
-    const auto package="INT-RELAY-"+digits(release.version)+"-mac.zip";
+    const auto package="INTMON-"+digits(release.version)+"-mac.zip";
     require(data.get("assets").is<picojson::array>(),missing);
     for(auto& a:data.get("assets").get<picojson::array>()){
         if(!a.is<picojson::object>() || text(a.get("name"))!=package)continue;
@@ -349,30 +351,30 @@ void show(HWND owner,HWND host,const Config& c,bool atLaunch){
             Release release;
             if(!run(c.tr(L"Checking for updates…"),0,c,[&](Progress& p){release=latest(p);}))return;
             if(release.version<=current()){
-                if(!atLaunch)alert(ns(L"INT RELAY "+currentVersion()),ns(c.tr(L"You’re up to date.")),@[@"OK"]);
+                if(!atLaunch)alert(ns(L"INTMON "+currentVersion()),ns(c.tr(L"You’re up to date.")),@[@"OK"]);
                 return;
             }
             require(release.size>0,missing);
-            const auto name=L"INT RELAY "+label(release.version);
+            const auto name=L"INTMON "+label(release.version);
             auto text=L"You have "+currentVersion()+format(L". The download is %.1f MB. Your settings and layouts stay as they are.",release.size/1e6);
             if(!release.notes.empty())text+=L"\n\n"+release.notes;
             if(alert(ns(name+L" is available"),ns(text),@[ns(c.tr(L"Download update")),atLaunch?@"Later":ns(c.tr(L"Cancel"))])!=NSAlertFirstButtonReturn)return;
             auto app=NSBundle.mainBundle.bundlePath;
             // macOS runs a freshly downloaded app from a hidden read-only place.
             require([app.lastPathComponent.pathExtension isEqual:@"app"] && ![app containsString:@"/AppTranslocation/"],
-                    L"Please move INT RELAY to your Applications folder before updating.");
+                    L"Please move INTMON to your Applications folder before updating.");
             auto stage=std::make_unique<Stage>();
             stage->create(app.stringByDeletingLastPathComponent);
             if(!run(name,release.size,c,[&](Progress& p){download(p,*stage,release);}))return;
-            if(alert(ns(name),ns(c.tr(L"Download verified. Restart INT RELAY to install the update?")),
+            if(alert(ns(name),ns(c.tr(L"Download verified. Restart INTMON to install the update?")),
                      @[ns(c.tr(L"Install and restart")),ns(c.tr(L"Cancel"))])!=NSAlertFirstButtonReturn)return;
-            require(IsWindow(host) && PostMessageW(host,WM_CLOSE,0,0),L"Cannot restart. Please quit INT RELAY and try again.");
+            require(IsWindow(host) && PostMessageW(host,WM_CLOSE,0,0),L"Cannot restart. Please quit INTMON and try again.");
             pendingVersion=release.version;
             pending=std::move(stage);
         }catch(const wchar_t* message){
-            MessageBoxW(owner,message,L"INT RELAY",MB_OK|MB_ICONWARNING);
+            MessageBoxW(owner,message,L"INTMON",MB_OK|MB_ICONWARNING);
         }catch(...){
-            MessageBoxW(owner,L"Unable to check for updates.",L"INT RELAY",MB_OK|MB_ICONWARNING);
+            MessageBoxW(owner,L"Unable to check for updates.",L"INTMON",MB_OK|MB_ICONWARNING);
         }
     }
 }
@@ -411,7 +413,7 @@ int finish(int code){
         }catch(const wchar_t* message){
             auto text=wstring(message);
             if(access((folder+"/previous.app").c_str(),F_OK)==0)text+=L"\n\n"+mac::wide(folder);
-            MessageBoxW(nullptr,text.c_str(),L"INT RELAY",MB_OK|MB_ICONWARNING);
+            MessageBoxW(nullptr,text.c_str(),L"INTMON",MB_OK|MB_ICONWARNING);
             if(bundleVersion(@(app.c_str()))==current())launch(app,{},{},options);
             pending.reset();
             return 1;

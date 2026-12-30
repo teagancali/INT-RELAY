@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>INT RELAY</string>
-  <key>CFBundleDisplayName</key><string>INT RELAY</string>
+  <key>CFBundleName</key><string>INTMON</string>
+  <key>CFBundleDisplayName</key><string>INTMON</string>
   <key>CFBundleIdentifier</key><string>io.github.teagancali.int-relay</string>
-  <key>CFBundleExecutable</key><string>INT RELAY</string>
+  <key>CFBundleExecutable</key><string>INTMON</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0</string>
   <key>CFBundleVersion</key><string>0</string>
-  <key>CFBundleIconFile</key><string>INT RELAY.icns</string>
+  <key>CFBundleIconFile</key><string>INTMON.icns</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.news</string>
   <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Teagan Cali. Built on NORAD@home by Chris Toumanian. MIT License.</string>

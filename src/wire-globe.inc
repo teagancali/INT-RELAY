@@ -196,7 +196,11 @@ void Wire::globeView(const RECT& all,const Config& c){
         text(small,note.text,x+px(9),y-px(14),px(220),px(16),RGB(96,205,255));
         GdiFlush();
     }
-    text(title,L"INT RELAY  ·  WORLD",all.left+px(14),all.top+px(10),px(320),px(28),bright);
+    text(title,L"INT",all.left+px(14),all.top+px(10),px(320),px(28),bright);
+    SIZE before{};SelectObject(page,title);GetTextExtentPoint32W(page,L"INT",3,&before);
+    text(title,L"MON",all.left+px(14)+before.cx,all.top+px(10),px(120),px(28),brandCyan);
+    GetTextExtentPoint32W(page,L"INTMON",6,&before);
+    text(title,L"  ·  WORLD",all.left+px(14)+before.cx,all.top+px(10),px(220),px(28),bright);
     wstring key=format(L"AMBER PLANES: %d MILITARY AIRCRAFT REPORTING",int(craft.size()));
     if(jam)key+=L"   ·   RED BARRED CIRCLES: HEAVY GPS JAMMING "+jam->day;
     text(small,key,all.left+px(14),all.top+px(40),w-px(28),px(16),quiet);

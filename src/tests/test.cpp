@@ -228,7 +228,8 @@ static int testSaverSetup(){
     auto folder=settingsPath(false)+format(L".saver setup %lu",GetCurrentProcessId());
     CHECK(CreateDirectoryW(folder.c_str(),nullptr));
     auto setup=SaverSetup::beside(folder+L"\\widget.exe");
-    CHECK(setup.saver==folder+L"\\INT RELAY.scr");
+    CHECK(setup.saver==folder+L"\\widget.scr");
+    CHECK(SaverSetup::beside(L"C:\\a.b\\INT RELAY.exe").saver==L"C:\\a.b\\INT RELAY.scr");
     static wstring requested;
     auto shell=+[](SHELLEXECUTEINFOW* info)->BOOL{
         requested=info->lpFile;

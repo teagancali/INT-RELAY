@@ -1,4 +1,4 @@
-# INT RELAY for Mac
+# INTMON for Mac
 
 The same map, Dashboard, Newswire, widget and screen saver as on Windows, built to run natively on Apple silicon. By Teagan Cali, built on [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) by Chris Toumanian. MIT license.
 
@@ -6,7 +6,7 @@ The same map, Dashboard, Newswire, widget and screen saver as on Windows, built 
 
 ## Install
 
-1. Extract the ZIP and move **INT RELAY.app** to Applications.
+1. Extract the ZIP and move **INTMON.app** to Applications.
 2. Open it. The app has no paid Apple developer signature, so macOS blocks the first try. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. This is needed once.
 3. Pick your home base. A short tour shows you around.
 
@@ -23,7 +23,7 @@ The same map, Dashboard, Newswire, widget and screen saver as on Windows, built 
 
 ## Your files
 
-Everything is in `~/Library/Application Support/INT RELAY/`: settings, layouts, saved data, your own skins in `Skins/` and optional sensor files in `HUD-sources/`. Nothing there is touched by an update.
+Everything is in `~/Library/Application Support/INTMON/`: settings, layouts, saved data, your own skins in `Skins/` and optional sensor files in `HUD-sources/`. Nothing there is touched by an update.
 
 ## Build
 
@@ -31,10 +31,10 @@ Needs only Apple's command line tools (`xcode-select --install`) with the macOS 
 
 ```sh
 bash macos/build.sh
-open "build/mac/INT RELAY.app"
+open "build/mac/INTMON.app"
 ```
 
-`--test` also runs the tests, on temporary settings and without the network. `--zip` also makes `INT-RELAY-<version>-mac.zip` for a release. After a build with `--test`, `build/mac/tests/Contents/MacOS/tests --data <empty folder> --test --restart` tries a complete update with a copy of the app.
+`--test` also runs the tests, on temporary settings and without the network. `--zip` also makes `INTMON-<version>-mac.zip` and `INT-RELAY-<version>-mac.zip` for a release (see [the release notes](../docs/mac-notes.md#updates-and-releases)). After a build with `--test`, `build/mac/tests/Contents/MacOS/tests --data <empty folder> --test --restart` tries a complete update with a copy of the app.
 
 ## How it works
 

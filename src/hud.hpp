@@ -300,6 +300,9 @@ bool parseSkin(const std::string& json,Skin& skin);
 constexpr size_t mapHighlightLimit=8, mapFeedLimit=64;
 constexpr int maxDensity=512, defaultDensity=maxDensity;
 inline constexpr int homeMapMiles=25, detailMapMiles=30;
+// The second half of the name, in the cyan of the icon's radio waves. Night
+// colors keep it darker than the first half.
+inline constexpr COLORREF brandCyan=RGB(86,210,245);
 // Town names show on a close map, and over Israel from much further out, since
 // the whole country fits inside a view that elsewhere would be a region.
 inline bool namesTowns(double lat,double lon,double miles){
@@ -1461,7 +1464,7 @@ struct PlaceSearch {
 struct StartupShortcut {
     wstring path,executable;
     static StartupShortcut currentUser();
-    bool upgradeLegacyLink(const StartupShortcut& previous) const;
+    bool upgradeLegacyLink(const StartupShortcut& previous,const wchar_t* label=L"Evangelion HUD") const;
     bool enabled() const;
     bool setEnabled(bool enable) const;
 };

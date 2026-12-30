@@ -5,7 +5,7 @@
 102 ICON "src/alert-red.ico"
 STRINGTABLE
 BEGIN
-    1 "INT RELAY"
+    1 "INTMON"
 END
 2 RCDATA "src/third_party/picojson-LICENSE.txt"
 3 RCDATA "src/third_party/maps/world.bin"
@@ -37,6 +37,17 @@ FILETYPE 1
 BEGIN
  BLOCK "StringFileInfo"
  BEGIN
+  // Windows shows this table: it comes first under Translation.
+  BLOCK "040904E4"
+  BEGIN
+   VALUE "FileDescription", "INTMON\0"
+   VALUE "FileVersion", APP_VERSION
+   VALUE "ProductName", "INTMON\0"
+   VALUE "ProductVersion", APP_VERSION
+   VALUE "OriginalFilename", "INTMON.exe\0"
+  END
+  // Copies up to 0.8.0, when this was INT RELAY, accept an update only if
+  // these names are here. Do not remove or rename them.
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "INT RELAY\0"
@@ -48,7 +59,7 @@ BEGIN
  END
  BLOCK "VarFileInfo"
  BEGIN
-  VALUE "Translation", 0x0409, 1200
+  VALUE "Translation", 0x0409, 1252, 0x0409, 1200
  END
 END
 

@@ -1,11 +1,13 @@
 <!-- Text for the release page. Put the Windows and the Mac ZIP in the same release, never the Mac one alone. -->
+0.8.0 was published under the old name, INT RELAY.
+
 **Watch alerts, map tools, live prediction odds and optional on-device AI**, for Mac and Windows.
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INT-RELAY-0.8.0-mac.zip` below, open it and drag INT RELAY to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INT-RELAY-0.8.0-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INT-RELAY-0.8.0.zip` below, extract it and open `INT RELAY.exe`. If Windows warns you, click **More info**, then **Run anyway**. Already on 0.6.0 or later? Open Settings and press Update. Your settings and layouts are kept.
+**Windows** (10 and 11): download `INT-RELAY-0.8.0.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**. Already on 0.6.0 or later? Open Settings and press Update. Your settings and layouts are kept.
 
 ## What changed
 

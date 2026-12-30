@@ -861,7 +861,7 @@ static string download(const wchar_t* host,const wstring& path,bool schedule=fal
     return data;
 #else
     using Handle=std::unique_ptr<void,decltype(&WinHttpCloseHandle)>;
-    Handle session(WinHttpOpen(L"INT-RELAY/" APP_VERSION,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0),WinHttpCloseHandle);
+    Handle session(WinHttpOpen(L"INTMON/" APP_VERSION,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0),WinHttpCloseHandle);
     if(!session)return {};
     // Assembling the 100-event global schedule can take tens of seconds.
     // This call runs on the dedicated launch worker, independent of weather.
@@ -880,7 +880,7 @@ static string download(const wchar_t* host,const wstring& path,bool schedule=fal
         DWORD compression=WINHTTP_DECOMPRESSION_FLAG_GZIP;
         WinHttpSetOption(req.get(),WINHTTP_OPTION_DECOMPRESSION,&compression,sizeof(compression));
     }
-    const wchar_t* headers=trains?L"Content-Type: application/json\r\nDigitraffic-User: INT-RELAY\r\n":nullptr;
+    const wchar_t* headers=trains?L"Content-Type: application/json\r\nDigitraffic-User: INTMON\r\n":nullptr;
     DWORD bytes=trains?sizeof(railQuery)-1:0;
     if(!WinHttpSendRequest(req.get(),headers,trains?DWORD(-1):0,trains?const_cast<char*>(railQuery):nullptr,bytes,bytes,0) ||
        !WinHttpReceiveResponse(req.get(),nullptr))return {};

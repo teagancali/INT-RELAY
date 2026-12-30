@@ -71,7 +71,14 @@ static NSString* support(){
     NSFileManager* fs=NSFileManager.defaultManager;
     NSURL* home=[fs URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask
                   appropriateForURL:nil create:YES error:nil];
-    NSString* dir=[home.path stringByAppendingPathComponent:@"INT RELAY"];
+    NSString* dir=[home.path stringByAppendingPathComponent:@"INTMON"];
+    // The app was called INT RELAY. Move its folder over, and leave a link
+    // under the old name so a restored older copy still finds everything.
+    NSString* before=[home.path stringByAppendingPathComponent:@"INT RELAY"];
+    if(![fs fileExistsAtPath:dir] && [fs fileExistsAtPath:before]){
+        if([fs moveItemAtPath:before toPath:dir error:nil])[fs createSymbolicLinkAtPath:before withDestinationPath:@"INTMON" error:nil];
+        else dir=before;
+    }
     [fs createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
     return dir;
 }

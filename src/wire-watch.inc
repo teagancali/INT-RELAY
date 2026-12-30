@@ -64,7 +64,7 @@ bool Wire::watchStep(const Config& c,bool visible){
         if(!raised)return;
         signal=true;
         if(action==PlaySoundTone)sound(3);
-        if(action==ShowPopup)watch::notify(L"INT RELAY: ALERT",format(L"%d %ls",state.count,what.c_str())+
+        if(action==ShowPopup)watch::notify(L"INTMON: ALERT",format(L"%d %ls",state.count,what.c_str())+
                                            (spot.name.empty()?wstring():L" near "+spot.name));
         if(action==ShowOnMap && !spot.name.empty()){jump=spot;jumpWanted=true;}
     };
@@ -124,7 +124,7 @@ void Wire::watchView(const RECT& all,const Config& c){
         static constexpr struct {const wchar_t* name;const wchar_t* short_;const wchar_t* about;} cards[]{
             {L"Ready-made switches",L"Easiest",L"Pick a place and flip on what you care about: military buildup, new airspace restrictions, GPS jamming, internet loss, severe weather, earthquakes, big breaking stories."},
             {L"Fill in a sentence",L"Most control",L"Build your own rules: tell me when tankers within 300 miles of Havana reach 5, then play a sound. Up to eight rules, each with its own place and number."},
-            {L"Watch a place",L"No numbers to pick",L"Choose a city or draw an area on the map. INT RELAY learns what a normal day there looks like, about a week, then tells you when it is busier than usual."}};
+            {L"Watch a place",L"No numbers to pick",L"Choose a city or draw an area on the map. INTMON learns what a normal day there looks like, about a week, then tells you when it is busier than usual."}};
         int x=all.left+gap;
         for(int i=0;i<3;++i){
             const RECT card{x,all.top+gap,x+wide,all.top+gap+px(250)};
@@ -140,7 +140,7 @@ void Wire::watchView(const RECT& all,const Config& c){
             });
             x+=wide+gap;
         }
-        text(prose,L"You can change your mind at any time. Watching happens while INT RELAY is open.",all.left+gap,all.top+px(272),
+        text(prose,L"You can change your mind at any time. Watching happens while INTMON is open.",all.left+gap,all.top+px(272),
              all.right-all.left-2*gap,px(22),quiet);
         return;
     }

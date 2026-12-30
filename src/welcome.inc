@@ -53,7 +53,7 @@ constexpr GuidePage guide[]{
     {L"Make it yours",{
         {L"Settings",L"The third button at the bottom left. Pick your readings, news feeds, units, language and home base."},
         {L"Skins and colors",L"Settings has eight skins for the widget and classic screens, and you can make your own."},
-        {L"Updates",L"INT RELAY looks for a new version when it opens. Settings installs it and keeps your layouts."},
+        {L"Updates",L"INTMON looks for a new version when it opens. Settings installs it and keeps your layouts."},
         {L"Private by design",L"No account. Your choices are saved on this " THIS_COMPUTER L", and data services only receive what they need for nearby results."},
         {L"See this again",L"Quick tour is in the File menu at the top of the window."}}}};
 constexpr int pages=int(std::size(guide));
@@ -195,7 +195,10 @@ struct Welcome {
         if(!tour){
             auto icon=HICON(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(100),IMAGE_ICON,px(56),px(56),LR_SHARED));
             DrawIconEx(dc,px(32),px(26),icon,px(56),px(56),0,nullptr,DI_NORMAL);
-            text(large,fg,L"Welcome to INT RELAY",104,26,444,34);
+            const wchar_t greeting[]=L"Welcome to INT";
+            text(large,fg,greeting,104,26,444,34);
+            SIZE before{};GetTextExtentPoint32W(dc,greeting,int(wcslen(greeting)),&before);
+            text(large,brandCyan,L"MON",104+MulDiv(before.cx,100,std::max(1,px(100))),26,120,34);
             text(ui,muted,L"Live public data on a map, a dashboard and a newswire.",104,60,444,24);
             text(bold,fg,L"Where is your home base?",32,108,516,22);
             text(ui,muted,L"Weather, flights, ships, satellites and local news center on it. You can change it any time in Settings.",32,130,516,42);
@@ -285,7 +288,7 @@ struct Welcome {
         RECT size{0,0,px(580),px(530)};
         AdjustWindowRectExForDpi(&size,style,FALSE,0,dpi);
         int w=size.right-size.left,h=size.bottom-size.top;
-        CreateWindowExW(0,welcomeClass,L"INT RELAY",style,(area.left+area.right-w)/2,(area.top+area.bottom-h)/2,w,h,parent,nullptr,instance,this);
+        CreateWindowExW(0,welcomeClass,L"INTMON",style,(area.left+area.right-w)/2,(area.top+area.bottom-h)/2,w,h,parent,nullptr,instance,this);
         if(!window)return false;
         BOOL dark=TRUE;DwmSetWindowAttribute(window,20,&dark,sizeof dark);
         open=true;

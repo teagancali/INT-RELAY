@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds INT RELAY.app with nothing but Apple's command line tools.
+# Builds INTMON.app with nothing but Apple's command line tools.
 # For Macs with Apple silicon.
 #   macos/build.sh           build the app
 #   macos/build.sh --test    build, then run the tests
@@ -21,7 +21,7 @@ export ARCH_FLAGS="" OBJ=build/mac/obj
 for arch in "${archs[@]}"; do ARCH_FLAGS+=" -arch $arch"; done
 version=$(sed -n 's/^#define APP_VERSION.*"\([0-9.]*\)".*/\1/p' src/version.h)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "No version in src/version.h" >&2; exit 1; }
-name="INT RELAY"
+name="INTMON"
 app="build/mac/$name.app"
 resources="$app/Contents/Resources"
 mkdir -p "$resources" "$app/Contents/MacOS" "$OBJ"
@@ -94,7 +94,17 @@ if $tests; then
     [[ $result = 0 ]] || { echo "The tests failed." >&2; exit 1; }
 fi
 if $zip; then
-    rm -f "build/mac/INT-RELAY-$version-mac.zip"
-    ditto -c -k --norsrc --keepParent "$app" "build/mac/INT-RELAY-$version-mac.zip"
-    (cd build/mac && shasum -a 256 "INT-RELAY-$version-mac.zip" | tee "INT-RELAY-$version-mac.zip.sha256")
+    pack() { # app, ZIP
+        rm -f "build/mac/$2"
+        ditto -c -k --norsrc --keepParent "$1" "build/mac/$2"
+        (cd build/mac && shasum -a 256 "$2" | tee "$2.sha256")
+    }
+    pack "$app" "INTMON-$version-mac.zip"
+    # Copies up to 0.8.0 update only from this ZIP name, holding an app of the
+    # old name. Same program. Attach both ZIPs to every release.
+    legacy=build/mac/legacy; rm -rf "$legacy"; mkdir -p "$legacy"
+    ditto "$app" "$legacy/INT RELAY.app"
+    codesign --verify --strict --all-architectures "$legacy/INT RELAY.app"
+    [[ $(plutil -extract CFBundleIdentifier raw "$legacy/INT RELAY.app/Contents/Info.plist") = io.github.teagancali.int-relay ]]
+    pack "$legacy/INT RELAY.app" "INT-RELAY-$version-mac.zip"
 fi

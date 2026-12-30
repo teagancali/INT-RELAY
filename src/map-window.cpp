@@ -156,7 +156,7 @@ bool MapWindow::open(HWND owner,const Config& config,const RECT& work){
         int y=bounds.top+(restore?std::clamp(px(config.windowTop),0,roomY):roomY/2);
         // WS_CAPTION would add a second set of title controls on first show.
         constexpr DWORD style=WS_CLIPCHILDREN|WS_POPUP|WS_THICKFRAME|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU;
-        if(!CreateWindowExW(WS_EX_APPWINDOW,windowClass,L"INT RELAY",style,
+        if(!CreateWindowExW(WS_EX_APPWINDOW,windowClass,L"INTMON",style,
             x,y,
             w,h,nullptr,nullptr,module,this))return false;
     }
@@ -870,7 +870,7 @@ void MapWindow::popup(int id){
         if(!prefs->widgetOff)add(MapWidget,tr(L"Widget mode"));
         add(MapSaver,tr(L"Screensaver"));
         add(MapTour,L"Quick tour");
-        add(MapAbout,tr(L"About INT RELAY"));
+        add(MapAbout,tr(L"About INTMON"));
         add(CloseMap,tr(L"Close window"),L"Ctrl+W");
         add(MapQuit,tr(L"&Quit"),L"Ctrl+Q");
     }

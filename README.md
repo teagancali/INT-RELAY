@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/images/logo.png" width="128" alt="INT RELAY icon">
+<img src="docs/images/logo.png" width="128" alt="INTMON icon">
 
-# INT RELAY
+# INTMON
 
 **A situation monitoring dashboard for Windows and Mac. The world's live public data on one screen.**
 
@@ -17,6 +17,8 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 **[Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)**
 
+INT RELAY is now called **INTMON**. The 0.8.0 download above still carries the old name: where this page says `INTMON.exe` or `INTMON.app`, that download has `INT RELAY`.
+
 **New in 0.8.0:** watch alerts, map tools, live prediction odds and optional on-device AI. [See what's new](#whats-new)
 
 [Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](docs/CHANGELOG.md)
@@ -25,7 +27,7 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 ![Dashboard on a Mac with news, Deep Space Network, space stations, satellites, air traffic, day and night, orbits and flight restrictions](docs/images/mac-dashboard.png)
 
-INT RELAY is a free, open source program built for optimal passive situation monitoring. Leave it running on a spare monitor or as your screen saver, and see what is happening with a glance. It gathers information that is already public, from flight trackers and weather services to space agencies and news feeds, and keeps it updating in one place. You don't need an account or an API key.
+INTMON is a free, open source program built for optimal passive situation monitoring. Leave it running on a spare monitor or as your screen saver, and see what is happening with a glance. It gathers information that is already public, from flight trackers and weather services to space agencies and news feeds, and keeps it updating in one place. You don't need an account or an API key.
 
 ## What's new
 
@@ -45,16 +47,16 @@ New in 0.8.0, for Mac and Windows.
 
 For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
-1. **[Download INT RELAY for Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)** and open the ZIP.
-2. Drag **INT RELAY** into your **Applications** folder and open it.
+1. **[Download INTMON for Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)** and open the ZIP.
+2. Drag **INTMON** into your **Applications** folder and open it.
 3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 ### Windows
 
 For Windows 10 and 11.
 
-1. **[Download INT RELAY for Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)**, right-click the ZIP and choose **Extract All**.
-2. Open **INT RELAY.exe** in the new folder.
+1. **[Download INTMON for Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)**, right-click the ZIP and choose **Extract All**.
+2. Open **INTMON.exe** in the new folder.
 3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
 
 ### Then
@@ -63,9 +65,9 @@ For Windows 10 and 11.
 
 Type your city or postal code, anywhere in the world, and pick it from the list. A short tour shows you every part of the app while the first data arrives.
 
-**To update,** open Settings and choose the update button. INT RELAY looks for a newer version when it opens, checks that the download is intact, and keeps your settings and layouts. You can turn the check off under **Settings → About**.
+**To update,** open Settings and choose the update button. INTMON looks for a newer version when it opens, checks that the download is intact, and keeps your settings and layouts. You can turn the check off under **Settings → About**.
 
-Windows versions before 0.6.0 have no Update button. Quit the app, then replace `INT RELAY.exe` and `INT RELAY.scr` with the new ones, and leave your other files in place.
+Windows versions before 0.6.0 have no Update button. Quit the app, then replace `INTMON.exe` and `INTMON.scr` with the new ones, and leave your other files in place.
 
 ## Features
 
@@ -128,7 +130,7 @@ The [Mac guide](macos/README.md) lists the few things that differ between Mac an
 
 - **Three ways to set it up.** Flip ready-made switches, write your own rules ("tell me when tankers within 300 miles of a city reach 5"), or pick a place and be told when it is busier than usual.
 - **Alerts** by colour, a two-pip sound, a pop-up with the satellite icon (amber or red) or a jump to the map.
-- It watches while INT RELAY is open. FAA restrictions and weather alerts are United States only, and ships are not included.
+- It watches while INTMON is open. FAA restrictions and weather alerts are United States only, and ships are not included.
 
 ### 🧭 Map tools, GPS jamming and satellite pictures
 
@@ -154,7 +156,7 @@ Your settings are saved on your computer. To get nearby results, the app sends y
 
 ## Good to know
 
-The data comes from free public services, so it can be late, incomplete or briefly missing, and some services limit daily requests. Don't use INT RELAY for navigation, flight planning or emergencies.
+The data comes from free public services, so it can be late, incomplete or briefly missing, and some services limit daily requests. Don't use INTMON for navigation, flight planning or emergencies.
 
 ## Guides
 
@@ -171,13 +173,13 @@ Found a bug or have an idea? [Open an issue](https://github.com/teagancali/INT-R
 
 ## Build it yourself
 
-**Windows:** INT RELAY is written in C++17. Put the `bin` folder of a 64-bit MinGW-w64 POSIX toolchain on PATH, then run:
+**Windows:** INTMON is written in C++17. Put the `bin` folder of a 64-bit MinGW-w64 POSIX toolchain on PATH, then run:
 
 ```powershell
 .\windows\build.ps1 -Test
 ```
 
-The program is written to `dist\INT RELAY.exe`. A copy with the extension `.scr` is the screen saver. Add `-Package` to also make a ZIP with everything needed to run it on another PC.
+The program is written to `dist\INTMON.exe`. A copy with the extension `.scr` is the screen saver. Add `-Package` to also make a ZIP with everything needed to run it on another PC.
 
 **Mac:** with Apple's command line tools (`xcode-select --install`), run:
 
@@ -185,19 +187,19 @@ The program is written to `dist\INT RELAY.exe`. A copy with the extension `.scr`
 bash macos/build.sh --test
 ```
 
-The app is written to `build/mac/INT RELAY.app`. GitHub also [builds and tests both versions](https://github.com/teagancali/INT-RELAY/actions) after every change.
+The app is written to `build/mac/INTMON.app`. GitHub also [builds and tests both versions](https://github.com/teagancali/INT-RELAY/actions) after every change.
 
 ## Where it came from
 
-INT RELAY started from [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) 1.30.0, an open source program by Chris Toumanian (ZIPFX). Much of it has since been rebuilt and expanded by Teagan Cali. It has no connection with the North American Aerospace Defense Command.
+INTMON started from [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) 1.30.0, an open source program by Chris Toumanian (ZIPFX). Much of it has since been rebuilt and expanded by Teagan Cali. It has no connection with the North American Aerospace Defense Command.
 
 ## License
 
-INT RELAY is open source under the [MIT License](LICENSE), like NORAD@home. Use it, change it, share it or sell it, as long as you include the copyright and license notices. The live data belongs to its sources, and some of them set their own terms.
+INTMON is open source under the [MIT License](LICENSE), like NORAD@home. Use it, change it, share it or sell it, as long as you include the copyright and license notices. The live data belongs to its sources, and some of them set their own terms.
 
 ## Sources and credits
 
-INT RELAY depends on the people and organizations who share their data and code. The [reading directory](docs/readings.md) lists sources by category, and the [station catalog notes](src/third_party/stations/README.md) cover the offline data.
+INTMON depends on the people and organizations who share their data and code. The [reading directory](docs/readings.md) lists sources by category, and the [station catalog notes](src/third_party/stations/README.md) cover the offline data.
 
 The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Finance](https://finance.yahoo.com/) and [Coinbase](https://www.coinbase.com/) for prices, [Forex Factory](https://www.forexfactory.com/) for the economic calendar, [IMF PortWatch](https://portwatch.imf.org/) for shipping, the public [Google Trends](https://trends.google.com/trending) feed for trending searches, [adsb.lol](https://www.adsb.lol/) for military aircraft (with [adsb.fi](https://adsb.fi/), for personal non-commercial use, when adsb.lol's daily limit is spent), and the [US State Department](https://travel.state.gov/) and [CISA](https://www.cisa.gov/) for official notices. World flights come from [adsb.lol](https://www.adsb.lol/) and the [OpenSky Network](https://opensky-network.org/). Headlines belong to their publishers.
 

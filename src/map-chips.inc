@@ -55,10 +55,10 @@ void MapWindow::layoutChips(){
 // A small dish and the name in the middle of the title bar, wherever the
 // chips leave room. Same shape as src/tools/make-icon.ps1.
 void MapWindow::drawBrand(HDC dc){
-    const wchar_t name[]=L"INT RELAY";
+    const wchar_t name[]=L"INTMON";
     auto old=SelectObject(dc,normal);
     int spacing=SetTextCharacterExtra(dc,px(2));
-    SIZE size{};GetTextExtentPoint32W(dc,name,9,&size);
+    SIZE size{};GetTextExtentPoint32W(dc,name,6,&size);
     const int mark=px(17),gap=px(8),w=mark+gap+size.cx;
     int x=(width-w)/2,used=view.right;
     for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
@@ -79,7 +79,9 @@ void MapWindow::drawBrand(HDC dc){
             Pen wave(Color(86,210,245),1.9f);wave.SetStartCap(LineCapRound);wave.SetEndCap(LineCapRound);
             for(float r:{4.4f,7.8f})g.DrawArc(&wave,14.6f-r,7.9f-r,2*r,2*r,280.f,70.f);
         }
-        label(dc,normal,name,{x+mark+gap,0,x+w+px(4),top},ink);
+        SIZE first{};GetTextExtentPoint32W(dc,name,3,&first);
+        label(dc,normal,L"INT",{x+mark+gap,0,x+w+px(4),top},ink);
+        label(dc,normal,L"MON",{x+mark+gap+first.cx,0,x+w+px(4),top},brandCyan);
     }
     SetTextCharacterExtra(dc,spacing);SelectObject(dc,old);
 }
@@ -486,7 +488,7 @@ void MapWindow::chipCommand(int command){
         break;
     }
     case ClearDrawings:
-        if(MessageBoxW(window,L"Remove every area and note from the map?",L"INT RELAY",MB_YESNO|MB_ICONWARNING)==IDYES)
+        if(MessageBoxW(window,L"Remove every area and note from the map?",L"INTMON",MB_YESNO|MB_ICONWARNING)==IDYES)
             edit([](Config& c){c.drawings.clear();c.notes.clear();},true);
         break;
     case ToggleMeasure:case ToggleCircle:{

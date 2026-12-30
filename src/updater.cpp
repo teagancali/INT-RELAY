@@ -15,8 +15,8 @@ using Version=std::array<unsigned,3>;
 using Handle=std::unique_ptr<void,decltype(&CloseHandle)>;
 using Internet=std::unique_ptr<void,decltype(&WinHttpCloseHandle)>;
 constexpr DWORD maxPackage=128*1024*1024;
-constexpr wchar_t executable[]=L"INT RELAY.exe";
-constexpr wchar_t saver[]=L"INT RELAY.scr";
+constexpr wchar_t executable[]=L"INTMON.exe";
+constexpr wchar_t saver[]=L"INTMON.scr";
 constexpr wchar_t repo[]=L"/teagancali/INT-RELAY";
 struct Release {
     Version version{};
@@ -41,6 +41,12 @@ wstring parent(const wstring& name){
     return name.substr(0,name.find_last_of(L"\\/")+1);
 }
 wstring label(const Version& v){return format(L"v%u.%u.%u",v[0],v[1],v[2]);}
+// The screen saver sits beside the program under the same name. A copy that
+// was installed as INT RELAY.exe keeps that name through updates.
+wstring saverBeside(const wstring& app){
+    const auto dot=app.find_last_of(L'.');
+    return app.substr(0,dot==wstring::npos || dot<parent(app).size()?app.size():dot)+L".scr";
+}
 
 Version productVersion(const wstring& file){
     DWORD ignored=0,bytes=GetFileVersionInfoSizeW(file.c_str(),&ignored);
@@ -51,11 +57,16 @@ Version productVersion(const wstring& file){
         UINT length=0;void* value=nullptr;
         return VerQueryValueW(info.data(),key,&value,&length)&&length?value:nullptr;
     };
-    auto name=static_cast<const wchar_t*>(field(L"\\StringFileInfo\\040904B0\\OriginalFilename"));
-    auto product=static_cast<const wchar_t*>(field(L"\\StringFileInfo\\040904B0\\ProductName"));
+    // Either name this program has had: INTMON, or INT RELAY up to 0.8.0.
+    auto is=[&](const wchar_t* originalKey,const wchar_t* productKey,const wchar_t* original,const wchar_t* product){
+        auto name=static_cast<const wchar_t*>(field(originalKey));
+        auto made=static_cast<const wchar_t*>(field(productKey));
+        return name && !_wcsicmp(name,original) && made && !wcscmp(made,product);
+    };
+    const bool ours=is(L"\\StringFileInfo\\040904E4\\OriginalFilename",L"\\StringFileInfo\\040904E4\\ProductName",executable,L"INTMON") ||
+                    is(L"\\StringFileInfo\\040904B0\\OriginalFilename",L"\\StringFileInfo\\040904B0\\ProductName",L"INT RELAY.exe",L"INT RELAY");
     auto v=static_cast<const VS_FIXEDFILEINFO*>(field(L"\\"));
-    if(!name || _wcsicmp(name,executable) || !product || wcscmp(product,L"INT RELAY") ||
-       !v || v->dwSignature!=VS_FFI_SIGNATURE || LOWORD(v->dwFileVersionLS))return {};
+    if(!ours || !v || v->dwSignature!=VS_FFI_SIGNATURE || LOWORD(v->dwFileVersionLS))return {};
     return {HIWORD(v->dwFileVersionMS),LOWORD(v->dwFileVersionMS),HIWORD(v->dwFileVersionLS)};
 }
 Version current(){
@@ -64,7 +75,7 @@ Version current(){
 }
 
 Release parseRelease(const string& response){
-    const auto bad=L"GitHub did not return a valid stable INT RELAY release.";
+    const auto bad=L"GitHub did not return a valid stable INTMON release.";
     picojson::value data;
     require(picojson::parse(data,response).empty() && data.is<picojson::object>(),bad);
     auto text=[](const picojson::value& v){return v.is<string>()?v.get<string>():string();};
@@ -85,7 +96,7 @@ Release parseRelease(const string& response){
     }
     require(pos==tag.size() && release.version!=Version{},bad);
     // Rebuilt from the numbers, never taken from the answer.
-    const auto package="INT-RELAY-"+tag.substr(1)+".zip";
+    const auto package="INTMON-"+tag.substr(1)+".zip";
     const auto body=text(data.get("body"));
     if(!body.empty()){
         release.notes.resize(body.size());
@@ -115,7 +126,7 @@ Release parseRelease(const string& response){
 template<class Sink>
 void get(Progress& state,const wchar_t* host,const wstring& resource,DWORD limit,Sink sink){
     auto error=L"Couldn’t reach GitHub. Check your connection and try again.";
-    Internet session(WinHttpOpen(L"INT-RELAY/" APP_VERSION,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0),WinHttpCloseHandle);
+    Internet session(WinHttpOpen(L"INTMON/" APP_VERSION,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0),WinHttpCloseHandle);
     require(session && WinHttpSetTimeouts(session.get(),5000,5000,8000,15000),error);
     Internet connection(WinHttpConnect(session.get(),host,INTERNET_DEFAULT_HTTPS_PORT,0),WinHttpCloseHandle);
     require(bool(connection),error);
@@ -182,7 +193,7 @@ struct Stage {
         require(SUCCEEDED(CoCreateGuid(&guid)) && StringFromGUID2(guid,text,40),L"Cannot create an update folder.");
         id=text;
         auto dir=root+L".relay-update-"+id;
-        require(CreateDirectoryW(dir.c_str(),nullptr),L"Please move INT RELAY to a writable folder before updating.");
+        require(CreateDirectoryW(dir.c_str(),nullptr),L"Please move INTMON to a writable folder before updating.");
         folder=dir+L"\\";
     }
     ~Stage(){
@@ -226,7 +237,7 @@ void unpack(Progress& state,const Stage& stage){
     require(InitializeProcThreadAttributeList(si.lpAttributeList,1,0,&size),error);
     HANDLE pass[]={out.get(),null.get()};
     PROCESS_INFORMATION pi{};
-    wchar_t args[]=L"tar.exe -xOf package.zip \"*/INT RELAY.exe\"";
+    wchar_t args[]=L"tar.exe -xOf package.zip \"*/INTMON.exe\"";
     bool started=UpdateProcThreadAttribute(si.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,pass,sizeof(pass),nullptr,nullptr) &&
         CreateProcessW(tar.c_str(),args,nullptr,nullptr,TRUE,CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT,
                        nullptr,stage.folder.c_str(),&si.StartupInfo,&pi);
@@ -257,7 +268,7 @@ void download(Progress& progress,Stage& stage,const Release& release){
     auto zip=stage.file(L"package.zip");
     Hash hash;
     auto out=createFile(zip);
-    get(progress,L"github.com",repo+wstring(L"/releases/download/")+label(release.version)+L"/INT-RELAY-"+label(release.version).substr(1)+L".zip",
+    get(progress,L"github.com",repo+wstring(L"/releases/download/")+label(release.version)+L"/INTMON-"+label(release.version).substr(1)+L".zip",
         release.size,[&](BYTE* block,DWORD count){
             DWORD wrote=0;
             require(WriteFile(out.get(),block,count,&wrote,nullptr) && wrote==count,L"Cannot save update. Check free space.");
@@ -313,7 +324,7 @@ struct Dialog {
         dialog.dwFlags=TASKDIALOG_FLAGS(TDF_CALLBACK_TIMER|TDF_POSITION_RELATIVE_TO_WINDOW|
                        (total?TDF_SHOW_PROGRESS_BAR:TDF_SHOW_MARQUEE_PROGRESS_BAR));
         dialog.dwCommonButtons=TDCBF_CANCEL_BUTTON;
-        dialog.pszWindowTitle=L"INT RELAY";dialog.pszMainInstruction=title.c_str();
+        dialog.pszWindowTitle=L"INTMON";dialog.pszMainInstruction=title.c_str();
         dialog.pszContent=total?L"0%":L"GitHub  ·  teagancali/INT-RELAY";
         dialog.pfCallback=notify;dialog.lpCallbackData=LONG_PTR(this);
         std::thread thread([&]{
@@ -337,7 +348,7 @@ bool confirm(HWND owner,const wstring& title,const wstring& description,const wc
     dialog.cbSize=sizeof(dialog);dialog.hwndParent=owner;
     dialog.dwFlags=TDF_POSITION_RELATIVE_TO_WINDOW;
     dialog.dwCommonButtons=TDCBF_CANCEL_BUTTON;
-    dialog.pszWindowTitle=L"INT RELAY";
+    dialog.pszWindowTitle=L"INTMON";
     dialog.pszMainInstruction=title.c_str();
     dialog.pszContent=description.c_str();
     if(!notes.empty())dialog.pszExpandedInformation=notes.c_str();
@@ -377,7 +388,7 @@ bool move(const wstring& from,const wstring& to){
 // including our own (now shut down) executable, without a privileged helper.
 template<class Start>
 bool replaceFiles(const Stage& stage,const wstring& app,bool hasSaver,Start start){
-    const auto scr=parent(app)+saver;
+    const auto scr=saverBeside(app);
     struct Swap {wstring live,backup,next;bool saved=false,installed=false;};
     Swap files[]={{app,stage.file(L"previous.exe"),stage.file(L"next.exe")},
                   {scr,stage.file(L"previous.scr"),stage.file(L"next.scr")}};
@@ -461,26 +472,26 @@ void show(HWND owner,HWND host,const Config& c,bool atLaunch){
         if(!Dialog(0,c).run(owner,c.tr(L"Checking for updates…"),[&](Progress& p){release=latest(p);}))return;
         if(release.version<=current()){
             if(atLaunch)return;
-            auto message=L"INT RELAY "+currentVersion()+L"\n\n"+c.tr(L"You’re up to date.");
-            MessageBoxW(owner,message.c_str(),L"INT RELAY",MB_OK|MB_ICONINFORMATION);
+            auto message=L"INTMON "+currentVersion()+L"\n\n"+c.tr(L"You’re up to date.");
+            MessageBoxW(owner,message.c_str(),L"INTMON",MB_OK|MB_ICONINFORMATION);
             return;
         }
-        auto version=L"INT RELAY "+label(release.version)+L" is available";
+        auto version=L"INTMON "+label(release.version)+L" is available";
         if(!confirm(owner,version,L"You have "+currentVersion()+format(L". The download is %.1f MB. Your settings and layouts stay as they are.",release.size/1e6),
                     c.tr(L"Download update"),release.notes,atLaunch))return;
-        version=L"INT RELAY "+label(release.version);
+        version=L"INTMON "+label(release.version);
         auto stage=std::make_unique<Stage>();
         stage->create(parent(path()));
         if(!Dialog(release.size,c).run(owner,version,[&](Progress& p){download(p,*stage,release);}))return;
-        if(!confirm(owner,version,c.tr(L"Download verified. Restart INT RELAY to install the update?"),
+        if(!confirm(owner,version,c.tr(L"Download verified. Restart INTMON to install the update?"),
                     c.tr(L"Install and restart")))return;
         require(IsWindow(host) && PostMessageW(host,WM_CLOSE,0,0),L"Cannot restart. Please open Settings in the desktop app.");
         pendingVersion=release.version;
         pending=std::move(stage);
     }catch(const wchar_t* message){
-        MessageBoxW(owner,message,L"INT RELAY",MB_OK|MB_ICONWARNING);
+        MessageBoxW(owner,message,L"INTMON",MB_OK|MB_ICONWARNING);
     }catch(...){
-        MessageBoxW(owner,L"Unable to check for updates.",L"INT RELAY",MB_OK|MB_ICONWARNING);
+        MessageBoxW(owner,L"Unable to check for updates.",L"INTMON",MB_OK|MB_ICONWARNING);
     }
 }
 
@@ -505,7 +516,7 @@ void restarted(const wchar_t* args){
 
 int finish(int code){
     if(!pending || code)return code;
-    auto app=path(),scr=parent(app)+saver;
+    auto app=path(),scr=saverBeside(app);
     auto next=pending->file(L"next.exe");
     try{
         // Recheck under a write lock after the confirmation dialog.
@@ -516,7 +527,7 @@ int finish(int code){
         bool hasSaver=attr!=INVALID_FILE_ATTRIBUTES;
         if(hasSaver){
             require(!(attr&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)) && productVersion(scr)!=Version{},
-                    L"The existing screen saver is not a INT RELAY program. It has been left alone.");
+                    L"The existing screen saver is not an INTMON program. It has been left alone.");
             require(CopyFileW(next.c_str(),pending->file(L"next.scr").c_str(),TRUE),L"Unable to stage the screen saver.");
         }
         require(replaceFiles(*pending,app,hasSaver,[&]{
@@ -529,7 +540,7 @@ int finish(int code){
         // Name the folder only while it still holds the previous files.
         for(auto name:{L"previous.exe",L"previous.scr"})
             if(GetFileAttributesW(pending->file(name).c_str())!=INVALID_FILE_ATTRIBUTES){text+=L"\n\n"+pending->folder;break;}
-        MessageBoxW(nullptr,text.c_str(),L"INT RELAY",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,text.c_str(),L"INTMON",MB_OK|MB_ICONWARNING);
         if(productVersion(app)==current())launch(app);
         return 1;
     }

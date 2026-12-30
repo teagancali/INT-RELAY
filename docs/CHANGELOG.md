@@ -1,4 +1,6 @@
-# INT RELAY versions
+# INTMON versions
+
+INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
@@ -28,7 +30,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 **New**
 
-- INT RELAY runs on Macs with Apple silicon and macOS 13 or later
+- INTMON runs on Macs with Apple silicon and macOS 13 or later
 - Dashboard panels have a button at the top right that hides or shows the numbers on the side. The View menu does it for all of them, and can close the gaps
 - Map: the panel on the right is now a small box that grows and shrinks with what is in view. Drag its edges, or those of the event history, to make them bigger or smaller
 - The menu on the left can be dragged wider or narrower, keeps its place when you switch something, and has an "All off" button
@@ -50,7 +52,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 **Fixed**
 
 - Windows 10: the info box on the map shows its text
-- Reset panel layout goes back to the arrangement INT RELAY starts with
+- Reset panel layout goes back to the arrangement INTMON starts with
 - The Default layout stays in the title bar after you move a panel and restart
 - Aircraft that send no call sign show a dash or their registration instead of "@@@@@@@@"
 - The Widget, Screen saver and Settings buttons are drawn on the Newswire page too
@@ -66,7 +68,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 - Screen saver settings: pick the style, choose or edit its layout, and turn the clocks or motion off
 - The mirrored reflection under the map and screen saver is gone
 - The desktop widget can show the readings from any saved layout
-- INT RELAY checks GitHub for a newer version when it opens, and the Update button in Settings installs it. Your settings and layouts are kept. You can turn the check off on the About page
+- INTMON checks GitHub for a newer version when it opens, and the Update button in Settings installs it. Your settings and layouts are kept. You can turn the check off on the About page
 
 ## 0.5.1 (2026-12-29)
 
@@ -87,4 +89,4 @@ First numbered version. Built on NORAD@home 1.30.0, with these changes:
 - Lightning, night mode, full view and a true black background
 - A welcome screen that asks for your home base, and a quick tour (File menu)
 - Lower processor use, and the Mac version and original updater removed
-- INT RELAY name and icon, its own version number and an About page
+- INTMON name and icon, its own version number and an About page

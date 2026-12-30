@@ -47,23 +47,27 @@ try {
         & g++ @flags src/tests/desktop.cpp build/desktop.o -static -o build/desktop-test.exe
         if ($LASTEXITCODE) { throw 'Desktop test compilation failed.' }
     }
-    Copy-Item -LiteralPath build/norad-at-home.exe -Destination "dist/INT RELAY.exe" -Force
-    Copy-Item -LiteralPath build/norad-at-home.exe -Destination "build/INT RELAY.scr" -Force
-    Get-Item -LiteralPath "dist/INT RELAY.exe" | Select-Object FullName,Length
+    Copy-Item -LiteralPath build/norad-at-home.exe -Destination "dist/INTMON.exe" -Force
+    Copy-Item -LiteralPath build/norad-at-home.exe -Destination "build/INTMON.scr" -Force
+    Get-Item -LiteralPath "dist/INTMON.exe" | Select-Object FullName,Length
     if ($Package) {
         $version = [regex]::Match((Get-Content -Raw src/version.h), 'APP_VERSION "([^"]+)"').Groups[1].Value
-        $folder = "build/package/INT RELAY $version"
-        if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
-        New-Item -ItemType Directory -Force -Path "$folder/licenses" | Out-Null
-        foreach ($name in 'INT RELAY.exe','INT RELAY.scr') { Copy-Item -LiteralPath "dist/INT RELAY.exe" -Destination "$folder/$name" }
-        Copy-Item -LiteralPath src/Skins -Destination $folder -Recurse
-        Copy-Item -LiteralPath LICENSE,docs/CHANGELOG.md -Destination $folder
         $licenses = @{ Parks='maps/Parks-LICENSE.txt'; SeaRoute='maps/SeaRoute-LICENSE.txt'; astronomy='astronomy/LICENSE'
                        picojson='picojson-LICENSE.txt'; sgp4='sgp4/LICENSE'; sky='sky/LICENSE' }
-        foreach ($name in $licenses.Keys) { Copy-Item -LiteralPath "src/third_party/$($licenses[$name])" -Destination "$folder/licenses/$name.txt" }
-        $zip = "dist/INT-RELAY-$version.zip"
-        Compress-Archive -LiteralPath $folder -DestinationPath $zip -Force
-        Get-Item -LiteralPath $zip | Select-Object FullName,Length
+        # Two ZIPs of the same program. Copies up to 0.8.0 update only from
+        # INT-RELAY-<version>.zip holding "INT RELAY.exe". Attach both to every release.
+        foreach ($kind in @(@{ Zip='INTMON'; Name='INTMON' }, @{ Zip='INT-RELAY'; Name='INT RELAY' })) {
+            $folder = "build/package/$($kind.Zip)/INTMON $version"
+            if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path "$folder/licenses" | Out-Null
+            foreach ($extension in 'exe','scr') { Copy-Item -LiteralPath "dist/INTMON.exe" -Destination "$folder/$($kind.Name).$extension" }
+            Copy-Item -LiteralPath src/Skins -Destination $folder -Recurse
+            Copy-Item -LiteralPath LICENSE,docs/CHANGELOG.md -Destination $folder
+            foreach ($name in $licenses.Keys) { Copy-Item -LiteralPath "src/third_party/$($licenses[$name])" -Destination "$folder/licenses/$name.txt" }
+            $zip = "dist/$($kind.Zip)-$version.zip"
+            Compress-Archive -LiteralPath $folder -DestinationPath $zip -Force
+            Get-Item -LiteralPath $zip | Select-Object FullName,Length
+        }
     }
 } finally {
     Pop-Location

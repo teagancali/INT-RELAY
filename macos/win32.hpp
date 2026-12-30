@@ -1,5 +1,5 @@
 #pragma once
-// The windows, controls and drawing calls that INT RELAY's shared screens use.
+// The windows, controls and drawing calls that INTMON's shared screens use.
 // The Mac side answers them with AppKit, Core Graphics and Core Text, so the
 // screens themselves stay the same code on both systems.
 //

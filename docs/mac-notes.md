@@ -1,4 +1,4 @@
-# Building INT RELAY on a Mac
+# Building INTMON on a Mac
 
 **The Mac version is built.** The [Mac guide](../macos/README.md) says how to build it, how it works and how it differs from Windows. These are the notes it was planned with. The rules on releases below still apply. One thing changed: it is for Apple silicon only.
 
@@ -34,13 +34,13 @@ Requirements: the macOS 15 SDK or newer. The app itself is meant to run on macOS
 
 ## Where things stand
 
-INT RELAY is a Windows program (C++17, Win32, GDI and GDI+). It began as a fork of NORAD@home 1.30.0, which had a Mac app. That Mac code was removed from INT RELAY, but commit `76427f4` in this repository still has all of it:
+INTMON is a Windows program (C++17, Win32, GDI and GDI+). It began as a fork of NORAD@home 1.30.0, which had a Mac app. That Mac code was removed from INTMON, but commit `76427f4` in this repository still has all of it:
 
 - `macos/`: 20 files, about 3,900 lines, with the window, settings, sensors, drawing layer and build script
 - `__APPLE__` sections inside many files in `src/`, which `macos/` depends on
 - `.github/workflows/mac.yml`: builds and tests on GitHub's own Macs
 
-The old Mac app had the map, a simpler "Readings" page, the widget, the full-screen saver and settings. These parts of INT RELAY have never had a Mac version:
+The old Mac app had the map, a simpler "Readings" page, the widget, the full-screen saver and settings. These parts of INTMON have never had a Mac version:
 
 | Part | Windows code |
 | --- | --- |
@@ -68,8 +68,8 @@ open "build/NORAD@home.app"
 ## Then the port
 
 1. **Bring back the Mac folder.** `git checkout 76427f4 -- macos`
-2. **Bring back the `__APPLE__` sections by hand.** Do not check out old copies of `src/`, because that would undo INT RELAY's changes. List them with `git grep -n __APPLE__ 76427f4 -- src`, and compare a file with `git diff 76427f4 -- src/data.cpp`. Keep the Windows side unchanged.
-3. **Rename it.** In `Info.plist` and `build.sh`: name INT RELAY, a new bundle identifier, version from `src/version.h`. Use a new settings folder, `~/Library/Application Support/INT RELAY/`, so an installed NORAD@home is not touched.
+2. **Bring back the `__APPLE__` sections by hand.** Do not check out old copies of `src/`, because that would undo INTMON's changes. List them with `git grep -n __APPLE__ 76427f4 -- src`, and compare a file with `git diff 76427f4 -- src/data.cpp`. Keep the Windows side unchanged.
+3. **Rename it.** In `Info.plist` and `build.sh`: name INTMON, a new bundle identifier, version from `src/version.h`. Use a new settings folder, `~/Library/Application Support/INTMON/`, so an installed NORAD@home is not touched.
 4. **Get it to compile.** `build.sh` lists its source files by name. Files added since then need to be added or given a Mac version.
 5. **Map, welcome screen and About page.** Enough to start testing.
 6. **Dashboard.** `panel-grid.hpp` (where panels go) and `starter-layout.hpp` (the default layout) have no window code and should carry over. `panel-board.hpp` draws and handles the mouse with Win32.
@@ -80,10 +80,19 @@ open "build/NORAD@home.app"
 
 ## Updates and releases
 
-The Windows app asks GitHub for the project's latest release and expects a file named `INT-RELAY-<version>.zip` in it, with the version matching the tag. So:
+The app was renamed from INT RELAY to INTMON after 0.8.0. A release needs four files, all made by the two build scripts, with the version matching the tag:
+
+| File | Who updates from it |
+|---|---|
+| `INTMON-<version>.zip` | INTMON on Windows |
+| `INTMON-<version>-mac.zip` | INTMON on Mac |
+| `INT-RELAY-<version>.zip` | INT RELAY 0.6.0 to 0.8.0 on Windows |
+| `INT-RELAY-<version>-mac.zip` | INT RELAY 0.6.0 to 0.8.0 on Mac |
+
+The two `INT-RELAY` ZIPs hold the same program under the old file names. Keep attaching them for as long as old copies should be able to update. Point the README's download links at the `INTMON` files when the release is out.
 
 - **Never publish a release with only the Mac file.** It would become the latest release, and Windows copies could not update from it.
-- Put both files in one release, and name the Mac one `INT-RELAY-<version>-mac.zip`. The Windows app ignores other names.
+- Put all four in one release. Each app ignores the names it does not expect.
 - To share a Mac test build before then, mark the release as a pre-release. GitHub leaves those out of "latest".
 
 `updater.cpp` is Windows only: WinHTTP, BCrypt, `tar.exe`, task dialogs and swapping two `.exe` files. The version and release checks in `parseRelease` can be shared. A Mac version needs its own download, SHA-256 check and window, and has to replace the whole `.app` folder. Keep these rules:

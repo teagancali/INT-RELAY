@@ -167,11 +167,11 @@ struct App {
         if(saveConfig(path,config)){dirty=false;return;}
         if(!saveFailed){
             saveFailed=true;
-            MessageBoxW(settings.window,config.tr(L"Could not save settings. Changes will last until Quit."),L"INT RELAY",MB_OK|MB_ICONWARNING);
+            MessageBoxW(settings.window,config.tr(L"Could not save settings. Changes will last until Quit."),L"INTMON",MB_OK|MB_ICONWARNING);
         }
     }
     void tip(){
-        auto text=config.tr(L"INT RELAY  ·  Right-click for Settings");
+        auto text=config.tr(L"INTMON  ·  Right-click for Settings");
         if(!wcscmp(tray.szTip,text))return;
         wcscpy_s(tray.szTip,text);
         if(icon)Shell_NotifyIconW(NIM_MODIFY,&tray);
@@ -1008,7 +1008,7 @@ struct App {
     void showCredits(){
         auto module=GetModuleHandleW(nullptr);
         auto res=FindResourceW(module,MAKEINTRESOURCEW(2),RT_RCDATA);
-        wstring credits=L"INT RELAY " APP_VERSION "\n";
+        wstring credits=L"INTMON " APP_VERSION "\n";
         credits+=L"Built on NORAD@home 1.30.0 by Chris Toumanian (ZIPFX). Both are under the MIT license.\n";
         credits+=L"Independent project. No affiliation with or endorsement by NORAD.\n";
         credits+=L"github.com/ChrisToumanian/norad-at-home\n\n";
@@ -1040,7 +1040,7 @@ struct App {
             auto p=static_cast<const char*>(LockResource(LoadResource(module,res)));
             if(p)for(DWORD i=0;i<SizeofResource(module,res);i++)credits.push_back(p[i]);
         }
-        MessageBoxW(settings.window,credits.c_str(),config.tr(L"About INT RELAY"),MB_OK);
+        MessageBoxW(settings.window,credits.c_str(),config.tr(L"About INTMON"),MB_OK);
     }
     void menu(){
         HMENU m=CreatePopupMenu(),corner=CreatePopupMenu();
@@ -1111,11 +1111,11 @@ struct App {
         // Open after the tray menu has released focus and its message loop has unwound.
         if(cmd==SettingsItem || cmd==Notice || cmd==StartSaver || cmd==OpenMap)PostMessageW(host,menuEvent,cmd,0);
         else if(cmd==InstallSaver){
-            wstring question=config.tr(L"Use INT RELAY as your Windows screen saver? Keep this folder in place.");
+            wstring question=config.tr(L"Use INTMON as your Windows screen saver? Keep this folder in place.");
             question+=L"\n\n"+setup.saver;
-            if(MessageBoxW(host,question.c_str(),L"INT RELAY",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES &&
+            if(MessageBoxW(host,question.c_str(),L"INTMON",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES &&
                !setup.install(host))
-                MessageBoxW(host,config.tr(L"Could not open screen saver setup. Extract both programs from the same ZIP and try again."),L"INT RELAY",MB_OK|MB_ICONWARNING);
+                MessageBoxW(host,config.tr(L"Could not open screen saver setup. Extract both programs from the same ZIP and try again."),L"INTMON",MB_OK|MB_ICONWARNING);
         }
         else if(cmd>=10000 && cmd-10000<articles.size())openReport(host,articles[cmd-10000]);
         else if(cmd==Quit)DestroyWindow(host);
@@ -1418,6 +1418,9 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
     const bool configure=a.mode==SaverCommand::Configure;
     if(tray){
         a.setup=SaverSetup::beside(modulePath);
+#ifndef __APPLE__
+        a.setup.refreshFormer();
+#endif
         a.settings.startup=StartupShortcut::currentUser();
     }
     auto local=settingsPath(true);
