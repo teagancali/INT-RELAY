@@ -377,6 +377,9 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
     utc=stamp;config=c;
     log=windowed && !forSearch && c.mapLog?model.session:nullptr;
     wideAir=model.air.feed.wide;
+    gps=c.jammingMap?model.air.feed.gps:nullptr;
+    sky=c.satelliteImage && windowed?nearPicture(utcSeconds(),c.place.lat,c.place.lon,radius):nullptr;
+    jamDay=c.jammingMap?worldJamming(utcSeconds()):nullptr;
     bool wasSolo=singleCategory();
     auto old=std::move(targets);
     auto oldStations=std::move(orbitals);
@@ -487,7 +490,7 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
             bool emergency=code && c.on(AirEmergency);
             if(!c.on(Aircraft) && !emergency)continue;
             Contact p;p.name=flight.call;p.miles=flight.miles;p.bearing=flight.bearing;p.utc=model.air.stamp-std::min<Tick>(model.air.stamp,flight.age);
-            p.glyph=flight.glyph;
+            p.glyph=flight.glyph;p.force=flight.force;
             if(windowed){
                 if(flight.address && flight.address<=0xffffff)p.more(L"ICAO",format(L"%06X",flight.address));
                 p.more(L"Registration",flight.registration);p.more(L"Type code",flight.typeCode);
@@ -501,7 +504,10 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
             if(flight.groundSpeedKt)p.fields.push_back({L"GRND SPEED",std::to_wstring(*flight.groundSpeedKt),L"KT"});
             if(flight.track>=0)p.fields.push_back({L"TRACK",format(L"%03u",unsigned(flight.track+.5)%360),L"°"});
             if(flight.verticalFpm)p.fields.push_back({L"VERT SPEED",format(L"%+d",*flight.verticalFpm),widget?L"FPM":L"FT/MIN"});
-            p.subtitle=flight.description(c,widget && sideWidth<155);p.airPriority=flight.priority;
+            p.subtitle=flight.description(c,widget && sideWidth<155);
+            // The list keeps the plain word. A report names the kind.
+            if(windowed && flight.force!=Force::None && flight.force!=Force::Other)
+                p.more(L"Military type",forceName(flight.force));p.airPriority=flight.priority;
             p.responder=flight.emergencyService() && (freshSignal || (!flight.emergencyCode() && flight.emergency.empty()));
             p.trackId=flight.address;p.speedKt=flight.groundSpeedKt.value_or(-1);
             if(freshSignal && (code || !flight.emergency.empty()))p.cautionUntil=p.utc+120;
@@ -1798,6 +1804,18 @@ Color tint(Metric id,Color hot){
     default:return hot;
     }
 }
+// One color for each kind of military aircraft, kept apart in lightness too.
+Color forceInk(Force force){
+    switch(force){
+    case Force::Tanker:return Color(255,176,46);
+    case Force::Recon:return Color(70,214,232);
+    case Force::Airlift:return Color(183,156,255);
+    case Force::Combat:return Color(255,97,89);
+    case Force::Rotor:return Color(76,213,138);
+    case Force::Trainer:return Color(150,148,154);
+    default:return Color(240,238,242);
+    }
+}
 struct Plot {
     Graphics& g;
     const FullMapView& view;
@@ -1956,9 +1974,42 @@ struct Plot {
             }
         }
     }
+    // Yesterday's picture, bent to fit the map. Worked out again only when the
+    // view or the picture changes, at half size.
+    void satellite(){
+        if(!view.windowed || !view.sky || view.moving)return;
+        const int w=std::max(1,int(width)/2),h=std::max(1,int(height)/2);
+        static vector<uint32_t> held;
+        static std::array<double,7> key{};
+        const std::array<double,7> now{double(view.sky->id),c.place.lat,c.place.lon,double(scale),double(w),double(h),double(cx+cy*10000.)};
+        if(now!=key || held.size()!=size_t(w)*h){
+            key=now;held.assign(size_t(w)*h,0);
+            const auto& sky=*view.sky;
+            constexpr double earth=3958.8,pi=3.14159265358979323846;
+            const double lat0=c.place.lat*pi/180,sin0=std::sin(lat0),cos0=std::cos(lat0);
+            for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+                const double east=(x*2+1-cx)/scale,north=(cy-(y*2+1))/scale,miles=std::hypot(east,north),d=miles/earth;
+                if(d>=pi)continue;
+                const double sd=std::sin(d),cd=std::cos(d),ca=miles>0?north/miles:1,sa=miles>0?east/miles:0;
+                const double s=std::clamp(sin0*cd+cos0*sd*ca,-1.,1.),lat=std::asin(s)*180/pi;
+                double lon=c.place.lon+std::atan2(sa*sd*cos0,cd-sin0*s)*180/pi;
+                lon-=360*std::floor((lon+180)/360);
+                if(lon<sky.west || lon>sky.east || lat<sky.south || lat>sky.north)continue;
+                const int ix=std::min(sky.width-1,int((lon-sky.west)/(sky.east-sky.west)*sky.width));
+                const int iy=std::min(sky.height-1,int((sky.north-lat)/(sky.north-sky.south)*sky.height));
+                const uint32_t rgb=sky.pixels[size_t(iy)*sky.width+ix];
+                // Four fifths, dimmed, so that coastlines and symbols still read.
+                const uint32_t r=((rgb>>16)&255)*150/255,green=((rgb>>8)&255)*150/255,b=(rgb&255)*150/255;
+                held[size_t(y)*w+x]=0xCC000000u|(r<<16)|(green<<8)|b;
+            }
+        }
+        Bitmap picture(w,h,w*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(held.data()));
+        g.DrawImage(&picture,0.f,0.f,float(w*2),float(h*2));
+    }
     void background(){
         // The manual map keeps geographic overlays without the HUD reticle.
         if(scope)return;
+        satellite();
         if(!view.windowed)radarGrid();
         if(!view.moving && !view.routes.empty()){
             Pen cable(layer(Cables,signal,73),1);
@@ -2304,7 +2355,155 @@ struct Plot {
         SolidBrush text(signal);
         g.DrawString(name.c_str(),-1,&font,rect,&fmt,&text);
     }
+    // Under everything that can be clicked. Only places with enough aircraft
+    // are shaded, so bare map means unknown rather than clear.
+    static Color jamInk(double share){return share>.10?Color(255,97,89):share>.02?Color(255,196,64):Color(76,213,138);}
+    void jamShape(const PointF* corner,int count,double share){
+        const Color ink=jamInk(share);
+        SolidBrush fill(dim(ink,share>.10?92:share>.02?66:24));
+        Pen edge(dim(ink,share>.02?170:80),1);
+        g.FillPolygon(&fill,corner,count);g.DrawPolygon(&edge,corner,count);
+    }
+    void interference(){
+        if(!c.jammingMap)return;
+        // The world file first, so live cells nearby lie on top of it.
+        if(view.jamDay)for(const auto& cell:view.jamDay->cells){
+            PointF corner[12];
+            const int count=int(std::min<size_t>(cell.ring.size(),12));
+            float west=0,east=0,north=0,south=0;
+            for(int k=0;k<count;++k){
+                const auto [lat,lon]=cell.ring[k];
+                const double d=distanceMiles(c.place.lat,c.place.lon,lat,lon),a=bearingTo(c.place,lat,lon)*deg;
+                corner[k]=PointF(cx+float(d*sin(a))*scale,cy-float(d*cos(a))*scale);
+                if(!k){west=east=corner[0].X;north=south=corner[0].Y;}
+                west=std::min(west,corner[k].X);east=std::max(east,corner[k].X);
+                north=std::min(north,corner[k].Y);south=std::max(south,corner[k].Y);
+            }
+            // Off the map, or torn across the far side of the world.
+            if(east<0 || west>width || south<0 || north>height || east-west>width*.5f || south-north>height*.5f)continue;
+            // Zoomed far out a cell is smaller than a dot; still show it.
+            if(east-west<3*u){
+                SolidBrush dot(dim(jamInk(cell.share),215));
+                g.FillRectangle(&dot,(west+east)/2-1.5f*u,(north+south)/2-1.5f*u,3*u,3*u);
+            }else jamShape(corner,count,cell.share);
+        }
+        int shaded=0;
+        if(view.gps)for(const auto& cell:*view.gps){
+            if(!cell.enough())continue;
+            PointF corner[4];
+            for(int k=0;k<4;++k){
+                const double lat=cell.lat+(k/2?GpsCell::size:0),lon=cell.lon+(k==1 || k==2?GpsCell::size:0);
+                const double d=distanceMiles(c.place.lat,c.place.lon,lat,lon),a=bearingTo(c.place,lat,lon)*deg;
+                corner[k]=PointF(cx+float(d*sin(a))*scale,cy-float(d*cos(a))*scale);
+            }
+            jamShape(corner,4,cell.share());
+            ++shaded;
+        }
+        wstring note=L"GPS INTERFERENCE  ·  RED OVER 10%  ·  AMBER OVER 2%";
+        if(view.jamDay)note+=L"  ·  WORLD: "+view.jamDay->day+L" (UTC)";
+        if(shaded)note+=L"  ·  LIVE: AIRCRAFT IN VIEW";
+        else if(!view.jamDay)note+=L"  ·  WAITING FOR DATA";
+        label(note,12*u,height-40*u,width-24*u,10*u,paper,false,true);
+    }
+    PointF onMap(double lat,double lon)const{
+        const double d=distanceMiles(c.place.lat,c.place.lon,lat,lon),a=bearingTo(c.place,lat,lon)*deg;
+        return PointF(cx+float(d*sin(a))*scale,cy-float(d*cos(a))*scale);
+    }
+    // Areas and notes people put on the map themselves.
+    void drawings(){
+        if(!view.windowed)return;
+        const Color ink(96,205,255);
+        for(const auto& area:c.drawings){
+            vector<PointF> at;
+            float x=0,y=0;
+            for(const auto& [lat,lon]:area.points){
+                at.push_back(onMap(lat,lon));x+=at.back().X;y+=at.back().Y;
+            }
+            if(at.size()<3)continue;
+            SolidBrush fill(dim(ink,22));g.FillPolygon(&fill,at.data(),int(at.size()));
+            Pen edge(dim(ink,190),1.4f*u);edge.SetDashStyle(DashStyleDash);
+            g.DrawPolygon(&edge,at.data(),int(at.size()));
+            label(area.name,x/at.size()-60*u,y/at.size(),120*u,10*u,ink,true,true);
+        }
+        for(const auto& note:c.notes){
+            const auto at=onMap(note.lat,note.lon);
+            if(at.X<0 || at.X>width || at.Y<0 || at.Y>height)continue;
+            const Color mark(255,214,102);
+            PointF diamond[]={{at.X,at.Y-5*u},{at.X+5*u,at.Y},{at.X,at.Y+5*u},{at.X-5*u,at.Y}};
+            SolidBrush fill(mark);g.FillPolygon(&fill,diamond,4);
+            box(at.X+7*u,at.Y-8*u,std::min(220.f*u,(float(note.text.size())*6.2f+12)*u),16*u,Color(225,2,15,22));
+            label(note.text,at.X+11*u,at.Y,214*u,10*u,mark,false,true);
+        }
+        const auto& manual=view.manual;
+        if(!manual.drawing && !manual.noting)return;
+        for(size_t i=0;i<manual.shape.size();++i){
+            const auto at=onMap(manual.shape[i].lat,manual.shape[i].lon);
+            circle(at.X,at.Y,(i?3.f:5.f)*u,ink,1.6f*u);
+            if(i){const auto from=onMap(manual.shape[i-1].lat,manual.shape[i-1].lon);line(from.X,from.Y,at.X,at.Y,ink,1.8f*u);}
+        }
+        label(manual.noting?wstring(L"NOTE  ·  CLICK WHERE IT BELONGS  ·  ESC TO CANCEL"):
+              manual.shape.size()<3?wstring(L"DRAW AN AREA  ·  CLICK THREE OR MORE CORNERS  ·  ESC TO CANCEL"):
+              wstring(L"DRAW AN AREA  ·  CLICK THE FIRST CORNER OR PRESS RETURN TO FINISH"),
+              12*u,height-54*u,width-24*u,10*u,ink,false,true);
+    }
+    // A circle of true ground distance around the first click.
+    void radius(const vector<PointF>& at,const Color& ink){
+        const auto& points=view.manual.measure;
+        const wchar_t* hint=points.empty()?L"CIRCLE  ·  CLICK THE CENTER  ·  ESC TO FINISH":
+            points.size()<2?L"CIRCLE  ·  MOVE OUT AND CLICK THE EDGE  ·  ESC TO FINISH":L"CIRCLE  ·  CLICK FOR A NEW ONE  ·  ESC TO FINISH";
+        label(hint,12*u,height-54*u,width-24*u,10*u,ink,false,true);
+        if(points.empty())return;
+        circle(at[0].X,at[0].Y,3.5f*u,ink,1.6f*u);
+        if(points.size()<2 && !view.manual.reaching)return;
+        const Place from=points[0],to=points.size()>1?points[1]:view.manual.reach;
+        const double miles=distanceMiles(from.lat,from.lon,to.lat,to.lon),far=miles/3958.761;
+        if(miles<=0)return;
+        PointF last,edge;
+        for(int i=0;i<=90;++i){
+            const double turn=i*4*deg,lat=from.lat*deg;
+            const double y=asin(sin(lat)*cos(far)+cos(lat)*sin(far)*cos(turn));
+            const double x=from.lon*deg+atan2(sin(turn)*sin(far)*cos(lat),cos(far)-sin(lat)*sin(y));
+            Place rim=from;rim.lat=y/deg;rim.lon=x/deg;
+            const double d=distanceMiles(c.place.lat,c.place.lon,rim.lat,rim.lon),a=bearingTo(c.place,rim.lat,rim.lon)*deg;
+            const PointF next(cx+float(d*sin(a))*scale,cy-float(d*cos(a))*scale);
+            if(i)line(last.X,last.Y,next.X,next.Y,ink,1.8f*u);
+            last=next;
+        }
+        const double d=distanceMiles(c.place.lat,c.place.lon,to.lat,to.lon),a=bearingTo(c.place,to.lat,to.lon)*deg;
+        edge={cx+float(d*sin(a))*scale,cy-float(d*cos(a))*scale};
+        line(at[0].X,at[0].Y,edge.X,edge.Y,ink,1.2f*u);
+        circle(edge.X,edge.Y,3.5f*u,ink,1.6f*u);
+        box(edge.X+4*u,edge.Y-17*u,158*u,15*u,Color(228,2,15,22));
+        label(format(L"%.1f mi  ·  %.1f nm radius",miles,miles/1.150779448),edge.X+8*u,edge.Y-6*u,154*u,10*u,ink,false,true);
+    }
+    void measurement(){
+        if(!view.windowed || !view.manual.measuring)return;
+        vector<PointF> at;
+        for(const auto& p:view.manual.measure){
+            const double d=distanceMiles(c.place.lat,c.place.lon,p.lat,p.lon),a=bearingTo(c.place,p.lat,p.lon)*deg;
+            at.emplace_back(cx+float(d*sin(a))*scale,cy-float(d*cos(a))*scale);
+        }
+        const Color ink(255,196,64);
+        if(view.manual.radial){radius(at,ink);return;}
+        double total=0;
+        for(size_t i=0;i<at.size();++i){
+            circle(at[i].X,at[i].Y,3.5f*u,ink,1.6f*u);
+            if(!i)continue;
+            const auto &from=view.manual.measure[i-1],&to=view.manual.measure[i];
+            const double leg=distanceMiles(from.lat,from.lon,to.lat,to.lon);
+            total+=leg;
+            line(at[i-1].X,at[i-1].Y,at[i].X,at[i].Y,ink,1.8f*u);
+            const float x=(at[i-1].X+at[i].X)/2,y=(at[i-1].Y+at[i].Y)/2;
+            box(x-4*u,y-17*u,126*u,15*u,Color(228,2,15,22));
+            label(format(L"%.0f mi · %.0f nm · %03.0f°",leg,leg/1.150779448,bearingTo(from,to.lat,to.lon)),x,y-6*u,122*u,10*u,ink,false,true);
+        }
+        label(at.size()<2?wstring(L"MEASURE  ·  CLICK TWO OR MORE PLACES  ·  ESC TO FINISH"):
+                  format(L"MEASURE  ·  %.0f mi  ·  %.0f nm  ·  ESC TO FINISH",total,total/1.150779448),
+              12*u,height-54*u,width-24*u,10*u,ink,false,true);
+    }
     void contacts(){
+        interference();
+        drawings();
         const auto& points=view.targets;
         auto selected=view.focus;
         const float world=view.worldFade();
@@ -2443,7 +2642,8 @@ struct Plot {
             // A picked category gets all the room it needs first.
             const auto spot=view.windowed?view.manual.spot:Count;
             auto ink=[&](const FullMapView::Target& t){
-                auto color=t.item.responder || t.item.cautionUntil>view.utc?Color(255,73,53):scope?hot:tint(t.type,hot);
+                auto color=t.item.responder || t.item.cautionUntil>view.utc?Color(255,73,53):
+                    t.item.force!=Force::None?forceInk(t.item.force):scope?hot:tint(t.type,hot);
                 return t.cachedPin?dim(color,106):color;
             };
             auto name=[&](Mark& mark){
@@ -2569,7 +2769,7 @@ struct Plot {
             float x=cx+float(t.plotted.east)*scale,y=cy-float(t.plotted.north)*scale;
             circle(x,y,13*u,accent,1.4f*u);
             if(!view.windowed)brackets(x-16*u,y-16*u,32*u,32*u,6*u,1.2f*u,highlight(signal));
-            symbol(t.type,x,y,float(t.plotted.heading),t.item.responder?Color(255,61,51):t.type==Wildfires || t.type==Fires?tint(t.type,hot):highlight(scope?signal:paper),1.26f*u,t.item.glyph);
+            symbol(t.type,x,y,float(t.plotted.heading),t.item.responder?Color(255,61,51):t.item.force!=Force::None?layer(t.type,forceInk(t.item.force)):t.type==Wildfires || t.type==Fires?tint(t.type,hot):highlight(scope?signal:paper),1.26f*u,t.item.glyph);
         }else if(selected<points.size()){
             // A distant subject can be beyond the frame during travel.
             // Point along its bearing without giving it a false map position.
@@ -2787,6 +2987,8 @@ struct Plot {
             addCredit(L"OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors");
         if(c.on(Rail) && finnishRail(c.place))addCredit(L"Fintraffic / digitraffic.fi · CC BY 4.0");
         if(view.wideAir && c.on(Aircraft))addCredit(L"OpenSky Network");
+        if(view.sky)addCredit((L"NASA GIBS / VIIRS "+view.sky->day).c_str());
+        if(view.jamDay)addCredit(L"GPS: adsb.lol / FrontieraWatch (ODbL)");
         if(view.contourView.source)addCredit(L"Mapzen Terrain");
         if(view.cloudOpacity()>0)addCredit(L"Open-Meteo");
         if(!view.radar.empty() && view.radarRange>0)addCredit(L"RainViewer");
@@ -3116,7 +3318,7 @@ struct Plot {
             wakes();
             g.Flush(FlushIntentionSync);
             raster={pixels+size_t(view.top)*view.width+view.left,view.width,view.mapWidth,view.mapHeight};
-            contacts();
+            contacts();measurement();
             raster={};
             if(view.windowed)commentCards(now);
         }

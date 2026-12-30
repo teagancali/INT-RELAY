@@ -99,6 +99,105 @@ std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens){
     }
     return out;
 }
+vector<WireNotice> readAirports(const std::string& xml,Tick utc){
+    using namespace reports;
+    vector<WireNotice> out;
+    auto field=[&](size_t from,size_t to,const char* tag){
+        const auto open="<"+string(tag)+">",close="</"+string(tag)+">";
+        auto a=xml.find(open,from);
+        if(a==string::npos || a>=to)return wstring{};
+        a+=open.size();
+        auto b=xml.find(close,a);
+        return b==string::npos || b>to?wstring{}:fromBytes(xml.substr(a,b-a));
+    };
+    // Delay programs and ground stops. Airspace flow programs name no airport, and
+    // the "closures" list is mostly partial restrictions, so both are left out.
+    for(auto [tag,what]:{std::pair{"Program",L"ground stop"},{"Ground_Delay",L"ground delay"}}){
+        const auto open="<"+string(tag)+">",close="</"+string(tag)+">";
+        for(size_t at=xml.find(open);at!=string::npos && out.size()<3;at=xml.find(open,at+open.size())){
+            const auto end=xml.find(close,at);
+            if(end==string::npos)break;
+            const auto airport=field(at,end,"ARPT"),reason=field(at,end,"Reason"),average=field(at,end,"Avg");
+            if(airport.size()<3 || airport.size()>4)continue;
+            auto name=airport+L" "+what;
+            if(!average.empty())name+=L", "+average+L" average";
+            else if(!reason.empty())name+=L" · "+reason;
+            out.push_back({utc,false,0,clean(name,110),L"https://nasstatus.faa.gov/",L"AIRPORT"});
+        }
+    }
+    return out;
+}
+vector<WireNotice> readStorms(const std::string& body,Tick utc){
+    using namespace reports;
+    vector<WireNotice> out;
+    const auto root=json(body);
+    for(auto& storm:arr(at(root,"activeStorms"))){
+        const auto name=str(storm,"name");
+        if(name.empty())continue;
+        const auto stamp=instant(str(storm,"lastUpdate"));
+        auto line=str(storm,"classification")+L" "+name;
+        if(auto wind=str(storm,"intensity");!wind.empty())line+=L" · "+wind+L" kt";
+        out.push_back({stamp?stamp:utc,false,0,clean(line,90),L"https://www.nhc.noaa.gov/",L"STORM"});
+    }
+    return out;
+}
+vector<WireNotice> readOutbreaks(const std::string& body,Tick utc){
+    using namespace reports;
+    vector<WireNotice> out;
+    const auto root=json(body);
+    for(auto& item:arr(at(root,"value"))){
+        const auto name=str(item,"Title"),path=str(item,"ItemDefaultUrl");
+        const auto stamp=instant(str(item,"PublicationDate"));
+        if(name.empty() || path.size()<2 || path[0]!=L'/' || !stamp || stamp+45*86400<utc || stamp>utc+86400)continue;
+        out.push_back({stamp,false,0,clean(name,110),L"https://www.who.int/emergencies/disease-outbreak-news/item"+path,L"OUTBREAK"});
+    }
+    return out;
+}
+vector<WireNotice> readRoutes(const std::string& body,const wstring& country,const wstring& code,Tick utc){
+    using namespace reports;
+    const auto root=json(body);
+    vector<double> days;
+    for(auto& day:arr(at(at(root,"data"),"stats"))){
+        const auto routes=num(day,"v4_prefixes_ris",-1);
+        if(routes>=0)days.push_back(routes);
+    }
+    if(days.size()<5)return {};
+    const double now=days.back();
+    days.pop_back();
+    std::nth_element(days.begin(),days.begin()+days.size()/2,days.end());
+    const double usual=days[days.size()/2];
+    if(usual<20 || now>usual*.9)return {};
+    return {{utc,false,0,format(L"%ls internet routes down %.0f%% on the week",country.c_str(),100*(1-now/usual)),
+        L"https://stat.ripe.net/"+code,L"INTERNET"}};
+}
+// New OFAC actions, as the Federal Register prints them.
+vector<WireNotice> readSanctions(const std::string& body){
+    using namespace reports;
+    const auto root=json(body);
+    vector<WireNotice> out;
+    for(auto& row:arr(at(root,"results"))){
+        const auto day=str(row,"publication_date"),title=clean(str(row,"title"),140),link=str(row,"html_url");
+        const auto when=instant(day+L"T12:00:00Z");
+        if(!when || title.empty() || link.rfind(L"https://www.federalregister.gov/",0)!=0)continue;
+        out.push_back({when,false,0,L"Treasury: "+title,link,L"SANCTIONS"});
+        if(out.size()==5)break;
+    }
+    return out;
+}
+// OONI volunteers test which websites a country's networks block. "Confirmed"
+// means a known block page was seen; anything merely odd is not counted.
+vector<WireNotice> readCensorship(const std::string& body,const wstring& country,const wstring& code,Tick utc){
+    using namespace reports;
+    const auto root=json(body);
+    double tests=0,blocked=0;
+    for(auto& row:arr(at(root,"result"))){
+        tests+=std::max(0.,num(row,"measurement_count",0));
+        blocked+=std::max(0.,num(row,"confirmed_count",0));
+    }
+    if(tests<500 || blocked>tests || blocked<tests*.02)return {};
+    return {{utc,false,0,format(L"%ls: %.0f%% of website tests confirmed blocked this week",country.c_str(),100*blocked/tests),
+        L"https://explorer.ooni.org/country/"+code,L"CENSORSHIP"}};
+}
 WireAgenda fetchAgenda(){
     using namespace reports;
     WireAgenda out;
@@ -158,6 +257,37 @@ WireAgenda fetchAgenda(){
             at=next;
         }
     }
+    auto add=[&](vector<WireNotice> more){
+        for(auto& n:more)if(reportUrl(n.link))out.notices.push_back(std::move(n));
+    };
+    add(readAirports(downloadFeed(L"nasstatus.faa.gov",L"/api/airport-status-information"),utc));
+    add(readStorms(downloadFeed(L"www.nhc.noaa.gov",L"/CurrentStorms.json"),utc));
+    add(readOutbreaks(downloadFeed(L"www.who.int",
+        L"/api/news/diseaseoutbreaknews?$orderby=PublicationDate%20desc&$top=8&$select=Title,PublicationDate,ItemDefaultUrl"),utc));
+    // Ten days of daily counts is a few kilobytes. Without a start it is megabytes.
+    for(auto [code,country]:{std::pair{L"cu",L"Cuba"},{L"ir",L"Iran"},{L"ua",L"Ukraine"},{L"ru",L"Russia"},
+            {L"tw",L"Taiwan"},{L"sd",L"Sudan"},{L"ve",L"Venezuela"}})
+        add(readRoutes(downloadFeed(L"stat.ripe.net",format(L"/data/country-resource-stats/data.json?resource=%ls&resolution=1d&starttime=%llu",
+            code,(unsigned long long)(utc-11644473600ull-864000))),country,code,utc));
+    add(readSanctions(downloadFeed(L"www.federalregister.gov",
+        L"/api/v1/documents.json?conditions%5Bagencies%5D%5B%5D=foreign-assets-control-office&order=newest&per_page=5"
+        L"&fields%5B%5D=title&fields%5B%5D=publication_date&fields%5B%5D=html_url")));
+    {
+        const time_t end=time_t(utc-11644473600ull),start=end-7*86400;
+        auto date=[](time_t t){
+            std::tm day{};
+#ifdef __APPLE__
+            gmtime_r(&t,&day);
+#else
+            gmtime_s(&day,&t);
+#endif
+            return format(L"%04d-%02d-%02d",day.tm_year+1900,day.tm_mon+1,day.tm_mday);
+        };
+        for(auto [code,country]:{std::pair{L"IR",L"Iran"},{L"CN",L"China"},{L"RU",L"Russia"},{L"CU",L"Cuba"},
+                {L"VE",L"Venezuela"},{L"SD",L"Sudan"}})
+            add(readCensorship(downloadFeed(L"api.ooni.io",format(L"/api/v1/aggregation?probe_cc=%ls&test_name=web_connectivity&since=%ls&until=%ls&axis_x=probe_cc",
+                code,date(start).c_str(),date(end).c_str())),country,code,utc));
+    }
     std::stable_sort(out.notices.begin(),out.notices.end(),[](auto& a,auto& b){return a.utc>b.utc;});
     return out;
 }
@@ -199,7 +329,12 @@ vector<WireGate> fetchGates(){
 vector<WireCraft> fetchMilitary(){
     using namespace reports;
     vector<WireCraft> out;
-    auto root=json(downloadFeed(L"api.adsb.lol",L"/v2/mil"));
+    // adsb.lol allows so many requests a day. Past that, adsb.fi answers the same way.
+    std::string reply;bool backup=false;
+    try{reply=downloadFeed(L"api.adsb.lol",L"/v2/mil");auto first=json(reply);if(arr(at(first,"ac")).empty())reply.clear();}
+    catch(...){reply.clear();}
+    if(reply.empty()){reply=downloadFeed(L"opendata.adsb.fi",L"/api/v2/mil");backup=true;}
+    auto root=json(reply);
     for(auto& row:arr(at(root,"ac"))){
         WireCraft a;
         a.lat=num(row,"lat",999);a.lon=num(row,"lon",999);
@@ -211,6 +346,7 @@ vector<WireCraft> fetchMilitary(){
         auto height=num(row,"alt_baro",0),speed=num(row,"gs",0);
         if(height>0 && height<100000)a.feet=int(height);
         if(speed>0 && speed<3000)a.knots=int(speed);
+        a.backup=backup;
         out.push_back(std::move(a));
     }
     return out;

@@ -29,21 +29,42 @@ void MapWindow::showNews(bool on){
 }
 void MapWindow::drawWire(){
     if(!news || !window || IsIconic(window))return;
+    wireDirty=false;
     if(HDC dc=GetDC(window)){
         wire->render(dc,area.right-area.left,area.bottom-area.top,dpi,*prefs);
         ReleaseDC(window,dc);
     }
     InvalidateRect(window,&area,FALSE);
-    if(prefs->animate && wire->moving())SetTimer(window,StripTimer,30,nullptr);
+    if(prefs->animate && (wire->moving() || wire->view==Wire::GlobeView))SetTimer(window,StripTimer,16,nullptr);
     else KillTimer(window,StripTimer);
+}
+void MapWindow::drawSoon(){
+    if(wireDirty || !news || !window)return;
+    wireDirty=true;
+    SetTimer(window,StripTimer,16,nullptr);
 }
 // Feeds keep coming in on the other pages too, only less often, so that the
 // page is already full when it opens.
 void MapWindow::tickWire(){
     if(!wire || !prefs)return;
+    // The Analysis button comes and goes with the model.
+    if(const bool now=analysisShown();now!=hadAnalysis){
+        hadAnalysis=now;
+        layoutChips(); // The AI switch comes and goes with the model too.
+        RECT r{0,0,side,first};InvalidateRect(window,&r,FALSE);
+    }
     const bool visible=news && !IsIconic(window);
     const auto count=wire->sources.size();
     const bool changed=wire->step(*prefs,visible);
+    if(wire->change){edit(std::move(wire->change),false);wire->change=nullptr;}
+    if(std::exchange(wire->signal,false))PostMessageW(host,mapEvent,WatchSignal,0);
+    if(std::exchange(wire->jumpWanted,false)){
+        const auto spot=wire->jump;
+        act(MapPage);
+        const Place to{spot.name,spot.lat,spot.lon};
+        fly(to,200,to);
+        return;
+    }
     if(!visible)return;
     if(count!=wire->sources.size())layout();
     if(changed && !collapsed){RECT r{0,first,side,last};InvalidateRect(window,&r,FALSE);}
@@ -57,7 +78,33 @@ void MapWindow::tickWire(){
 }
 void MapWindow::tickStrips(){
     if(!news || IsIconic(window)){KillTimer(window,StripTimer);return;}
+    if(wireDirty){drawWire();return;}
+    // The globe turns sixty times a second.
+    static ULONGLONG turned=0;
+    if(wire->view==Wire::GlobeView && GetTickCount64()-turned>=15){
+        turned=GetTickCount64();
+        wire->spin(*prefs);
+        InvalidateRect(window,&area,FALSE);return;
+    }
+    // The featured odds move about twenty-five times a second.
+    static ULONGLONG beaten=0;
+    if(prefs->animate && GetTickCount64()-beaten>=40 && wire->pulse(*prefs)){
+        beaten=GetTickCount64();
+        RECT r=wire->featureRect;OffsetRect(&r,area.left,area.top);InvalidateRect(window,&r,FALSE);
+    }
     for(RECT r:{wire->tape,wire->crawl}){OffsetRect(&r,area.left,area.top);InvalidateRect(window,&r,FALSE);}
+}
+// The list a watch setting offers, where the click was.
+void MapWindow::wireMenu(){
+    const auto names=std::move(wire->menu);wire->menu.clear();
+    const auto pick=std::move(wire->picked);
+    HMENU list=CreatePopupMenu();
+    if(!list)return;
+    for(size_t i=0;i<names.size();++i)AppendMenuW(list,MF_STRING,UINT_PTR(i+1),names[i].c_str());
+    POINT at{};GetCursorPos(&at);
+    const int chosen=TrackPopupMenu(list,TPM_RETURNCMD,at.x,at.y,0,window,nullptr);
+    DestroyMenu(list);
+    if(chosen>0 && size_t(chosen)<=names.size() && pick)pick(chosen-1);
 }
 void MapWindow::pages(HDC dc){
     auto page=[&](int id,int y,const wchar_t* glyph,const wchar_t* name,bool active){
@@ -67,10 +114,20 @@ void MapWindow::pages(HDC dc){
         r.left=px(46);r.right-=px(10);
         label(dc,active?bold:normal,name,r,active?ink:text);
     };
-    page(MapPage,listed-px(108),L"\ue774",tr(L"Map"),!readings && focus==Count);
-    page(ReadingsPage,listed-px(72),L"\ue9d2",tr(L"Dashboard"),readings && !news);
-    page(NewsPage,listed-px(36),L"\ue12a",L"Newswire",news);
+    page(MapPage,listed-px(144),L"\ue774",tr(L"Map"),!readings && focus==Count);
+    page(ReadingsPage,listed-px(108),L"\ue9d2",tr(L"Dashboard"),readings && !news);
+    page(NewsPage,listed-px(72),L"\ue12a",L"Newswire",news && wire->view==Wire::NewsView);
+    // Watch and Analysis share a row. Analysis needs the AI model.
+    const bool both=analysisShown();
+    auto half=[&](int id,int left,int right,const wchar_t* name,bool active){
+        RECT r{left,listed-px(36),right,listed-px(2)};
+        if(active || hover==id || cursor==id)pill(dc,r,px(8),active?selected:over);
+        label(dc,active?bold:normal,name,r,active?ink:text,DT_CENTER);
+    };
+    half(WatchPage,px(8),both?side/2-px(2):side-px(10),L"Watch",news && wire->view==Wire::WatchView);
+    if(both)half(AnalysisPage,side/2+px(2),side-px(10),L"Analysis",news && wire->view==Wire::AnalysisView);
 }
+bool MapWindow::analysisShown() const{return prefs && ai::installed();}
 int MapWindow::wireRow(POINT p) const{
     if(p.x<0 || p.x>=side || p.y<first || p.y>=last)return -1;
     int y=first-offset,topic=-1;
@@ -85,6 +142,7 @@ int MapWindow::wireRow(POINT p) const{
 // Every feed with a light: green when it answered, amber while it is being
 // read for the first time, red when it did not answer, gray when it is off.
 void MapWindow::wireRail(HDC dc){
+    if(wire->view!=Wire::NewsView)return; // The feed list belongs to the Newswire.
     auto saved=SaveDC(dc);
     IntersectClipRect(dc,0,first,side,last);
     const auto now=utcSeconds();
@@ -115,4 +173,23 @@ void MapWindow::wireRail(HDC dc){
     }
     RestoreDC(dc,saved);
     if(limit)pill(dc,thumb,px(2),RGB(94,91,96));
+}
+// Also reached from the Watch page, which is why it can leave the Newswire.
+void MapWindow::startDrawing(bool on){
+    if(on && (news || readings))act(MapPage);
+    manual.measuring=manual.noting=false;manual.measure.clear();manual.shape.clear();
+    manual.drawing=on;
+    PostMessageW(host,mapEvent,RedrawMap,0);
+}
+void MapWindow::finishArea(){
+    pendingArea={};
+    for(const auto& p:manual.shape)pendingArea.points.push_back({float(p.lat),float(p.lon)});
+    int n=1;
+    auto taken=[&](const wstring& name){
+        return std::any_of(prefs->drawings.begin(),prefs->drawings.end(),[&](const auto& a){return a.name==name;});
+    };
+    while(taken(format(L"Area %d",n)))++n;
+    pendingArea.name=format(L"Area %d",n);
+    manual.shape.clear();manual.drawing=false;
+    beginNaming(NewArea,pendingArea.name,L"Name this area");
 }

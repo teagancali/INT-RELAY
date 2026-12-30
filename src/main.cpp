@@ -5,6 +5,7 @@
 #include "desktop-links.hpp"
 #include "screensaver.hpp"
 #include "map-window.hpp"
+#include "watch.hpp"
 #include "windows-saver.hpp"
 #include <objidl.h>
 #include <gdiplus.h>
@@ -1256,6 +1257,24 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         case RetryFeed:
             if(lp>=0 && lp<EndMetric){a.board.retry(Metric(lp));a.update();}
             break;
+        case WatchSignal:{
+            const auto level=watch::shownLevel();
+            const int picture=level==watch::Level::Alert?102:level==watch::Level::HeadsUp?101:100;
+            if(!a.icon)break;
+            auto note=a.tray;
+            note.hIcon=LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(picture));
+            if(const auto pop=watch::takeNotice()){
+                note.uFlags|=NIF_INFO;
+                wcsncpy(note.szInfoTitle,pop->title.c_str(),std::size(note.szInfoTitle)-1);
+                wcsncpy(note.szInfo,pop->text.c_str(),std::size(note.szInfo)-1);
+#ifndef __APPLE__
+                note.dwInfoFlags=NIIF_USER|NIIF_LARGE_ICON;note.hBalloonIcon=note.hIcon;
+#endif
+            }
+            if(note.hIcon)a.tray.hIcon=note.hIcon;
+            Shell_NotifyIconW(NIM_MODIFY,&note);
+            break;
+        }
         case EditConfig:
             a.monitor.applyEdit(a.config);
             a.dirty=true;SetTimer(hwnd,SaveSoon,400,nullptr);

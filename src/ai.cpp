@@ -1,0 +1,194 @@
+// Custom build: the optional AI model, served by Ollama on this computer.
+#include "ai.hpp"
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <picojson.h>
+#ifndef __APPLE__
+#include <winhttp.h>
+#endif
+
+namespace hud::ai {
+namespace {
+using J=picojson::value;
+const J& field(const J& a,const char* key){
+    static const J empty;
+    return a.is<picojson::object>()?a.get(key):empty;
+}
+// Never destroyed: a download thread may still be running at exit.
+struct Shared {
+    std::mutex lock;
+    Status held;
+    ULONGLONG checked=0;
+    bool checking=false;
+    std::atomic<bool> stop{false};
+    std::mutex one; // One question at a time.
+};
+Shared& shared(){static auto* s=new Shared;return *s;}
+bool busy(State s){return s==State::Downloading || s==State::Removing;}
+std::string nameBody(const char* extra=""){return std::string("{\"model\":\"")+model+"\""+extra+"}";}
+void check(){
+    std::string reply;
+    const long code=transport("GET","/api/tags","",3,[&](const char* data,size_t n){
+        if(reply.size()+n>1048576)return false;
+        reply.append(data,n);return true;
+    });
+    auto& s=shared();
+    std::lock_guard<std::mutex> guard(s.lock);
+    s.checking=false;s.checked=GetTickCount64();
+    if(busy(s.held.state))return;
+    if(code!=200){s.held.state=State::NoOllama;s.held.disk=0;return;}
+    const double disk=readInstalled(reply);
+    s.held.state=disk<0?State::Missing:State::Installed;
+    s.held.disk=disk<0?0:disk;
+}
+}
+double readInstalled(const std::string& tags){
+    J root;
+    if(!picojson::parse(root,tags).empty())return -1;
+    const auto& list=field(root,"models");
+    if(!list.is<picojson::array>())return -1;
+    for(const auto& item:list.get<picojson::array>()){
+        const auto& name=field(item,"name");
+        if(!name.is<std::string>() || name.get<std::string>()!=model)continue;
+        const auto& size=field(item,"size");
+        return size.is<double>()?size.get<double>():0;
+    }
+    return -1;
+}
+bool readProgress(const std::string& line,double& done,double& total,std::string& error){
+    J root;
+    if(!picojson::parse(root,line).empty())return false;
+    if(const auto& e=field(root,"error");e.is<std::string>()){error=e.get<std::string>();return false;}
+    const auto& t=field(root,"total");const auto& c=field(root,"completed");
+    // The model is by far the largest part; the small files do not move the bar back.
+    if(t.is<double>() && t.get<double>()>=total){total=t.get<double>();done=c.is<double>()?c.get<double>():0;}
+    const auto& status=field(root,"status");
+    return status.is<std::string>() && status.get<std::string>()=="success";
+}
+std::string readReply(const std::string& json){
+    J root;
+    if(!picojson::parse(root,json).empty())return {};
+    const auto& text=field(root,"response");
+    return text.is<std::string>()?text.get<std::string>():std::string();
+}
+std::string quoted(const std::string& text){return J(text).serialize();}
+Status status(){
+    auto& s=shared();
+    std::lock_guard<std::mutex> guard(s.lock);
+    if(!s.checking && !busy(s.held.state) && (!s.checked || GetTickCount64()-s.checked>15000)){
+        s.checking=true;
+        try{std::thread(check).detach();}catch(...){s.checking=false;}
+    }
+    return s.held;
+}
+bool installed(){return status().state==State::Installed;}
+void recheck(){
+    auto& s=shared();
+    std::lock_guard<std::mutex> guard(s.lock);
+    s.checked=0;
+}
+void install(){
+    auto& s=shared();
+    {
+        std::lock_guard<std::mutex> guard(s.lock);
+        if(busy(s.held.state))return;
+        s.held.state=State::Downloading;s.held.done=s.held.total=0;s.held.error.clear();s.stop=false;
+    }
+    std::thread([]{
+        auto& s=shared();
+        std::string pending,error;
+        double done=0,total=0;
+        bool success=false;
+        const long code=transport("POST","/api/pull",nameBody(",\"stream\":true"),0,[&](const char* data,size_t n){
+            pending.append(data,n);
+            for(size_t end;(end=pending.find('\n'))!=std::string::npos;pending.erase(0,end+1))
+                success|=readProgress(pending.substr(0,end),done,total,error);
+            std::lock_guard<std::mutex> guard(s.lock);
+            s.held.done=done;s.held.total=total;
+            return !s.stop.load() && pending.size()<65536;
+        });
+        std::lock_guard<std::mutex> guard(s.lock);
+        if(!success && !s.stop)
+            s.held.error=code==0?L"Ollama stopped answering. Press Install to carry on where it left off."
+                                :L"The download did not finish. Press Install to carry on where it left off.";
+        s.held.state=State::Checking;s.checked=0;
+    }).detach();
+}
+void cancel(){shared().stop=true;}
+void remove(){
+    auto& s=shared();
+    {
+        std::lock_guard<std::mutex> guard(s.lock);
+        if(busy(s.held.state))return;
+        s.held.state=State::Removing;s.held.error.clear();
+    }
+    std::thread([]{
+        auto ignore=[](const char*,size_t){return true;};
+        const long code=transport("DELETE","/api/delete",nameBody(),30,ignore);
+        auto& s=shared();
+        std::lock_guard<std::mutex> guard(s.lock);
+        if(code!=200)s.held.error=L"Ollama could not remove the model.";
+        s.held.state=State::Checking;s.checked=0;
+    }).detach();
+}
+std::string ask(const std::string& system,const std::string& prompt,int words){
+    // With nothing to read, a small model invents. Never ask it then.
+    if(prompt.empty())return {};
+    auto& s=shared();
+    std::lock_guard<std::mutex> turn(s.one);
+    const std::string body="{\"model\":\""+std::string(model)+"\",\"system\":"+quoted(system)+",\"prompt\":"+quoted(prompt)+
+        ",\"stream\":false,\"think\":false,\"keep_alive\":\"2m\",\"options\":{\"temperature\":0.2,\"num_ctx\":4096,\"num_predict\":"+
+        std::to_string(std::max(32,words*3))+"}}";
+    std::string reply;
+    const long code=transport("POST","/api/generate",body,90,[&](const char* data,size_t n){
+        if(reply.size()+n>262144)return false;
+        reply.append(data,n);return true;
+    });
+    return code==200?readReply(reply):std::string();
+}
+std::future<std::string> askLater(std::string system,std::string prompt,int words){
+    return std::async(std::launch::async,[system=std::move(system),prompt=std::move(prompt),words]{return ask(system,prompt,words);});
+}
+void unload(){
+    std::thread([]{
+        transport("POST","/api/generate",nameBody(",\"keep_alive\":0"),5,[](const char*,size_t){return true;});
+    }).detach();
+}
+#ifdef __APPLE__
+long transport(const char* method,const char* path,const std::string& body,long seconds,
+               const std::function<bool(const char*,size_t)>& chunk){
+    return mac::ollama(method,path,body,seconds,chunk);
+}
+#else
+long transport(const char* method,const char* path,const std::string& body,long seconds,
+               const std::function<bool(const char*,size_t)>& chunk){
+    // Loopback only. No proxy, redirects, cookies or sign-in.
+    struct Http {HINTERNET h;~Http(){if(h)WinHttpCloseHandle(h);}};
+    Http session{WinHttpOpen(L"INT-RELAY",WINHTTP_ACCESS_TYPE_NO_PROXY,nullptr,nullptr,0)};
+    if(!session.h)return 0;
+    // A download may sit quiet while it checks the file.
+    const int wait=seconds?int(seconds)*1000:600000;
+    WinHttpSetTimeouts(session.h,1000,1000,5000,wait);
+    Http conn{WinHttpConnect(session.h,L"127.0.0.1",11434,0)};
+    if(!conn.h)return 0;
+    const std::wstring verb(method,method+strlen(method)),target(path,path+strlen(path));
+    Http req{WinHttpOpenRequest(conn.h,verb.c_str(),target.c_str(),nullptr,nullptr,nullptr,0)};
+    if(!req.h)return 0;
+    DWORD off=WINHTTP_DISABLE_REDIRECTS|WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
+    if(!WinHttpSetOption(req.h,WINHTTP_OPTION_DISABLE_FEATURE,&off,sizeof(off)))return 0;
+    DWORD receive=DWORD(wait);
+    WinHttpSetOption(req.h,WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT,&receive,sizeof(receive));
+    if(!WinHttpSendRequest(req.h,nullptr,0,body.empty()?nullptr:const_cast<char*>(body.data()),DWORD(body.size()),DWORD(body.size()),0) ||
+       !WinHttpReceiveResponse(req.h,nullptr))return 0;
+    DWORD status=0,size=sizeof(status);
+    if(!WinHttpQueryHeaders(req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&size,nullptr))return 0;
+    char block[4096];DWORD n=0;
+    for(;;){
+        if(!WinHttpReadData(req.h,block,sizeof(block),&n))return 0;
+        if(!n)return long(status);
+        if(!chunk(block,n))return 0;
+    }
+}
+#endif
+}

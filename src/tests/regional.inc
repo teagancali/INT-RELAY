@@ -65,7 +65,7 @@ static int testRegionalFeeds(){
             CHECK(mid->size()==2);
             const auto& here=(*mid)[0].path.back();
             CHECK(std::abs(here.lat-32.5)<.01 && std::abs(std::abs(here.lon)-180)<.01 && (here.heading<1 || here.heading>359));
-            CHECK(log.at(t0+600)->empty() && log.at(t0-1)->empty() && log.first(t0+7200)==t0+3600);
+            CHECK(log.at(t0+600)->empty() && log.at(t0-1)->empty() && log.first(t0+search::Replay::span+3600)==t0+3600);
             FullMapView map;map.windowed=true;map.resize(1200,700,0);map.manual.miles=60;
             Config spot;spot.place={L"Here",32.5,-180};spot.setAllReadings(true);
             Model blank;
@@ -75,7 +75,7 @@ static int testRegionalFeeds(){
             map.manual.replayAt=0;map.manual.past.reset();
             map.collect(blank,spot,t0+3000,2000);
             CHECK(std::none_of(map.targets.begin(),map.targets.end(),[](auto& t){return t.item.trackId==1;}));
-            log.prune(t0+9000);CHECK(log.tracks.empty());
+            log.prune(t0+search::Replay::span+9000);CHECK(log.tracks.empty());
         }
         {
             // Feeds from Settings: any host, any topic, only while on.

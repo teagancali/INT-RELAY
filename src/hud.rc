@@ -1,6 +1,8 @@
 #include "src/version.h"
 1 24 "src/hud.manifest"
 100 ICON "src/hud.ico"
+101 ICON "src/alert-amber.ico"
+102 ICON "src/alert-red.ico"
 STRINGTABLE
 BEGIN
     1 "INT RELAY"

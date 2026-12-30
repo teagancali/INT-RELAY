@@ -41,6 +41,7 @@ if [[ ! -f "$resources/$name.icns" || src/hud.ico -nt "$resources/$name.icns" ]]
 fi
 cp src/third_party/maps/*.bin src/third_party/energy/plants.bin src/third_party/stations/catalog.bin "$resources/"
 cp LICENSE "$resources/"
+cp src/alert-amber.png src/alert-red.png "$resources/"
 cp src/third_party/sgp4/LICENSE "$resources/SGP4.txt"
 cp src/third_party/astronomy/LICENSE "$resources/Astronomy.txt"
 cp src/third_party/sky/LICENSE "$resources/Sky.txt"
@@ -50,7 +51,7 @@ cp src/third_party/picojson-LICENSE.txt src/third_party/maps/SeaRoute-LICENSE.tx
 # differently on Windows. macos/ has its own versions of those.
 sources=(src/third_party/astronomy/astronomy.c
     macos/{app,platform,metrics,media,text,win32-gdi,win32-user,updater}.mm
-    src/{aircraft,cooling,cruises,data,desktop,dsn,energy,ephemeris,feeds,full-map,instruments,juno,language,launch,layout,main,map,map-search,map-window,marine,receivers,render,restrictions,satellites,screensaver,settings,stations,wire}.cpp)
+    src/{ai,aircraft,cooling,cruises,data,desktop,dsn,energy,ephemeris,feeds,full-map,instruments,juno,language,launch,layers,layout,main,map,map-search,map-window,marine,receivers,render,restrictions,satellites,screensaver,settings,stations,watch,wire}.cpp)
 compile() {
     local source=$1 out="$OBJ/$(basename "$1").o"
     # Skip a file when nothing it reads has changed since the last build.
@@ -73,7 +74,7 @@ printf '%s\n' "${sources[@]}" | xargs -P "$(sysctl -n hw.perflevel0.physicalcpu 
 objects=()
 for file in "${sources[@]}"; do objects+=("$OBJ/$(basename "$file").o"); done
 exe="$app/Contents/MacOS/$name"
-frameworks=(-framework NaturalLanguage -framework Cocoa -framework Security -framework QuartzCore \
+frameworks=(-framework UserNotifications -framework NaturalLanguage -framework Cocoa -framework Security -framework QuartzCore \
     -framework IOSurface -framework ServiceManagement -framework CoreText -framework IOKit -framework ImageIO -framework CoreAudio -lcurl -lxml2)
 clang++ $ARCH_FLAGS -isysroot "$SDK" -Wl,-dead_strip "${objects[@]}" -o "$exe" "${frameworks[@]}"
 for arch in "${archs[@]}"; do lipo "$exe" -verify_arch "$arch"; done

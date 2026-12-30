@@ -1,4 +1,5 @@
 #pragma once
+#include "layers.hpp"
 #include "instruments.hpp"
 #include <future>
 
@@ -102,6 +103,12 @@ struct ManualMap {
     std::shared_ptr<const StreetRaster> streets,contours;
     RecentFixes recent{};
     Tick replayAt=0; // Zero while the map is live.
+    bool measuring=false;
+    bool radial=false,reaching=false; // A circle instead of a path, and whether its edge follows the pointer.
+    Place reach{};
+    bool drawing=false,noting=false; // An area being drawn, or a note being placed.
+    vector<Place> shape{};
+    vector<Place> measure{}; // Points clicked, in order.
     std::shared_ptr<const vector<PastTrack>> past{};
     static constexpr double homeRadius=homeMapMiles;
     double miles=homeRadius;
@@ -203,6 +210,9 @@ struct FullMapView {
         bool interpolate(Tick now);
     };
     Config config;
+    std::shared_ptr<const vector<GpsCell>> gps;
+    std::shared_ptr<const SkyPicture> sky;
+    std::shared_ptr<const JamDay> jamDay; // The whole world, a day behind.
     vector<Target> targets;
     // Non-geographic stops never participate in zoom bounds or map counts.
     vector<Target> orbitals,jupiter,planets;

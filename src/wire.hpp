@@ -1,5 +1,6 @@
 #pragma once
 #include "hud.hpp"
+#include "watch.hpp"
 #include <array>
 #include <functional>
 #include <future>
@@ -12,7 +13,7 @@ namespace hud {
 struct WireStory {Tick utc=0;wstring title,brief,link;};
 struct WireReply {bool answered=false;vector<WireStory> stories;}; // A quiet feed still answers.
 struct WireGate {wstring name;Tick day=0;double total=0,tankers=0,mean=0;vector<double> days;};
-struct WireCraft {wstring call,type;double lat=0,lon=0;int feet=0,knots=0;};
+struct WireCraft {wstring call,type;double lat=0,lon=0;int feet=0,knots=0;bool backup=false;};
 struct WireQuote {wstring symbol;double price=0,change=0;vector<double> line;};
 struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,order=0;};
 struct WireOdds {
@@ -28,13 +29,23 @@ struct WireOdds {
     const WireChoice& best()const{return choices[lead];}
 };
 struct WireEvent {Tick utc=0;wstring place,name,forecast,before;bool high=false;};
-struct WireNotice {Tick utc=0;bool cyber=false;int level=0;wstring name,link;};
+// A tag names notices that are neither travel warnings nor exploited software.
+struct WireNotice {Tick utc=0;bool cyber=false;int level=0;wstring name,link,tag{};};
 struct WireAgenda {vector<WireEvent> events;vector<WireNotice> notices;};
 vector<WireOdds> readOdds(const std::string& text,int group);
 vector<WireOdds> fetchOdds();
 // A week of prices for each token.
 std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens);
 WireAgenda fetchAgenda();
+// Readers for the other official sources, kept apart from the downloads.
+vector<WireNotice> readAirports(const std::string& xml,Tick utc);
+vector<WireNotice> readStorms(const std::string& json,Tick utc);
+vector<WireNotice> readOutbreaks(const std::string& json,Tick utc);
+// Empty unless a country's routes fell by a tenth or more against its own week.
+vector<WireNotice> readSanctions(const std::string& json);
+vector<WireNotice> readCensorship(const std::string& json,const wstring& country,const wstring& code,Tick utc);
+vector<WireNotice> readRoutes(const std::string& json,const wstring& country,const wstring& code,Tick utc);
+wstring tidyReply(const std::string& reply,int reports);
 WireReply fetchWire(const wstring& url,bool home);
 vector<WireGate> fetchGates();
 vector<WireCraft> fetchMilitary();
@@ -42,7 +53,7 @@ vector<WireQuote> fetchQuotes();
 
 struct Wire {
     enum Topic {World,Nation,Local,Conflict,Markets,Cyber,TopicCount};
-    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,PaneCount};
+    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,PaneCount};
     static const wchar_t* topicName(int topic);
     static COLORREF topicColor(int topic);
     struct Source {
@@ -90,14 +101,65 @@ struct Wire {
     RECT foot() const {return {0,crawl.bottom,width,height};}
     void present(HDC to,const RECT& area,bool moving);
     RECT tape{},crawl{}; // The two moving strips, in page coordinates.
+    RECT featureRect{};  // And the featured odds.
     bool moving() const {return tapeStrip.width>0 || crawlStrip.width>0;}
     bool point(POINT p);
-    bool wheel(int delta);
+    bool wheel(int delta,bool sideways=false);
+    // One frame of the featured odds. False when there is nothing to move.
+    bool pulse(const Config& c);
     bool press(POINT p,wstring& open); // True to redraw. Fills open with an address.
     bool clear();
     bool hot() const {return hovered>=0;}
+    // Three pages share this surface.
+    enum View {NewsView,WatchView,AnalysisView,GlobeView};
+    int view=NewsView;
+    void show(int next){if(next!=view){view=next;hovered=-1;scrolls.fill(0);}}
+    // Left by a click for the window to carry out.
+    std::function<void(Config&)> change;
+    enum Ask {Nothing,DrawArea,CloseGlobe};
+    int ask=Nothing;             // Something only the map can do.
+    vector<wstring> menu;std::function<void(int)> picked; // A list to offer.
+    bool signal=false;           // The icon or a pop-up needs attention.
+    bool jumpWanted=false;WatchSpot jump;
 private:
-    enum HitKind {Story,Filter,Region,Address,Market,MarketGroup};
+    enum HitKind {Story,Filter,Region,Address,Market,MarketGroup,Act};
+    std::vector<std::function<void()>> actions; // For the Act hits.
+    std::map<wstring,wstring> summaries,explains; // By the story's first link.
+    std::future<std::string> aiTask;
+    wstring aiKey,explainWanted,explained;
+    bool aiExplaining=false,aiOn=false,aiHere=false;
+    // "Right now": the model's word on the last quarter of an hour.
+    wstring brief;Tick briefAt=0,briefRetry=0;bool briefing=false;
+    int briefHeadlines=0,briefNotices=0;
+    std::string briefText();
+    void nowPane(const RECT& r);
+    int aiReports=0;
+    vector<int> reports(int index)const;
+    wstring storyKey(int index)const;
+    std::string storyText(int index)const;
+    bool think(const Config& c,bool visible);
+    int paragraph(HFONT font,const wstring& s,int x,int y,int w,int bottom,COLORREF color);
+    int button(int x,int y,const wstring& name,bool on,COLORREF accent,std::function<void()> act);
+    void analysisView(const RECT& r,const Config& c);
+    struct GlobePixel {float lat=0,lon=0,shade=0;int column=0,row=0,light=0;};
+    int globeWide=0,globeHigh=0;
+    RECT globeArea{};
+    size_t globeHits=0,globeActions=0;
+    vector<GlobePixel> globe;
+    int globeSide=0;
+    uint32_t* bits=nullptr; // The page's own pixels.
+    void globeView(const RECT& r,const Config& c);
+public:
+    // Turn the globe one frame without laying the rest of the page out again.
+    void spin(const Config& c);
+private:
+    watch::Snapshot snapshot;
+    std::map<wstring,watch::State> watchStates;
+    Tick watchDue=0,watchCounted=0,agendaAt=0;
+    bool watchStep(const Config& c,bool visible);
+    static wstring ruleKey(const WatchRule& rule);
+    void choose(vector<wstring> names,std::function<void(int)> pick);
+    void watchView(const RECT& r,const Config& c);
     struct Hit {RECT box;HitKind kind;int value;};
     struct Strip {
         HDC dc=nullptr;HBITMAP bitmap=nullptr;HGDIOBJ old=nullptr;
@@ -130,11 +192,21 @@ private:
     void oddsPane(const RECT& r,const Config& c);
     void oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c);
     void mergeOdds(vector<WireOdds> next);
-    void chart(const RECT& r,const vector<double>& line,COLORREF color)const;
+    void chart(const RECT& r,const vector<double>& line,COLORREF color,double grow=1,double beat=0)const;
+    // The featured question, redrawn on its own many times a second.
+    wstring featureLink;int featureAt=0,featureCount=0;
+    unsigned long long featureSince=0;
     void calendarPane(const RECT& r,const Config& c);
     void noticePane(const RECT& r,const Config& c);
     std::array<RECT,PaneCount> panes{};
     std::array<int,PaneCount> scrolls{},depth{};
+    // Sideways: how far each box has slid, and how much its longest line overflows.
+    std::array<int,PaneCount> slides{};
+    mutable std::array<int,PaneCount> reach{};
+    int drawing=-1,rolled=0,rolledSide=0;
+    // The headline under the pointer, shown in full just below it.
+    wstring cardLink;POINT cardAt{};
+    void storyCard(const Config& c);
     int hovered=-1,filter=-1,region=-1;
     wstring reading;     // The link of the story in the reader.
     ULONGLONG readUntil=0;
@@ -153,7 +225,6 @@ private:
     void fill(const RECT& r,COLORREF color)const;
     RECT frame(Pane id,const RECT& r,const wstring& name,const wstring& note,COLORREF accent);
     void stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const Config& c);
-    void reader(const RECT& r,const Config& c);
     void riskPane(const RECT& r);
     void militaryPane(const RECT& r);
     void gatePane(const RECT& r,const Config& c);

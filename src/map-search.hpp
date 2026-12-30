@@ -30,9 +30,12 @@ struct Result {
 using Results=vector<Result>;
 Results localPlaces(const Atlas& atlas,const Place& origin,const wstring& query);
 Results reports(const Model& model,const Config& config,const wstring& query,RecentFixes recent={});
-// Custom build: reported positions from the last hour, in memory only.
+// Custom build: reported positions from the last day, in memory only. The
+// last hour is kept as reported. Older positions are thinned to save memory.
 struct Replay {
-    static constexpr Tick span=3600;
+    static constexpr Tick span=86400,detail=3600;
+    // Under the shortest silence at() would treat as a gap.
+    static constexpr Tick sparse=300;
     static constexpr size_t maxTracks=4000;
     struct Track {std::shared_ptr<const Contact> item;vector<PastTrack::Point> path;};
     std::map<std::pair<Metric,unsigned>,Track> tracks;

@@ -1,3 +1,4 @@
+#include "ai.hpp"
 #include "hud.hpp"
 #include "screensaver.hpp"
 #include "updater.hpp"
@@ -15,19 +16,32 @@ namespace hud {
 namespace {
 constexpr COLORREF bg=RGB(22,23,27),panel=RGB(39,41,47),fg=RGB(237,238,241),muted=RGB(176,182,191);
 enum Control {
-    GeneralTab=100, Readings, WidgetTab, SaverTab, AboutTab, Done, ColorPick, Bright, Level, Corner, Monitor, Scale, Margin,
+    GeneralTab=100, Readings, WidgetTab, SaverTab, AiTab, AboutTab, Done, ColorPick, Bright, Level, Corner, Monitor, Scale, Margin,
     Shuffle, Animate, Meter, Graph, UnitC, UnitF, City, Search, Matches, Selected, Status, DefaultColor,
     Warning, SwitchInterval, TrackLaunches, SpaceXOnly, HideEmpty, Radius, LanguagePick, Startup, NowPlaying,
     GridWidth, GridHeight, WidthValue, HeightValue, HideStarlink, HideNorad, PublicIp, AirMap,
     GovernmentOnly, SatelliteMap, MarineMap, HideStationary, MarineCredit, ReadingList, ModePick,
     Priority, Sounds, ToggleReadings, UseUtc, ShuffleNow, SkinPick, FullMap, MapHighlights, WidgetMode, AlertsOnly,
-    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600
+    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText
 };
-static_assert(Clocks<CategoryFirst);
+static_assert(Clocks<CategoryFirst && AiText<MetricStart);
 // How the screen saver looks: the Dashboard, the map or the older wall.
 enum SaverStyleChoice {DashboardStyle,MapStyle,WallStyle};
 int styleOf(const DisplayOptions& c){return c.fullMap?MapStyle:c.dashboard?DashboardStyle:WallStyle;}
 constexpr UINT_PTR CityTyping=9; // Suggestions wait for a pause in the typing.
+constexpr UINT_PTR AiTick=10;    // Download progress on the AI page.
+wstring aiLine(const ai::Status& s){
+    const double gb=1024.*1024*1024;
+    wstring line=s.state==ai::State::Checking?L"Checking…":
+        s.state==ai::State::NoOllama?L"Ollama is not running. Install it (free), open it once, then come back here.":
+        s.state==ai::State::Missing?L"Not installed. INT RELAY is running lean.":
+        s.state==ai::State::Removing?L"Removing…":
+        s.state==ai::State::Installed?format(L"Installed and ready. Uses %.1f GB of disk space.",s.disk/gb):
+        s.total>0?format(L"Downloading… %.0f%%  (%.1f of %.1f GB). You can close this window.",100*s.done/s.total,s.done/gb,s.total/gb):
+        wstring(L"Starting the download…");
+    if(!s.error.empty())line+=L"\n"+s.error;
+    return line;
+}
 constexpr UINT refreshLanguage=WM_APP+22,refreshStartup=WM_APP+23,refreshStyle=WM_APP+33;
 constexpr wchar_t settingsClass[]=L"norad-at-home.Settings";
 // The control coordinates below use this compact layout as their reference.
@@ -305,6 +319,13 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         }
         s->action(LOWORD(wp),HIWORD(wp));return 0;
     case WM_TIMER:
+        if(wp==AiTick){
+            if(s->tab!=Settings::AiPage){KillTimer(hwnd,AiTick);return 0;}
+            const auto now=ai::status();
+            if(int(now.state)!=s->aiShown)s->build();
+            else SetWindowTextW(GetDlgItem(hwnd,AiText),aiLine(now).c_str());
+            return 0;
+        }
         if(wp==CityTyping){
             KillTimer(hwnd,CityTyping);
             if(s->tab==Settings::GeneralPage && s->lookup.query.size()>=2)PostMessageW(s->owner,searchMsg,0,0);
@@ -609,7 +630,7 @@ void Settings::build(){
         }
         choose(mon,selected);
     };
-    const wchar_t* sections[]={L"General",L"Readings",L"Widget",L"Screen Saver",L"About"};
+    const wchar_t* sections[]={L"General",L"Readings",L"Widget",L"Screen Saver",L"AI",L"About"};
     static_assert(std::size(sections)==PageCount && AboutTab-GeneralTab+1==PageCount);
     for(int i=0;i<PageCount;++i){
         int span=(layoutWidth-16)/PageCount;
@@ -782,6 +803,27 @@ void Settings::build(){
         buildReadings(MulDiv(105,client.bottom,layoutHeight),MulDiv(524,client.bottom,layoutHeight));
         // Only show actionable warnings, in the space beside Done.
         text(L"",14,532,310,42,Warning);
+    }else if(tab==AiPage){
+        const auto now=ai::status();
+        aiShown=int(now.state);
+        auto title=child(L"STATIC",-1,L"AI model (optional)",20,60,420,22,SS_NOPREFIX);
+        SendMessageW(title,WM_SETFONT,WPARAM(heading),0);
+        text(L"Adds short summaries to the Newswire and the Analysis page. It runs on this computer, so no headline or question leaves it. Everything else works the same without it.",20,86,420,56);
+        divider(20,150);
+        child(L"STATIC",AiText,aiLine(now).c_str(),20,164,420,62,SS_NOPREFIX);
+        const bool ready=now.state==ai::State::Installed;
+        const wchar_t* action=now.state==ai::State::Downloading?L"Cancel download":ready?L"Remove the model":L"Install the model";
+        auto act=button(AiAction,action,20,234,200,36);
+        if(now.state==ai::State::NoOllama || now.state==ai::State::Checking || now.state==ai::State::Removing)EnableWindow(act,FALSE);
+        button(AiOllama,now.state==ai::State::NoOllama?L"Get Ollama (free)…":L"Ollama website…",232,234,208,36);
+        divider(20,286);
+        button(AiUse,L"Use the AI model in INT RELAY",20,300,420,32);
+        auto news=button(AiNews,L"Short summaries on the Newswire",20,338,420,32);
+        if(!cfg->aiEnabled)EnableWindow(news,FALSE);
+        divider(20,386);
+        text(L"The model is Qwen 3.5 (4B): about a 4 GB download, and about 5 GB of memory only while it is answering. It can be wrong, so every answer is marked AI and sits beside the real headlines.",20,400,420,70);
+        text(L"Removing the model frees its disk space. Ollama is a separate app; uninstall it the usual way if you no longer want it.",20,478,420,44);
+        SetTimer(window,AiTick,1000,nullptr);
     }else if(tab==AboutPage){
         auto icon=child(L"STATIC",-1,L"",20,62,48,48,SS_ICON|SS_REALSIZECONTROL);
         SendMessageW(icon,STM_SETICON,WPARAM(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(100),IMAGE_ICON,px(48),px(48),LR_SHARED)),0);
@@ -848,6 +890,8 @@ bool Settings::checked(int id)const{
     case Animate:return display().animate;
     case FullMap:return display().fullMap;
     case AutoUpdate:return cfg->checkUpdates;
+    case AiUse:return cfg->aiEnabled;
+    case AiNews:return cfg->aiEnabled && cfg->aiNews;
     case Clocks:return cfg->screenSaver.clocks;
     case Meter:return cfg->meter;
     case Graph:return cfg->graph;
@@ -1080,6 +1124,19 @@ void Settings::action(int id,int code){
         case WidgetMode:cfg->windowed=!cfg->windowed;if(!cfg->windowed)cfg->widgetOff=false;break;
         case FullMap:display().fullMap=!display().fullMap;break;
         case AutoUpdate:cfg->checkUpdates=!cfg->checkUpdates;break;
+        case AiUse:cfg->aiEnabled=!cfg->aiEnabled;if(!cfg->aiEnabled)ai::unload();break;
+        case AiNews:cfg->aiNews=!cfg->aiNews;break;
+        case AiOllama:ShellExecuteW(window,L"open",L"https://ollama.com/download",nullptr,nullptr,SW_SHOWNORMAL);return;
+        case AiAction:{
+            const auto now=ai::status();
+            if(now.state==ai::State::Downloading)ai::cancel();
+            else if(now.state==ai::State::Missing){
+                if(MessageBoxW(window,L"Download the AI model now? It is about 4 GB.",L"INT RELAY",MB_YESNO|MB_ICONINFORMATION)==IDYES)ai::install();
+            }else if(now.state==ai::State::Installed){
+                if(MessageBoxW(window,L"Remove the AI model? This frees about 4 GB. You can install it again later.",L"INT RELAY",MB_YESNO|MB_ICONWARNING)==IDYES)ai::remove();
+            }
+            build();return;
+        }
         case Clocks:cfg->screenSaver.clocks=!cfg->screenSaver.clocks;break;
         case PublicIp:cfg->publicIp=!cfg->publicIp;break;
         case UnitC:case UnitF:
@@ -1124,11 +1181,11 @@ void Settings::paintItem(const DRAWITEMSTRUCT& item){
     bool tabButton=id>=GeneralTab&&id<=AboutTab,active=tabButton&&id==GeneralTab+tab;
     if(category)active=id==CategoryFirst+activeCategory;
     if(id==UnitC||id==UnitF)active=checked(id);
-    bool toggle=(id>=HideStarlink&&id<=HideStationary)||id==NowPlaying||id==Startup||id==UseUtc||id==AlertsOnly||id==FullMap||id==Clocks||id==AutoUpdate||id==WidgetMode||(id>=Shuffle&&id<=Graph)||(id>=TrackLaunches&&id<=HideEmpty)||(id>=MetricStart&&id<InspectStart)||id==Priority||id==Sounds||(id>=ModesFirst&&id<BandsFirst+3);
+    bool toggle=id==AiUse||id==AiNews||(id>=HideStarlink&&id<=HideStationary)||id==NowPlaying||id==Startup||id==UseUtc||id==AlertsOnly||id==FullMap||id==Clocks||id==AutoUpdate||id==WidgetMode||(id>=Shuffle&&id<=Graph)||(id>=TrackLaunches&&id<=HideEmpty)||(id>=MetricStart&&id<InspectStart)||id==Priority||id==Sounds||(id>=ModesFirst&&id<BandsFirst+3);
     bool readingRow=id>=InspectStart && id<InspectStart+ReadingEnd;
     auto metric=readingRow?Metric(id-InspectStart):Count;
     bool locked=readingRow && cfg->locks[metric];
-    bool solid=id==TestSaver||id==EditLayout||id==Update||id==Credits||id==OriginalProject||id==NewsFeeds||id==Done||id==Search||id==ToggleReadings||id==ColorPick||
+    bool solid=id==AiAction||id==AiOllama||id==TestSaver||id==EditLayout||id==Update||id==Credits||id==OriginalProject||id==NewsFeeds||id==Done||id==Search||id==ToggleReadings||id==ColorPick||
                id==DefaultColor||id==ShuffleNow||id==UnitC||id==UnitF;
     constexpr COLORREF accent=fg;
     fill(dc,r,bg);

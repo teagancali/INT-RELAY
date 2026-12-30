@@ -373,6 +373,20 @@ struct MapArea {
     }
 };
 
+// Custom build: what the watch board looks for, and what people draw on the map.
+enum class WatchWhat {Military,Tankers,Recon,Airlift,Combat,Airspace,Jamming,Internet,Quakes,Weather,Headlines,BigStory,NewAirspace,Count};
+enum WatchAction {ColourOnly,PlaySoundTone,ShowPopup,ShowOnMap,WatchActions};
+struct WatchSpot {
+    wstring name;
+    double lat=0,lon=0;
+    bool box=false; // A drawn area rather than a distance from a point.
+    double south=0,west=0,north=0,east=0;
+};
+struct WatchRule {int what=int(WatchWhat::Tankers),miles=300,atLeast=5,action=ColourOnly;wstring word;WatchSpot spot;};
+struct WatchBox {WatchSpot spot;long samples=0;double mean=0,spread=0;Tick since=0,sampled=0;};
+struct DrawnArea {wstring name;vector<std::pair<float,float>> points;}; // Latitude, longitude.
+struct MapNote {float lat=0,lon=0;wstring text;};
+
 // Custom build: news feeds and map places the user can edit.
 struct NewsFeed {
     enum Topic {Local,Cyber,World,Conflict,TopicCount};
@@ -479,6 +493,18 @@ struct Config : DisplayOptions {
     // Custom build options.
     bool openReadings=false,panelsLocked=false,blackMap=false,tidyMap=false,mapLog=true;
     bool militaryMap=false; // The Map page shows only military and government aircraft.
+    bool jammingMap=false;  // Shade the map where aircraft report poor navigation.
+    int watchSetup=0;       // 0 not chosen, 1 switches, 2 sentences, 3 places.
+    WatchSpot watchSpot;    // Where the switches look.
+    int watchMiles=300,watchMilitaryAt=5,watchAction=ColourOnly;
+    unsigned watchSwitches=0;
+    vector<WatchRule> watchRules;
+    vector<WatchBox> watchBoxes;
+    vector<DrawnArea> drawings;
+    vector<MapNote> notes;
+    bool satelliteImage=false; // Yesterday's picture under the map.
+    int toolX=0,toolY=0; // Where the map toolbox sits, in thousandths of the room for it.
+    bool aiEnabled=true,aiNews=true; // Use the AI model if installed, and summarise news with it.
     bool storyIndex=false; // The FairGazette index beside the named outlets.
     bool openNews=false; // The News page was the last one open.
     wstring wireOff; // Its feeds that are switched off, one address on each line.
@@ -579,6 +605,11 @@ enum class AirPriority {Routine,Government,FireService,Fire};
 // Traffic symbols use the reported aircraft category or AIS ship type.
 enum class Glyph : uint8_t { Generic, Prop, Twin, Jet, Airliner, Rotor, Glider, Fighter,
     Cargo, Tanker, Yacht, Sail, Fishing, Tug, Ferry, Cruise, Patrol, Train };
+// What a military airframe is built for. Worked out from the reported type
+// code, never from a callsign or where it is flying.
+enum class Force : unsigned char { None, Tanker, Recon, Airlift, Combat, Rotor, Trainer, Other, Count };
+Force forceRole(const wstring& typeCode);
+const wchar_t* forceName(Force force);
 struct Flight {
     wstring call;
     double miles=0,bearing=0,track=-1;
@@ -587,6 +618,7 @@ struct Flight {
     AirPriority priority=AirPriority::Routine;
     wstring role{},airframe{},typeCode{};
     bool government=false;
+    Force force=Force::None; // Set for military aircraft only.
     Glyph glyph=Glyph::Generic;
     wstring registration{},squawk{},category{};
     std::optional<int> airspeed{},selectedAltitude{};
@@ -600,6 +632,16 @@ struct Flight {
         return a.priority!=b.priority?a.priority>b.priority:a.miles<b.miles;
     }
 };
+// Half a degree of the globe, and how many aircraft there reported how well
+// their navigation was working. Poor reports together suggest interference.
+struct GpsCell {
+    float lat=0,lon=0; // South-west corner.
+    int total=0,poor=0;
+    static constexpr float size=.5f;
+    // The share used by GPSJAM. One poor report alone never counts.
+    double share()const{return total>0?std::max(0,poor-1)/double(total):0;}
+    bool enough()const{return total>=5;}
+};
 struct AircraftFeed {
     vector<Flight> planes;
     bool ok=false;
@@ -607,6 +649,7 @@ struct AircraftFeed {
     vector<Flight> mapPlanes{};
     bool wide=false; // From the worldwide feed, refreshed every few minutes.
     unsigned nextSeconds=0;
+    std::shared_ptr<const vector<GpsCell>> gps{};
     // Keep a bounded second selection from the same response. Switching
     // filters never needs a new download or discards the unfiltered view.
     vector<Flight> alternatePlanes{},alternateMap{};
@@ -887,6 +930,7 @@ bool reportUrl(const wstring& url);
 void openReport(HWND owner,const wstring& url);
 struct Contact {
     wstring name,subtitle;
+    Force force=Force::None;
     vector<FieldValue> fields;
     double miles=0,bearing=0,lat=0,lon=0,strength=0;
     Tick utc=0,subtitleAt=0,cautionUntil=0;
@@ -1424,11 +1468,11 @@ struct Settings {
     wstring status,launchStatus,aircraftStatus,satelliteStatus,marineStatus;
     SYSTEMTIME forecastTime{};
     PlaceSearch lookup;
-    enum Page {GeneralPage, ReadingsPage, WidgetPage, SaverPage, AboutPage, PageCount};
+    enum Page {GeneralPage, ReadingsPage, WidgetPage, SaverPage, AiPage, AboutPage, PageCount};
     DisplayOptions& display() const {
         return tab==SaverPage?cfg->screenSaver:static_cast<DisplayOptions&>(*cfg);
     }
-    int tab=GeneralPage,dpi=96;
+    int tab=GeneralPage,dpi=96,aiShown=-1;
     HWND readingList=nullptr;
     vector<int> categoryOffsets;
     int readingScroll=0,activeCategory=0,wheelDelta=0;

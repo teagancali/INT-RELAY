@@ -16,18 +16,18 @@ try {
                '-ffunction-sections','-fdata-sections')
     $libs = @('-static','-Wl,--gc-sections','-lgdiplus','-liphlpapi','-lwinhttp','-lpdh','-lcomctl32','-lcomdlg32',
               '-lshcore','-ldwmapi','-luxtheme','-lgdi32','-lshell32','-lole32','-luuid','-lws2_32','-lruntimeobject','-loleaut32','-lwbemuuid','-lcabinet','-lwinmm','-lsetupapi','-lpowrprof','-lshlwapi','-lxmllite','-ldxgi','-lversion','-lbcrypt')
-    $common = @('build/updater.o','build/wire.o','build/map-window.o','build/map-search.o','build/windows-saver.o','build/full-map.o','build/screensaver.o','build/instruments.o','build/energy.o','build/restrictions.o','build/cruises.o','build/ephemeris.o','build/feeds.o','build/dsn.o','build/juno.o','build/receivers.o','build/stations.o','build/telemetry.o','build/astronomy.o','build/layout.o','build/metrics.o','build/cooling.o','build/media.o','build/render.o','build/map.o','build/data.o','build/launch.o','build/aircraft.o','build/marine.o','build/satellites.o','build/language.o','build/startup.o','build/system.o')
+    $common = @('build/updater.o','build/watch.o','build/ai.o','build/layers.o','build/wire.o','build/map-window.o','build/map-search.o','build/windows-saver.o','build/full-map.o','build/screensaver.o','build/instruments.o','build/energy.o','build/restrictions.o','build/cruises.o','build/ephemeris.o','build/feeds.o','build/dsn.o','build/juno.o','build/receivers.o','build/stations.o','build/telemetry.o','build/astronomy.o','build/layout.o','build/metrics.o','build/cooling.o','build/media.o','build/render.o','build/map.o','build/data.o','build/launch.o','build/aircraft.o','build/marine.o','build/satellites.o','build/language.o','build/startup.o','build/system.o')
     & windres -I . src/hud.rc -O coff -o build/resources.o
     if ($LASTEXITCODE) { throw 'Windows resources failed to compile.' }
     & gcc -std=c11 -Os -ffunction-sections -fdata-sections -c src/third_party/astronomy/astronomy.c -o build/astronomy.o
     if ($LASTEXITCODE) { throw 'Astronomy Engine compilation failed.' }
-    foreach ($file in 'updater','windows-saver','wire','full-map','screensaver','instruments','energy','ephemeris','feeds','restrictions','cruises','dsn','juno','receivers','stations','telemetry','layout','metrics','cooling','media','render','map','data','launch','aircraft','marine','satellites','language','startup','system','settings','desktop','main','map-window','map-search') {
+    foreach ($file in 'updater','watch','ai','layers','windows-saver','wire','full-map','screensaver','instruments','energy','ephemeris','feeds','restrictions','cruises','dsn','juno','receivers','stations','telemetry','layout','metrics','cooling','media','render','map','data','launch','aircraft','marine','satellites','language','startup','system','settings','desktop','main','map-window','map-search') {
         Write-Host "Compiling $file.cpp"
         $options = $flags
         # Optimize the full-screen projection and bloom loops for throughput.
         if ($file -in 'screensaver','full-map','map-window') { $options += '-O2' }
         # GCC 12 warns on the inactive union in picojson's null value.
-        if ($file -in 'data','feeds','telemetry','energy','restrictions','updater') { $options += '-Wno-maybe-uninitialized' }
+        if ($file -in 'data','feeds','telemetry','energy','restrictions','updater','layers','ai','watch') { $options += '-Wno-maybe-uninitialized' }
         & g++ @options -c "src/$file.cpp" -o "build/$file.o"
         if ($LASTEXITCODE) { throw "Compilation failed for $file." }
     }

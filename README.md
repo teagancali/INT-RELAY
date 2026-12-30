@@ -102,6 +102,14 @@ See what people are betting on Polymarket about conflict, politics and the econo
 
 The [Mac guide](macos/README.md) lists the few things that differ between Mac and Windows.
 
+### 👁️ Watch, analysis and map tools
+
+- **Watch board.** Ready-made switches, build-your-own sentences, or watch a place and be told when it is busier than usual. It watches while INT RELAY is open. FAA restrictions and weather alerts are United States only, and ships are not included.
+- **Alerts.** A colour, a two-pip sound, a pop-up with the satellite icon (amber or red) or a jump to the map.
+- **Map.** Worldwide GPS jamming (a day old), satellite pictures (a day old), areas and notes you draw, measuring, and a spinning globe for a wall screen. The tools open from a small button on the map, which you can drag anywhere (Circle measures a radius: click the center, then the edge).
+- **Notices.** OFAC sanctions actions and website blocking measured by OONI.
+- **Optional AI.** With [Ollama](https://ollama.com/download) installed, add or remove a small model in Settings for summaries and explanations that are written automatically as you read. It runs on your computer and can be wrong. The AI switch at the top pauses it and frees its memory. With AI on, a Right now box on the Newswire sums up the last 15 minutes and refreshes every five. Each Newswire box scrolls up and down, and sideways to read lines that are cut off (Shift and the wheel with a plain mouse). Resting on a headline shows it in full with its summary.
+
 ## Your privacy
 
 Your settings are saved on your computer. To get nearby results, the app sends your chosen location or map area to the data services it uses. The [instrument guide](docs/instruments.md#privacy-and-optional-inputs) explains what is sent and when. The update check asks GitHub for the latest version number and sends nothing about you or your settings.
@@ -153,7 +161,7 @@ INT RELAY is open source under the [MIT License](LICENSE), like NORAD@home. Use 
 
 INT RELAY depends on the people and organizations who share their data and code. The [reading directory](docs/readings.md) lists sources by category, and the [station catalog notes](src/third_party/stations/README.md) cover the offline data.
 
-The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Finance](https://finance.yahoo.com/) and [Coinbase](https://www.coinbase.com/) for prices, [Forex Factory](https://www.forexfactory.com/) for the economic calendar, [IMF PortWatch](https://portwatch.imf.org/) for shipping, [adsb.lol](https://www.adsb.lol/) for military aircraft, and the [US State Department](https://travel.state.gov/) and [CISA](https://www.cisa.gov/) for official notices. World flights come from [adsb.lol](https://www.adsb.lol/) and the [OpenSky Network](https://opensky-network.org/). Headlines belong to their publishers.
+The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Finance](https://finance.yahoo.com/) and [Coinbase](https://www.coinbase.com/) for prices, [Forex Factory](https://www.forexfactory.com/) for the economic calendar, [IMF PortWatch](https://portwatch.imf.org/) for shipping, [adsb.lol](https://www.adsb.lol/) for military aircraft (with [adsb.fi](https://adsb.fi/), for personal non-commercial use, when adsb.lol's daily limit is spent), and the [US State Department](https://travel.state.gov/) and [CISA](https://www.cisa.gov/) for official notices. World flights come from [adsb.lol](https://www.adsb.lol/) and the [OpenSky Network](https://opensky-network.org/). Headlines belong to their publishers.
 
 <details>
 <summary><b>Show the full source and credit list</b></summary>
@@ -181,6 +189,10 @@ The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Fi
 Open-Meteo provides weather data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Review its [API service terms](https://open-meteo.com/en/pricing) before commercial use.
 
 The HUD assigns purpose labels locally from recognized catalog names or IDs. Examples include [Starlink](https://starlink.com/business/transit) and [Direct to Cell](https://www.starlink.com/public-files/DIRECT_TO_CELL_SERVICE_FEB_25.pdf), [OneWeb](https://www.eutelsat.com/satellite-network/oneweb-leo-constellation), [Amazon Leo](https://www.aboutamazon.com/what-we-do/devices-services/amazon-leo), [Planet Flock](https://account.planet.com/pulse/sharing-first-light-images-from-tanager-2-and-superdove-flock-4j/), [Landsat](https://science.nasa.gov/missions/landsat/landsat-9-more-than-just-a-picture/), [GPS](https://www.gps.gov/gps), [Hubble](https://science.nasa.gov/mission/hubble/) and the [International Space Station](https://www.nasa.gov/international-space-station/space-station-research-and-technology/).
+
+- GPS interference: [adsb.lol](https://adsb.lol) via [FrontieraWatch](https://frontierawatch.com), ODbL.
+- Satellite pictures: [NASA GIBS](https://earthdata.nasa.gov/gibs), VIIRS.
+- Sanctions notices: [Federal Register](https://www.federalregister.gov). Censorship tests: [OONI](https://ooni.org).
 
 ### Design and software
 

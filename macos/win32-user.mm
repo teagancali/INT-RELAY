@@ -5,6 +5,7 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <IOSurface/IOSurface.h>
+#import <UserNotifications/UserNotifications.h>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -181,6 +182,13 @@ NSColor* tint(COLORREF c){return [NSColor colorWithSRGBRed:GetRValue(c)/255. gre
 @interface RelayFieldCell:NSTextFieldCell
 @end
 @interface RelayField:NSTextField {@public HWND hwnd;}
+@end
+// Shows the banner even while INT RELAY is in front.
+@interface BannerDelegate:NSObject<UNUserNotificationCenterDelegate>
+@end
+@implementation BannerDelegate
+- (void)userNotificationCenter:(UNUserNotificationCenter*)center willPresentNotification:(UNNotification*)note
+         withCompletionHandler:(void(^)(UNNotificationPresentationOptions))done{done(UNNotificationPresentationOptionBanner);}
 @end
 @interface RelayApplication:NSObject <NSApplicationDelegate,NSMenuItemValidation>
 - (void)command:(NSMenuItem*)item;
@@ -791,6 +799,10 @@ void script(const std::string& text,const std::string& folder){
             else if(v=="drag")mouse(NSEventTypeLeftMouseDragged,1);
             else if(v=="up"){pressed=0;mouse(NSEventTypeLeftMouseUp,1);}
             else if(v=="click"){pressed=1;mouse(NSEventTypeLeftMouseDown,1);pressed=0;mouse(NSEventTypeLeftMouseUp,1);}
+            else if(v=="hwheel"){
+                S.scriptAt={top->rect.left+x,top->rect.top+y};
+                postInput(childAt(top,{x,y}),WM_MOUSEHWHEEL,MAKEWPARAM(0,n),MAKELPARAM(int(S.scriptAt.x),int(S.scriptAt.y)));
+            }
             else if(v=="wheel"){
                 S.scriptAt={top->rect.left+x,top->rect.top+y};
                 auto o=childAt(top,{x,y});
@@ -1002,7 +1014,9 @@ void startApplication(){
         const int n=int(rest);rest-=n;
         if(n)pointer(hwnd,e,m,MAKEWPARAM(0,n));
     };
-    turn(S.wheelY,e.scrollingDeltaY,WM_MOUSEWHEEL);
+    // One direction at a time, whichever the fingers mean.
+    if(std::abs(e.scrollingDeltaX)>std::abs(e.scrollingDeltaY))turn(S.wheelX,-e.scrollingDeltaX,WM_MOUSEHWHEEL);
+    else turn(S.wheelY,e.scrollingDeltaY,WM_MOUSEWHEEL);
 }
 - (void)magnifyWithEvent:(NSEvent*)e{
     if(int n=int(std::lround(e.magnification*700)))pointer(hwnd,e,WM_MOUSEWHEEL,MAKEWPARAM(0,n));
@@ -1201,8 +1215,9 @@ LRESULT DispatchMessageW(const MSG* m){
 UINT RegisterWindowMessageW(LPCWSTR){return S.nextMessage++;}
 UINT_PTR SetTimer(HWND w,UINT_PTR id,UINT ms,TIMERPROC proc){
     if(!alive(w))return 0;
-    // Windows' own window timers come about 64 times a second at the most.
-    const UINT period=std::max(16u,ms);
+    // Windows' own window timers come about 64 times a second at the most. The
+    // map's motion timers ask for less, and a fast Mac screen can use it.
+    const UINT period=ms<=10?8u:std::max(16u,ms);
     const double due=seconds()+period/1000.;
     for(auto& t:S.timers)if(t.window==w && t.id==id){t={w,id,period,due,proc};if(!S.waiting)armClock();return id;}
     S.timers.push_back({w,id,period,due,proc});
@@ -2234,7 +2249,11 @@ int FoldStringW(DWORD,LPCWSTR s,int n,LPWSTR out,int size){
     std::copy(text.begin(),text.end(),out);
     return int(text.size());
 }
-HICON LoadIconW(HINSTANCE,LPCWSTR name){static HICON app=[]{auto i=new HICON__;i->id=100;return i;}();return app;}
+HICON LoadIconW(HINSTANCE,LPCWSTR name){
+    // The app's own icon, and the amber and red ones the watch board uses.
+    static HICON__ app{100},amber{101},red{102};
+    return name==MAKEINTRESOURCEW(101)?&amber:name==MAKEINTRESOURCEW(102)?&red:&app;
+}
 HANDLE LoadImageW(HINSTANCE,LPCWSTR name,UINT,int,int,UINT){return LoadIconW(nullptr,name);}
 
 // ---- Questions, colors, menus and the menu bar icon ----
@@ -2305,8 +2324,41 @@ int TrackPopupMenu(HMENU m,UINT,int x,int y,int,HWND,const RECT*){
         return int(picked);
     }
 }
+static NSString* alertPicture(HICON icon){
+    const int id=icon?icon->id:100;
+    return id==100?nil:[NSBundle.mainBundle pathForResource:id==102?@"alert-red":@"alert-amber" ofType:@"png"];
+}
+// A banner from macOS. It keeps the app's own icon, so the coloured one rides beside it.
+static void postNotification(NSString* title,NSString* text,NSString* picture){
+    auto args=NSProcessInfo.processInfo.arguments;
+    // Tests and background runs must not ask anyone for permission.
+    if([args containsObject:@"--test"] || [args containsObject:@"--background"] || !NSBundle.mainBundle.bundleIdentifier)return;
+    static BannerDelegate* delegate=[BannerDelegate new];
+    auto center=UNUserNotificationCenter.currentNotificationCenter;
+    center.delegate=delegate;
+    [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL granted,NSError*){
+        if(!granted)return;
+        auto content=[UNMutableNotificationContent new];
+        content.title=title;content.body=text;
+        if(picture){
+            // macOS moves the file it is given, so hand it a copy.
+            auto copy=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingString:@".png"]];
+            if([NSFileManager.defaultManager copyItemAtPath:picture toPath:copy error:nil]){
+                auto attachment=[UNNotificationAttachment attachmentWithIdentifier:@"level" URL:[NSURL fileURLWithPath:copy] options:nil error:nil];
+                if(attachment)content.attachments=@[attachment];
+            }
+        }
+        [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:NSUUID.UUID.UUIDString content:content trigger:nil] withCompletionHandler:nil];
+    }];
+}
 bool Shell_NotifyIconW(DWORD what,NOTIFYICONDATAW* d){
     if(what==NIM_ADD)options=*d;
+    else if(what==NIM_MODIFY){
+        auto picture=alertPicture(d->hIcon);
+        // nil puts the app's own icon back in the Dock.
+        NSApp.applicationIconImage=picture?[[NSImage alloc] initWithContentsOfFile:picture]:nil;
+        if(d->uFlags&NIF_INFO)postNotification(ns(d->szInfoTitle),ns(d->szInfo),picture);
+    }
     else if(what==NIM_DELETE)options={};
     return true;
 }

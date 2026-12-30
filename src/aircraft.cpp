@@ -94,6 +94,24 @@ void Flight::classify(){
     else if(known(L" C150 C152 C162 C170 C172 C177 C180 C182 C185 C206 C208 C210 C240 P28A P28B P28R PA18 PA24 PA32 PA46 SR20 SR22 BE36 DA20 DA40 PC12 PC6 TBM7 TBM8 TBM9 "))glyph=Glyph::Prop;
 }
 
+Force forceRole(const wstring& t){
+    auto is=[&](std::initializer_list<const wchar_t*> list){
+        for(auto p:list)if(t.rfind(p,0)==0)return true;
+        return false;
+    };
+    if(is({L"K35",L"KC",L"K46",L"A3ST",L"VC10"}))return Force::Tanker;
+    if(is({L"P8",L"P3",L"E3",L"E2",L"E6",L"E7",L"E8",L"R135",L"RC",L"U2",L"Q4",L"Q9",L"GLEX",L"E737",L"E145",L"B350"}))return Force::Recon;
+    if(is({L"C17",L"C5",L"C130",L"C30J",L"A400",L"C27",L"C160",L"CN35",L"C295",L"A124",L"IL76",L"C2",L"K1",L"B74",L"B75",L"B76",L"A33",L"C40",L"B737",L"GLF",L"C560",L"C35",L"LJ35",L"BE20"}))return Force::Airlift;
+    if(is({L"H60",L"H47",L"H64",L"H53",L"H1",L"UH",L"EC",L"H1",L"H2",L"H5",L"H6",L"A139",L"A149",L"A169",L"V22",L"LYNX",L"NH90",L"EH10",L"AS",L"B06",L"B4",L"PUMA",L"TIGR",L"MI",L"R44",L"GAZL"}))return Force::Rotor;
+    if(is({L"F1",L"F2",L"F3",L"F5",L"F4",L"FA18",L"EUFI",L"RFAL",L"TOR",L"A10",L"B1",L"B2",L"B52",L"GRIF",L"MIR",L"AV8",L"SU",L"MIG"}) && t!=L"F900" && t!=L"F2TH")return Force::Combat;
+    if(is({L"T38",L"TEX2",L"T6",L"T45",L"HAWK",L"PC21",L"PC7",L"PC9",L"G12",L"M346",L"T34",L"TUCA",L"G115",L"TWEN",L"SR22"}))return Force::Trainer;
+    return Force::Other;
+}
+const wchar_t* forceName(Force force){
+    constexpr const wchar_t* names[]={L"",L"TANKER",L"RECON / COMMAND",L"TRANSPORT",L"HELICOPTER",L"FIGHTER / BOMBER",L"TRAINER",L"MILITARY"};
+    return names[size_t(force)<size_t(Force::Count)?size_t(force):0];
+}
+
 void Flight::identify(wstring owner,wstring model,wstring code,bool military){
     auto clean=[](wstring s,size_t limit){
         s.erase(std::remove_if(s.begin(),s.end(),[](wchar_t ch){return ch<32;}),s.end());
@@ -148,6 +166,7 @@ void Flight::identify(wstring owner,wstring model,wstring code,bool military){
             has(L"NATIONAL GUARD"))set(P::Government,L"MILITARY");
     else if(has(L"GOVERNMENT OF") || has(L"DEPARTMENT OF THE INTERIOR") ||
             has(L"CUSTOMS AND BORDER PROTECTION"))set(P::Government,L"GOVERNMENT");
+    force=role==L"MILITARY"?forceRole(typeCode):Force::None;
     // Role and operator are independent. A tanker callsign by itself does
     // not establish that the operator is a public agency.
     government=military || priority==P::Government || role==L"CAL FIRE" ||

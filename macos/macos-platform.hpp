@@ -1,6 +1,7 @@
 #pragma once
 // The original drawing and calendar code uses fixed Win32 data layouts.
 // These small value types keep that code independent of AppKit and Objective-C.
+#include <functional>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -67,9 +68,12 @@ std::string download(const wchar_t*,const std::wstring&,size_t,bool,unsigned*,bo
 std::wstring language(const std::wstring&);
 std::wstring decompose(const std::wstring&);
 std::vector<uint32_t> radarImage(const std::string&);
+std::vector<uint32_t> picture(const std::string&,int& width,int& height);
 void play(const void*,size_t);
 bool offline();
 std::string loopback(int port,const wchar_t* path);
+long ollama(const char* method,const char* path,const std::string& body,long seconds,
+            const std::function<bool(const char*,size_t)>& chunk);
 }
 // Text files are always UTF-8 here, so the Windows "ccs=" suffix is not needed.
 inline FILE* _wfopen(const wchar_t* file,const wchar_t* mode){

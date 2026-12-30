@@ -1,0 +1,29 @@
+#pragma once
+#include "hud.hpp"
+
+// Custom build: worldwide map layers that are downloaded only while wanted.
+namespace hud {
+// One cell of yesterday's worldwide GPS picture, outlined as published.
+struct JamCell {
+    vector<std::pair<float,float>> ring; // Latitude, longitude.
+    float share=0;                       // Aircraft reporting poor accuracy, 0 to 1.
+};
+struct JamDay {wstring day;vector<JamCell> cells;};
+// Empty when the file is not what it should be.
+JamDay readJamming(const std::string& geojson);
+// The latest picture held. Asks for a new one a few times a day and never waits.
+std::shared_ptr<const JamDay> worldJamming(Tick utc);
+
+// A satellite picture in plain latitude and longitude: yesterday's, from NASA.
+struct SkyPicture {
+    int width=0,height=0;
+    vector<uint32_t> pixels;             // 0xAARRGGBB, north row first.
+    double west=0,south=0,east=0,north=0;
+    wstring day;
+    unsigned id=0;                       // Differs whenever the picture does.
+};
+// The whole world.
+std::shared_ptr<const SkyPicture> worldPicture(Tick utc);
+// Sharper, around a place, for a view reaching this many miles from it.
+std::shared_ptr<const SkyPicture> nearPicture(Tick utc,double lat,double lon,double miles);
+}

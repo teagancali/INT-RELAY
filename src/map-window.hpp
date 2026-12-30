@@ -12,7 +12,7 @@ constexpr UINT mapEvent=WM_APP+31;
 enum MapAction { RefreshMap, CloseMap, MapSettings, MapWidget, MapSaver, MapQuit, ChangeReading, ChangeMode, RedrawMap, ChangeDensity, ChangeAge, SaveWindow, ToggleGroup, TogglePriority, ToggleSounds, ToggleAll, ToggleAlerts, ToggleTopography, ToggleWaterways, ResetPanels, UndoPanels, EditConfig, RetryFeed, MapAbout, MapTour,
     // Handled inside the window.
     LocalActions=60, SaveLayout=LocalActions, UpdateLayout, RenameLayout, DeleteLayout, SaveView, FindCity, UpdatePlace, RenamePlace, DeletePlace,
-    ToggleLock, ToggleBlack, ToggleTidy, StartReplay, ToggleNight, ToggleNightAuto, ToggleNightRed, ToggleFull, ToggleLog, ToggleInfo, ToggleClocks, ToggleWorldStrip, CompactAll, ExpandAll, TidyPanels, PanelCompact, PanelReset, PanelOff };
+    ToggleLock, ToggleBlack, ToggleTidy, StartReplay, ToggleNight, ToggleNightAuto, ToggleNightRed, ToggleFull, ToggleLog, ToggleInfo, ToggleClocks, ToggleWorldStrip, CompactAll, ExpandAll, TidyPanels, PanelCompact, PanelReset, PanelOff, ToggleMeasure, WatchSignal, ToggleDraw, ToggleNote, ClearDrawings, ToggleSatellite, ShowGlobe, ToggleCircle };
 
 // The tray owns the configuration and feeds. This window owns only its
 // navigation, transient focus and the renderer for the current view.
@@ -116,7 +116,7 @@ private:
     void undoPanels();
     // Custom build: chips in the title bar. Layouts on the Readings page,
     // saved places on the Map page, with a plus for adding another.
-    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName};
+    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName,NewArea,NewNote};
     struct Chip {int id;RECT box;wstring title;const wchar_t* glyph=nullptr;bool active=false,changed=false;};
     vector<Chip> chips;
     HWND nameBox=nullptr;
@@ -226,9 +226,32 @@ private:
     void spotlight(Metric id); // Again, or Count, for everything.
     void showNews(bool on);
     void drawWire();
+    // Draw on the next frame, so that a burst of pointer moves costs one draw.
+    void drawSoon();
+    bool wireDirty=false;
+    // A small button that opens into the map tools under the pointer, and
+    // that can be dragged anywhere on the map.
+    void drawAiChip(HDC dc,const Chip& chip,bool hot);
+    void drawAiTip(HDC dc);
+    RECT toolButton()const;
+    RECT toolBox()const;
+    int toolRows()const;
+    void openTools(bool open);
+    void dragTools(POINT p);
+    void drawTools(HDC dc);
+    bool toolsOpen=false,toolDrag=false,toolMoved=false;
+    POINT toolGrab{},toolStart{};
+    int toolX=-1,toolY=-1;
     void tickWire();
     void tickStrips();
     void pages(HDC dc);
+    bool analysisShown() const;
+    void wireMenu();
+    void startDrawing(bool area);
+    bool placeAt(POINT p,Place& out);
+    void finishArea();
+    DrawnArea pendingArea;
+    bool hadAnalysis=false;
     void wireRail(HDC dc);
     int wireRow(POINT p) const;
     static void cleanPlot(const SaverImage& image,vector<uint32_t>& center,vector<std::pair<int,uint32_t>>& legend);

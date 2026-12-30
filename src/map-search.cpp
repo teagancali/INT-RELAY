@@ -112,6 +112,13 @@ void Replay::prune(Tick utc){
         auto& path=it->second.path;
         auto old=std::find_if(path.begin(),path.end(),[&](auto& p){return p.stamp+span+120>=utc;});
         path.erase(path.begin(),old);
+        size_t kept=0;
+        for(size_t i=0;i<path.size();++i){
+            if(kept && path[i].stamp+detail<utc && path[i].stamp<path[kept-1].stamp+sparse &&
+               i+1<path.size() && path[i+1].stamp<=path[kept-1].stamp+sparse+48)continue;
+            path[kept++]=path[i];
+        }
+        path.resize(kept);
         if(path.empty())it=tracks.erase(it);else ++it;
     }
     // The least recently heard go first.

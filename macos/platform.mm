@@ -151,6 +151,37 @@ std::string loopback(int port,const wchar_t* path){
     hud::recordReceipt(L"local",path,result.body.size());
     return std::move(result.body);
 }
+// The optional AI model: Ollama on this computer and nowhere else.
+long ollama(const char* method,const char* path,const std::string& body,long seconds,
+            const std::function<bool(const char*,size_t)>& chunk){
+    if(offline())return 0;
+    auto handle=curl_easy_init();
+    if(!handle)return 0;
+    auto url=std::string("http://127.0.0.1:11434")+path;
+    curl_easy_setopt(handle,CURLOPT_URL,url.c_str());
+    curl_easy_setopt(handle,CURLOPT_PROXY,"");
+    curl_easy_setopt(handle,CURLOPT_FOLLOWLOCATION,0L);
+    curl_easy_setopt(handle,CURLOPT_NOSIGNAL,1L);
+    curl_easy_setopt(handle,CURLOPT_CONNECTTIMEOUT,2L);
+    if(seconds)curl_easy_setopt(handle,CURLOPT_TIMEOUT,seconds);
+    else{curl_easy_setopt(handle,CURLOPT_LOW_SPEED_LIMIT,1L);curl_easy_setopt(handle,CURLOPT_LOW_SPEED_TIME,600L);}
+    curl_easy_setopt(handle,CURLOPT_CUSTOMREQUEST,method);
+    if(!body.empty()){
+        curl_easy_setopt(handle,CURLOPT_POSTFIELDS,body.c_str());
+        curl_easy_setopt(handle,CURLOPT_POSTFIELDSIZE,long(body.size()));
+    }
+    auto write=+[](char* data,size_t size,size_t count,void* ptr)->size_t{
+        const auto& take=*static_cast<const std::function<bool(const char*,size_t)>*>(ptr);
+        return take(data,size*count)?size*count:0;
+    };
+    curl_easy_setopt(handle,CURLOPT_WRITEFUNCTION,write);
+    curl_easy_setopt(handle,CURLOPT_WRITEDATA,const_cast<void*>(static_cast<const void*>(&chunk)));
+    const auto result=curl_easy_perform(handle);
+    long code=0;
+    curl_easy_getinfo(handle,CURLINFO_RESPONSE_CODE,&code);
+    curl_easy_cleanup(handle);
+    return result==CURLE_OK?code:0;
+}
 std::string download(const wchar_t* host,const std::wstring& suffix,size_t limit,bool schedule,unsigned* retry,bool quick,bool follow){
     if(offline())return {};
     // Keep the same provider allowlist, timeout bounds and redirect rule: only
@@ -195,6 +226,27 @@ std::string download(const wchar_t* host,const std::wstring& suffix,size_t limit
     curl_easy_cleanup(curl);
     if(result!=CURLE_OK || code!=200)return {};
     return std::move(response.body);
+}
+// Any modest picture, as rows of 0xAARRGGBB from the top.
+std::vector<uint32_t> picture(const std::string& body,int& width,int& height){
+    @autoreleasepool {
+        std::vector<uint32_t> pixels;
+        auto data=[NSData dataWithBytes:body.data() length:body.size()];
+        auto source=CGImageSourceCreateWithData((__bridge CFDataRef)data,nullptr);
+        if(!source)return {};
+        auto image=CGImageSourceCreateImageAtIndex(source,0,nullptr);
+        const size_t w=image?CGImageGetWidth(image):0,h=image?CGImageGetHeight(image):0;
+        if(w && h && w<=4096 && h<=4096){
+            pixels.resize(w*h);width=int(w);height=int(h);
+            auto rgb=CGColorSpaceCreateDeviceRGB();
+            auto ctx=CGBitmapContextCreate(pixels.data(),w,h,8,w*4,rgb,kCGBitmapByteOrder32Little|uint32_t(kCGImageAlphaPremultipliedFirst));
+            CGContextDrawImage(ctx,CGRectMake(0,0,w,h),image);
+            CGContextRelease(ctx);CGColorSpaceRelease(rgb);
+        }
+        if(image)CGImageRelease(image);
+        CFRelease(source);
+        return pixels;
+    }
 }
 std::vector<uint32_t> radarImage(const std::string& body){
     @autoreleasepool {

@@ -1,5 +1,7 @@
 #include "instruments.hpp"
 #include "wire.hpp"
+#include "watch.hpp"
+#include "ai.hpp"
 #include "panel-grid.hpp"
 #include "starter-layout.hpp"
 #include "reading-sources.hpp"
@@ -2495,7 +2497,7 @@ static int testHiddenSettings(){
         dialog.newVersion=L"v9.9.9";dialog.build();
         CHECK(button(L"Update to v9.9.9") && !button(L"Check for updates"));
         dialog.newVersion.clear();dialog.build();
-        CHECK(Settings::PageCount==5 && button(L"About") && button(L"Screen Saver") && button(L"General") && button(L"Readings") && button(L"Widget"));
+        CHECK(Settings::PageCount==6 && button(L"AI") && button(L"About") && button(L"Screen Saver") && button(L"General") && button(L"Readings") && button(L"Widget"));
         CHECK(!button(L"Location") && !button(L"Launches") && !button(L"Aircraft") && !button(L"Marine") && !button(L"Satellites"));
         CHECK(button(L"Search") && FindWindowExW(dialog.window,nullptr,L"EDIT",nullptr));
         auto utc=FindWindowExW(dialog.window,nullptr,L"BUTTON",L"Use UTC (Zulu)");
@@ -4662,9 +4664,98 @@ static int testGrid(){
     std::cout<<"Expanded grids, unique readings, transparent cells and single time strip passed."<<std::endl;
     return 0;
 }
+static int testWatchAndMore(){
+    const Tick now=134000000000ull;
+    // One reading over the line is a heads-up, two an alert, and ten quiet
+    // minutes bring it down. Silence from a source is never all clear.
+    watch::State state;
+    CHECK(!state.take({true,6},5,now) && state.level==watch::Level::HeadsUp);
+    CHECK(state.take({true,6},5,now+60) && state.level==watch::Level::Alert);
+    CHECK(!state.take({true,0},5,now+120) && state.level==watch::Level::Alert);
+    CHECK(!state.take({true,0},5,now+800) && state.level==watch::Level::Quiet);
+    CHECK(!state.take({false,0},5,now+900) && state.level==watch::Level::NoData);
+    // A place is not judged until it has a week and a hundred samples.
+    WatchBox box;
+    for(int i=0;i<100;++i)watch::learn(box,2,now+i*900);
+    CHECK(!watch::learned(box,now+100*900) && watch::learned(box,now+8*86400) && watch::usual(box)==2);
+    CHECK(watch::readQuakes("nonsense").empty() && watch::readRestrictions("{}").empty());
+    for(int w=0;w<int(WatchWhat::Count);++w)CHECK(watch::whatName(w)[0]);
+    // Restrictions count as new only when they arrive after the first look.
+    watch::Snapshot s;s.utc=now;s.restrictionsAt=now;
+    s.restrictions={{38.9,-77,"a",0},{38.9,-77,"b",now-60}};
+    WatchSpot here;here.name=L"Here";here.lat=38.9;here.lon=-77;
+    CHECK(watch::read(s,int(WatchWhat::Airspace),here,100,L"").count==2);
+    CHECK(watch::read(s,int(WatchWhat::NewAirspace),here,100,L"").count==1);
+    CHECK(!watch::read(s,int(WatchWhat::Military),here,100,L"").known);
+    auto quake=watch::readQuakes(R"({"features":[{"properties":{"mag":5.4,"time":1798632000000},"geometry":{"coordinates":[-77,39,10]}}]})");
+    CHECK(quake.size()==1 && quake[0].utc==Tick(1798632000)+11644473600ull);
+    // Sanctions and censorship notices.
+    auto acts=readSanctions(R"({"results":[{"title":"Notice of OFAC Sanctions Action","publication_date":"2026-12-29","html_url":"https://www.federalregister.gov/documents/x"},
+        {"title":"Elsewhere","publication_date":"2026-12-28","html_url":"http://example.com/"}]})");
+    CHECK(acts.size()==1 && acts[0].tag==L"SANCTIONS");
+    auto blocked=readCensorship(R"({"result":[{"measurement_count":1000,"confirmed_count":230}]})",L"Iran",L"IR",now);
+    CHECK(blocked.size()==1 && blocked[0].name.find(L"23%")!=wstring::npos);
+    CHECK(readCensorship(R"({"result":[{"measurement_count":40,"confirmed_count":39}]})",L"Iran",L"IR",now).empty());
+    CHECK(readCensorship("",L"Iran",L"IR",now).empty());
+    // The optional model: sizes, progress and what is shown of a reply.
+    CHECK(ai::readInstalled(R"({"models":[{"name":"qwen3.5:4b","size":3973305013}]})")==3973305013.);
+    CHECK(ai::readInstalled(R"({"models":[]})")<0 && ai::readInstalled("x")<0);
+    CHECK(tidyReply("**Short** note [1] and [9].",2).find(L"[9]")==wstring::npos);
+    CHECK(tidyReply("One done. Two is cut off mid wo",0)==L"One done." && tidyReply("no stop at all",0)==L"no stop at all");
+    return 0;
+}
+static int testMonitorLayers(){
+    CHECK(forceRole(L"K35R")==Force::Tanker && forceRole(L"P8")==Force::Recon && forceRole(L"C17")==Force::Airlift);
+    CHECK(forceRole(L"F35")==Force::Combat && forceRole(L"H60")==Force::Rotor && forceRole(L"TEX2")==Force::Trainer);
+    CHECK(forceRole(L"")==Force::Other && forceRole(L"ZZZZ")==Force::Other && forceRole(L"C1")==Force::Other);
+    Flight civil{L"AAL1",0,0,0},tanker{L"RCH1",0,0,0};
+    civil.identify({},{},L"C17",false);tanker.identify({},{},L"K35R",true);
+    CHECK(civil.force==Force::None && tanker.force==Force::Tanker);
+
+    // Six aircraft in one cell, three of them reporting poor accuracy.
+    std::string body="{\"ac\":[";
+    for(int i=0;i<6;++i)body+=std::string(i?",":"")+"{\"hex\":\"abc00"+std::to_string(i)+
+        "\",\"lat\":55.1,\"lon\":20.1,\"seen_pos\":1,\"dst\":5,\"dir\":10,\"nac_p\":"+(i<3?"0":"10")+"}";
+    body+="]}";
+    const auto feed=parseAircraft(body,true,0);
+    CHECK(feed.ok && feed.gps && feed.gps->size()==1);
+    const auto& cell=feed.gps->front();
+    CHECK(cell.total==6 && cell.poor==3 && cell.enough() && std::abs(cell.share()-2./6)<1e-9);
+    CHECK(cell.lat==55.f && cell.lon==20.f);
+
+    const Tick now=utcSeconds();
+    const auto airports=readAirports("<A><Ground_Delay><ARPT>SFO</ARPT><Reason>wind</Reason><Avg>40 minutes</Avg></Ground_Delay>"
+        "<Airport><ARPT>ABC</ARPT><Reason>!ABC RAW NOTAM</Reason></Airport></A>",now);
+    // A listed "closure" is not reported as a closed airport.
+    CHECK(airports.size()==1 && airports[0].tag==L"AIRPORT" && airports[0].name==L"SFO ground delay, 40 minutes average");
+    CHECK(readStorms("{\"activeStorms\":[]}",now).empty() && readStorms("junk",now).empty());
+    CHECK(readStorms("{\"activeStorms\":[{\"name\":\"Ana\",\"classification\":\"HU\",\"intensity\":\"90\"}]}",now).size()==1);
+    auto routes=[&](int last){
+        std::string json="{\"data\":{\"stats\":[";
+        for(int i=0;i<8;++i)json+=std::string(i?",":"")+"{\"v4_prefixes_ris\":"+std::to_string(i<7?100:last)+"}";
+        return readRoutes(json+"]}}",L"Cuba",L"cu",now);
+    };
+    CHECK(routes(95).empty() && routes(60).size()==1 && routes(60)[0].tag==L"INTERNET");
+
+    search::Replay replay;
+    auto item=std::make_shared<Contact>();item->trackId=7;
+    for(Tick ago=2*3600;ago;ago-=60){
+        auto next=std::make_shared<Contact>(*item);next->utc=now-ago;next->lat=25;next->lon=-80;
+        replay.record(Aircraft,next,now);
+    }
+    replay.started=now-2*3600;replay.prune(now);
+    CHECK(search::Replay::span==86400 && replay.tracks.size()==1);
+    // The older hour is thinned, and still continuous.
+    CHECK(replay.tracks.begin()->second.path.size()<90 && replay.tracks.begin()->second.path.size()>60);
+    for(Tick ago=110*60;ago>=420;ago-=420)CHECK(replay.at(now-ago)->size()==1);
+    std::cout<<"Military roles, GPS interference, official sources and the day replay passed."<<std::endl;
+    return 0;
+}
 int main(int argc,char** argv){
     Gdiplus::GdiplusStartupInput in;ULONG_PTR token;
     CHECK(Gdiplus::GdiplusStartup(&token,&in,nullptr)==Gdiplus::Ok);
+    CHECK(testMonitorLayers()==0);
+    CHECK(testWatchAndMore()==0);
     CHECK(testRegionalFeeds()==0);
     CHECK(testMapSearch()==0);
     CHECK(testMapWindow()==0);

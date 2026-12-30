@@ -305,16 +305,18 @@ size_t Instrument::pick(Tick utc,int* firstLine) const{
 void sound(int kind){
     // One tiny PCM buffer per tone. Never touch system volume or the microphone.
     struct Wave {char riff[4];uint32_t length;char fmt[8];uint32_t size;uint16_t type,channels;
-        uint32_t rate,bytes;uint16_t align,bits;char data[4];uint32_t count;int16_t pcm[1764];};
+        uint32_t rate,bytes;uint16_t align,bits;char data[4];uint32_t count;int16_t pcm[5292];};
     static const auto tones=[]{
-        std::array<Wave,3> out{};
-        for(int i=0;i<3;i++){
+        std::array<Wave,4> out{};
+        for(int i=0;i<4;i++){
             auto& w=out[i];memcpy(w.riff,"RIFF",4);w.length=sizeof(w)-8;memcpy(w.fmt,"WAVEfmt ",8);
             w.size=16;w.type=w.channels=1;w.rate=22050;w.bytes=44100;w.align=2;w.bits=16;
-            memcpy(w.data,"data",4);w.count=sizeof(w.pcm);
+            memcpy(w.data,"data",4);w.count=uint32_t((i==3?5292:1764)*sizeof(int16_t));
+            w.length=36+w.count;
             for(int n=0;n<1764;n++){
-                double t=n/22050.,f=i==0?660:i==1?1100:440;
+                double t=n/22050.,f=i==0?660:i==1 || i==3?1100:440;
                 w.pcm[n]=short((i==2?370:1050)*std::sin(t*360*deg*f)*std::sin(180*deg*n/1764));
+                if(i==3)w.pcm[n+3528]=w.pcm[n]; // The second pip of an alert.
             }
         }
         return out;

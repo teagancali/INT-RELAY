@@ -18,6 +18,7 @@ void MapWindow::layoutChips(){
         SIZE size{};
         GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
         int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph || id==ViewLocal?38:22);
+        if(id==ChipAI)w+=px(32); // Its switch.
         if(x+w>end)return false;
         next.push_back({id,{x,px(5),x+w,top-px(5)},title,glyph,active,changed});
         x+=w+px(4);
@@ -39,6 +40,7 @@ void MapWindow::layoutChips(){
         x+=px(8);
         add(ChipReplay,L"Replay",L"\ue81c",manual.replayAt!=0);
     }
+    if(ai::installed())add(ChipAI,L"AI",L"",false,prefs->aiEnabled);
     add(ChipNight,L"Night",L"\ue708",night);
     add(ChipFull,L"Full view",L"\ue740");
     SelectObject(dc,old);ReleaseDC(window,dc);
@@ -81,6 +83,67 @@ void MapWindow::drawBrand(HDC dc){
     }
     SetTextCharacterExtra(dc,spacing);SelectObject(dc,old);
 }
+// Two sparkles, the name and a switch: lit while the model may run.
+void MapWindow::drawAiChip(HDC dc,const Chip& chip,bool hot){
+    const bool on=chip.changed;
+    const RECT& r=chip.box;
+    const int cy=(r.top+r.bottom)/2;
+    {
+        using namespace Gdiplus;
+        Graphics g(dc);
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        SolidBrush brush(on?Color(255,176,142,255):Color(255,118,115,122));
+        auto star=[&](float x,float y,float size){
+            const float in=size*.26f;
+            PointF points[]={{x,y-size},{x+in,y-in},{x+size,y},{x+in,y+in},{x,y+size},{x-in,y+in},{x-size,y},{x-in,y-in}};
+            g.FillPolygon(&brush,points,8);
+        };
+        star(float(r.left+px(12)),float(cy+px(1)),float(px(7)));
+        star(float(r.left+px(20)),float(cy-px(6)),float(px(3)));
+    }
+    label(dc,normal,L"AI",{r.left+px(25),r.top,r.left+px(46),r.bottom},on||hot?ink:muted);
+    const int a=r.right-px(32),b=r.right-px(6),h=px(7),k=h-px(2);
+    pill(dc,{a,cy-h,b,cy+h},h,on?RGB(132,96,230):hot?RGB(104,101,108):RGB(77,75,80));
+    const int cx=on?b-h:a+h;
+    pill(dc,{cx-k,cy-k,cx+k,cy+k},k,RGB(236,234,240));
+}
+// What the switch does and what it costs. Memory was measured with the model loaded.
+void MapWindow::drawAiTip(HDC dc){
+    if(hover!=ChipAI || openMenu || !prefs)return;
+    const Chip* chip=nullptr;
+    for(const auto& c:chips)if(c.id==ChipAI)chip=&c;
+    if(!chip)return;
+    const double disk=ai::status().disk/(1024.*1024.*1024.);
+    const std::pair<const wchar_t*,wstring> parts[]{
+        {L"ON",L"Writes the story summaries, explanations and the Right now box, all on this computer. Holds about 4\u20136 GB of memory and works in bursts of a few seconds. Memory is let go 2 minutes after it last ran. Nothing runs while the window is hidden."},
+        {L"OFF",L"Stops the model and frees that memory at once. Everything else keeps working."+
+                (disk>0?format(L" The %.1f GB download stays on disk.",disk):wstring())}};
+    const int w=px(310),pad=px(12),inner=w-2*pad;
+    auto old=SelectObject(dc,normal);
+    SetBkMode(dc,TRANSPARENT);
+    int heights[2]{},total=pad;
+    for(int i=0;i<2;++i){
+        RECT need{0,0,inner,0};
+        DrawTextW(dc,parts[i].second.c_str(),-1,&need,DT_WORDBREAK|DT_NOPREFIX|DT_CALCRECT);
+        heights[i]=need.bottom;total+=px(20)+need.bottom+px(8);
+    }
+    const int x=std::max<int>(px(8),std::min<int>(chip->box.left,width-w-px(8)));
+    RECT box{x,top+px(2),x+w,top+px(2)+total+px(2)};
+    pill(dc,box,px(9),RGB(96,82,140));
+    InflateRect(&box,-1,-1);
+    pill(dc,box,px(8),RGB(26,24,32));
+    int y=box.top+pad-px(2);
+    for(int i=0;i<2;++i){
+        const bool now=(i==0)==prefs->aiEnabled;
+        label(dc,bold,(wstring(L"AI ")+parts[i].first+(now?L"  \u00b7  now":L"")).c_str(),{x+pad,y,x+w-pad,y+px(18)},now?RGB(186,160,255):muted);
+        y+=px(20);
+        SelectObject(dc,normal);SetTextColor(dc,now?ink:text);
+        RECT body{x+pad,y,x+w-pad,y+heights[i]};
+        DrawTextW(dc,parts[i].second.c_str(),-1,&body,DT_WORDBREAK|DT_NOPREFIX);
+        y+=heights[i]+px(8);
+    }
+    SelectObject(dc,old);
+}
 void MapWindow::drawChips(HDC dc){
     if(naming!=NotNaming){
         RECT box{};GetWindowRect(nameBox,&box);
@@ -98,6 +161,7 @@ void MapWindow::drawChips(HDC dc){
         if(chip.active || hot)pill(dc,chip.box,px(7),pressed==chip.id?selected:chip.active?RGB(56,53,57):over);
         RECT r=chip.box;
         auto color=chip.active || hot?ink:muted;
+        if(chip.id==ChipAI){drawAiChip(dc,chip,hot);right=chip.box.right;continue;}
         if(chip.glyph){
             RECT mark{r.left,r.top,r.left+px(28),r.bottom};
             label(dc,icons,chip.glyph,mark,color,DT_CENTER);
@@ -112,7 +176,7 @@ void MapWindow::drawChips(HDC dc){
             label(dc,normal,chip.title.c_str(),r,color,DT_CENTER);
         }
         // A small dot: the panels have moved since this layout was saved.
-        if(chip.changed)pill(dc,{chip.box.right-px(8),chip.box.top+px(4),chip.box.right-px(3),chip.box.top+px(9)},px(3),RGB(120,205,235));
+        if(chip.changed && chip.id!=ChipAI)pill(dc,{chip.box.right-px(8),chip.box.top+px(4),chip.box.right-px(3),chip.box.top+px(9)},px(3),RGB(120,205,235));
         right=chip.box.right;
     }
     if(!notice.empty() && right)
@@ -152,10 +216,11 @@ void MapWindow::playReplay(bool on){
 void MapWindow::tickReplay(){
     if(!manual.replayAt || !replayRunning || readings || IsIconic(window)){KillTimer(window,ReplayTimer);replayRunning=false;return;}
     auto tick=GetTickCount64();
-    // A minute per second for a full hour. A short recording plays slower,
+    // The whole recording plays in about a minute. A short one plays slower,
     // so it is not over before anyone has looked at it.
     const Tick now=utcSeconds();
-    replayClock+=(tick-replayTick)*.001*std::clamp(double(now-history.replay.first(now))/20,4.,60.);replayTick=tick;
+    const double recorded=double(now-history.replay.first(now));
+    replayClock+=(tick-replayTick)*.001*std::max(std::clamp(recorded/20,4.,60.),recorded/60);replayTick=tick;
     if(replayClock>=double(now)){replayClock=double(now);playReplay(false);} // Wait here. Play starts over.
     manual.replayAt=Tick(replayClock);
     PostMessageW(host,mapEvent,RedrawMap,0);
@@ -193,7 +258,7 @@ void MapWindow::drawReplay(HDC dc){
     if(knob>left)pill(dc,{left,y-px(2),knob,y+px(2)},px(2),RGB(120,205,235));
     pill(dc,{knob-r,y-r,knob+r,y+r},r,ink);
     unsigned ago=unsigned((now-std::min(now,manual.replayAt))/60);
-    auto when=prefs->timeLabel(manual.replayAt)+(ago?format(L"  ·  %u min ago",ago):wstring(L"  ·  now"));
+    auto when=prefs->timeLabel(manual.replayAt)+(ago>=60?format(L"  ·  %u h %u min ago",ago/60,ago%60):ago?format(L"  ·  %u min ago",ago):wstring(L"  ·  now"));
     label(dc,normal,when.c_str(),{right+px(14),bar.top,bar.right-px(40),bar.bottom},ink);
 }
 // Go to a layout's density and readings. Panels then glide to their places.
@@ -283,6 +348,22 @@ void MapWindow::endNaming(bool accept){
     for(auto& ch:name)if(ch<32)ch=L' ';
     name.erase(0,std::min(name.find_first_not_of(L' '),name.size()));
     while(!name.empty() && name.back()==L' ')name.pop_back();
+    // An area is kept even if it is not named; a note without words is nothing.
+    if(what==NewArea){
+        auto area=std::move(pendingArea);pendingArea={};
+        if(accept && !name.empty())area.name=name.substr(0,40);
+        if(area.points.size()>=3)edit([area](Config& c){if(c.drawings.size()<20)c.drawings.push_back(area);},true);
+        return;
+    }
+    if(what==NewNote){
+        if(accept && !name.empty() && !manual.shape.empty()){
+            const MapNote note{float(manual.shape[0].lat),float(manual.shape[0].lon),name};
+            edit([note](Config& c){if(c.notes.size()<60)c.notes.push_back(note);},true);
+        }
+        manual.shape.clear();manual.noting=false;
+        PostMessageW(host,mapEvent,RedrawMap,0);
+        return;
+    }
     if(!accept || name.empty())return;
     const size_t index=size_t(std::max(0,menuChip));
     switch(what){
@@ -316,7 +397,7 @@ void MapWindow::endNaming(bool accept){
         cityLookup=std::async(std::launch::async,searchPlaces,name,prefs->language,true);
         SetTimer(window,CityTimer,60,nullptr);
         break;
-    case NotNaming:break;
+    case NewArea:case NewNote:case NotNaming:break;
     }
     layoutChips();
 }
@@ -367,6 +448,30 @@ void MapWindow::chipCommand(int command){
     case ToggleNightAuto:edit([](Config& c){c.nightAuto=!c.nightAuto;c.nightMode=false;},true);break;
     case ToggleNightRed:edit([](Config& c){c.nightRed=!c.nightRed;},true);break;
     case ToggleFull:toggleFull();return;
+    case ToggleSatellite:edit([](Config& c){c.satelliteImage=!c.satelliteImage;},true);break;
+    case ShowGlobe:
+        wire->show(Wire::GlobeView);showNews(true);layout();drawWire();InvalidateRect(window,nullptr,FALSE);
+        return;
+    case ToggleDraw:startDrawing(!manual.drawing);break;
+    case ToggleNote:{
+        const bool on=!manual.noting;
+        manual.measuring=manual.drawing=false;manual.measure.clear();manual.shape.clear();manual.noting=on;
+        PostMessageW(host,mapEvent,RedrawMap,0);
+        break;
+    }
+    case ClearDrawings:
+        if(MessageBoxW(window,L"Remove every area and note from the map?",L"INT RELAY",MB_YESNO|MB_ICONWARNING)==IDYES)
+            edit([](Config& c){c.drawings.clear();c.notes.clear();},true);
+        break;
+    case ToggleMeasure:case ToggleCircle:{
+        // Both use the same points. Choosing the other one switches over.
+        const bool circle=command==ToggleCircle;
+        manual.drawing=manual.noting=false;manual.shape.clear();
+        manual.measuring=!(manual.measuring && manual.radial==circle);
+        manual.radial=circle && manual.measuring;manual.reaching=false;manual.measure.clear();
+        PostMessageW(host,mapEvent,RedrawMap,0);
+        break;
+    }
     case SaveLayout:
         if(!board || board->layouts.size()>=PanelBoard::maxLayouts){notice=L"Delete a layout first. 10 is the most.";break;}
         beginNaming(NewLayout,{},L"Name this layout, then press Enter");

@@ -78,6 +78,107 @@ static wstring longText(const Json& obj,const char* key){
 static Place location(const Json& obj){
     return {str(obj,"name"), num(obj,"latitude",999),num(obj,"longitude",999),str(obj,"region")};
 }
+// The watch board, drawn areas and notes. Anything out of range is left out.
+static const picojson::array& rows(const Json& obj,const char* key){
+    static const picojson::array none;
+    return obj.get(key).is<picojson::array>()?obj.get(key).get<picojson::array>():none;
+}
+static bool onEarth(double lat,double lon){return std::abs(lat)<=90 && std::abs(lon)<=180;}
+static WatchSpot loadSpot(const Json& obj){
+    WatchSpot s;
+    if(!obj.is<picojson::object>())return s;
+    s.name=str(obj,"name");s.lat=num(obj,"lat",0);s.lon=num(obj,"lon",0);
+    s.box=obj.get("box").is<bool>() && obj.get("box").get<bool>();
+    s.south=num(obj,"south",0);s.west=num(obj,"west",0);s.north=num(obj,"north",0);s.east=num(obj,"east",0);
+    if(!onEarth(s.lat,s.lon) || !onEarth(s.south,s.west) || !onEarth(s.north,s.east))return {};
+    return s;
+}
+static Json saveSpot(const WatchSpot& s){
+    picojson::object o;
+    o["name"]=Json(utf8(s.name));o["lat"]=Json(s.lat);o["lon"]=Json(s.lon);o["box"]=Json(s.box);
+    o["south"]=Json(s.south);o["west"]=Json(s.west);o["north"]=Json(s.north);o["east"]=Json(s.east);
+    return Json(o);
+}
+static void loadWatch(const Json& obj,Config& c){
+    auto whole=[](const Json& o,const char* key,int fallback,int low,int high){
+        return int(std::clamp(num(o,key,fallback),double(low),double(high)));
+    };
+    const auto& w=obj.get("watch");
+    if(w.is<picojson::object>()){
+        c.watchSetup=whole(w,"setup",0,0,3);
+        c.watchSpot=loadSpot(w.get("spot"));
+        c.watchMiles=whole(w,"miles",300,25,3000);
+        c.watchMilitaryAt=whole(w,"militaryAt",5,1,500);
+        c.watchAction=whole(w,"action",0,0,WatchActions-1);
+        c.watchSwitches=unsigned(whole(w,"switches",0,0,(1<<int(WatchWhat::Count))-1));
+        c.watchRules.clear();
+        for(const auto& r:rows(w,"rules")){
+            if(!r.is<picojson::object>() || c.watchRules.size()>=8)continue;
+            WatchRule rule;
+            rule.what=whole(r,"what",1,0,int(WatchWhat::Count)-1);rule.miles=whole(r,"miles",300,25,3000);
+            rule.atLeast=whole(r,"atLeast",5,1,500);rule.action=whole(r,"action",0,0,WatchActions-1);
+            rule.word=str(r,"word").substr(0,30);rule.spot=loadSpot(r.get("spot"));
+            c.watchRules.push_back(std::move(rule));
+        }
+        c.watchBoxes.clear();
+        for(const auto& r:rows(w,"places")){
+            if(!r.is<picojson::object>() || c.watchBoxes.size()>=4)continue;
+            WatchBox box;box.spot=loadSpot(r.get("spot"));
+            box.samples=whole(r,"samples",0,0,100000);
+            box.mean=std::clamp(num(r,"mean",0),0.,100000.);box.spread=std::max(0.,num(r,"spread",0));
+            box.since=Tick(std::max(0.,num(r,"since",0)));box.sampled=Tick(std::max(0.,num(r,"sampled",0)));
+            if(!box.spot.name.empty())c.watchBoxes.push_back(std::move(box));
+        }
+    }
+    c.drawings.clear();c.notes.clear();
+    for(const auto& r:rows(obj,"drawings")){
+        if(!r.is<picojson::object>() || c.drawings.size()>=20)continue;
+        DrawnArea shape;shape.name=str(r,"name").substr(0,40);
+        for(const auto& p:rows(r,"points")){
+            if(!p.is<picojson::array>() || shape.points.size()>=60)break;
+            const auto& xy=p.get<picojson::array>();
+            if(xy.size()<2 || !xy[0].is<double>() || !xy[1].is<double>() || !onEarth(xy[0].get<double>(),xy[1].get<double>()))break;
+            shape.points.push_back({float(xy[0].get<double>()),float(xy[1].get<double>())});
+        }
+        if(shape.points.size()>=3)c.drawings.push_back(std::move(shape));
+    }
+    for(const auto& r:rows(obj,"notes")){
+        if(!r.is<picojson::object>() || c.notes.size()>=60)continue;
+        MapNote note{float(num(r,"lat",999)),float(num(r,"lon",999)),str(r,"text").substr(0,80)};
+        if(onEarth(note.lat,note.lon) && !note.text.empty())c.notes.push_back(std::move(note));
+    }
+}
+static void saveWatch(picojson::object& obj,const Config& c){
+    picojson::object w;
+    w["setup"]=Json(double(c.watchSetup));w["spot"]=saveSpot(c.watchSpot);w["miles"]=Json(double(c.watchMiles));
+    w["militaryAt"]=Json(double(c.watchMilitaryAt));w["action"]=Json(double(c.watchAction));
+    w["switches"]=Json(double(c.watchSwitches));
+    picojson::array rules,places,drawings,notes;
+    for(const auto& rule:c.watchRules){
+        picojson::object r;
+        r["what"]=Json(double(rule.what));r["miles"]=Json(double(rule.miles));r["atLeast"]=Json(double(rule.atLeast));
+        r["action"]=Json(double(rule.action));r["word"]=Json(utf8(rule.word));r["spot"]=saveSpot(rule.spot);
+        rules.push_back(Json(r));
+    }
+    for(const auto& box:c.watchBoxes){
+        picojson::object r;
+        r["spot"]=saveSpot(box.spot);r["samples"]=Json(double(box.samples));r["mean"]=Json(box.mean);
+        r["spread"]=Json(box.spread);r["since"]=Json(double(box.since));r["sampled"]=Json(double(box.sampled));
+        places.push_back(Json(r));
+    }
+    for(const auto& shape:c.drawings){
+        picojson::object r;picojson::array points;
+        for(const auto& [lat,lon]:shape.points)points.push_back(Json(picojson::array{Json(double(lat)),Json(double(lon))}));
+        r["name"]=Json(utf8(shape.name));r["points"]=Json(points);drawings.push_back(Json(r));
+    }
+    for(const auto& note:c.notes){
+        picojson::object r;
+        r["lat"]=Json(double(note.lat));r["lon"]=Json(double(note.lon));r["text"]=Json(utf8(note.text));
+        notes.push_back(Json(r));
+    }
+    w["rules"]=Json(rules);w["places"]=Json(places);
+    obj["watch"]=Json(w);obj["drawings"]=Json(drawings);obj["notes"]=Json(notes);
+}
 #ifndef __APPLE__
 wstring settingsPath(bool fallback){
     if(fallback) {
@@ -306,6 +407,7 @@ bool loadConfig(const wstring& path, Config& c){
     c.infoHeight=integer("infoHeight",0,0,16384);
     c.logWidth=integer("logWidth",Config::defaultLog,220,760);
     c.logRows=integer("logRows",0,0,36);
+    c.toolX=integer("toolX",0,0,1000);c.toolY=integer("toolY",0,0,1000);
     flag("mapInfo",c.mapInfo);flag("worldStrip",c.worldStrip);
     c.windowHeight=integer("windowHeight",866,520,16384);
     flag("nowPlaying",c.nowPlaying);
@@ -322,8 +424,10 @@ bool loadConfig(const wstring& path, Config& c){
     flag("hideStationary",c.hideStationary);
     flag("alertsOnly",c.alertsOnly);
     flag("openReadings",c.openReadings);flag("panelsLocked",c.panelsLocked);
-    flag("blackMap",c.blackMap);flag("tidyMap",c.tidyMap);flag("mapLog",c.mapLog);flag("openNews",c.openNews);flag("militaryMap",c.militaryMap);flag("storyIndex",c.storyIndex);
+    flag("blackMap",c.blackMap);flag("tidyMap",c.tidyMap);flag("mapLog",c.mapLog);flag("openNews",c.openNews);flag("militaryMap",c.militaryMap);flag("jammingMap",c.jammingMap);flag("aiEnabled",c.aiEnabled);flag("aiNews",c.aiNews);flag("storyIndex",c.storyIndex);
     c.wireOff=longText(obj,"wireOff");
+    flag("satelliteImage",c.satelliteImage);
+    loadWatch(obj,c);
     flag("nightMode",c.nightMode);flag("nightAuto",c.nightAuto);flag("nightRed",c.nightRed);
     flag("checkUpdates",c.checkUpdates);c.updateAsked=str(obj,"updateAsked");
     c.panelLayout=str(obj,"panelLayout");
@@ -492,7 +596,7 @@ bool saveConfig(const wstring& path,const Config& c){
     unsigned groups=0;
     for(int i=0;i<ModeCount;++i)if(c.windowGroups&(1u<<i))groups|=1u<<sidebarBits[i];
     obj["windowGroups"]=Json(double(groups));
-    obj["railWidth"]=Json(double(c.railWidth));obj["infoWidth"]=Json(double(c.infoWidth));obj["infoHeight"]=Json(double(c.infoHeight));obj["logWidth"]=Json(double(c.logWidth));obj["logRows"]=Json(double(c.logRows));obj["mapInfo"]=Json(c.mapInfo);obj["worldStrip"]=Json(c.worldStrip);
+    obj["railWidth"]=Json(double(c.railWidth));obj["infoWidth"]=Json(double(c.infoWidth));obj["infoHeight"]=Json(double(c.infoHeight));obj["logWidth"]=Json(double(c.logWidth));obj["logRows"]=Json(double(c.logRows));obj["toolX"]=Json(double(c.toolX));obj["toolY"]=Json(double(c.toolY));obj["mapInfo"]=Json(c.mapInfo);obj["worldStrip"]=Json(c.worldStrip);
     obj["windowWidth"]=Json(double(c.windowWidth));obj["windowHeight"]=Json(double(c.windowHeight));
     obj["nowPlaying"]=Json(c.nowPlaying);
     obj["launches"]=Json(c.launches);obj["spaceXOnly"]=Json(c.spaceXOnly);
@@ -531,7 +635,9 @@ bool saveConfig(const wstring& path,const Config& c){
         item["topic"]=Json(double(f.topic));item["on"]=Json(f.on);item["home"]=Json(double(f.home));
         feeds.push_back(Json(item));
     }
-    obj["newsSet"]=Json(2.);obj["storyIndex"]=Json(c.storyIndex);obj["militaryMap"]=Json(c.militaryMap);
+    saveWatch(obj,c);
+    obj["satelliteImage"]=Json(c.satelliteImage);
+    obj["newsSet"]=Json(2.);obj["storyIndex"]=Json(c.storyIndex);obj["militaryMap"]=Json(c.militaryMap);obj["jammingMap"]=Json(c.jammingMap);obj["aiEnabled"]=Json(c.aiEnabled);obj["aiNews"]=Json(c.aiNews);
     obj["places"]=Json(places);obj["newsFeeds"]=Json(feeds);
     obj["topography"]=Json(c.topography);obj["waterways"]=Json(c.waterways);
     obj["eventPriority"]=Json(c.priority);obj["instrumentTones"]=Json(c.tones);
@@ -883,6 +989,7 @@ static AircraftFeed readAircraft(const string& body,bool regional,int density,co
     if(!list.is<picojson::array>())return {};
     AircraftFeed result;
     result.ok=true;
+    std::map<std::pair<int,int>,GpsCell> cells;
     for(const auto& row:list.get<picojson::array>()){
         if(!row.is<picojson::object>()||str(row,"alt_baro")==L"ground")continue;
         // The point endpoint gives distance in nautical miles and bearing
@@ -893,6 +1000,13 @@ static AircraftFeed readAircraft(const string& body,bool regional,int density,co
         const double miles=origin?distanceMiles(origin->lat,origin->lon,lat,lon):num(row,"dst",-1)*1.150779448;
         const double bearing=origin?bearingTo(*origin,lat,lon):num(row,"dir",-1);
         if(miles<0 || (!origin && miles>flightRadius(regional,density)) || bearing<0 || bearing>360)continue;
+        // Counted before any thinning for the screen.
+        if(const double accuracy=num(row,"nac_p",-1);accuracy>=0){
+            const int south=int(std::floor(lat/GpsCell::size)),west=int(std::floor(lon/GpsCell::size));
+            auto& cell=cells[{south,west}];
+            cell.lat=south*GpsCell::size;cell.lon=west*GpsCell::size;
+            ++cell.total;if(accuracy<8)++cell.poor;
+        }
         auto track=num(row,"track",-1);
         if(track<0||track>360)track=-1;
         auto call=str(row,"flight");
@@ -971,6 +1085,12 @@ static AircraftFeed readAircraft(const string& body,bool regional,int density,co
             size_t local=std::count_if(all.begin(),all.end(),[](const Flight& f){return f.miles<=FlightGrid::radius;});
             if(all.size()>std::max(local,FlightGrid::contextLimit))all.resize(std::max(local,FlightGrid::contextLimit));
         }
+    }
+    if(!cells.empty()){
+        auto gps=std::make_shared<vector<GpsCell>>();
+        gps->reserve(cells.size());
+        for(const auto& entry:cells)gps->push_back(entry.second);
+        result.gps=std::move(gps);
     }
     return result;
 }
