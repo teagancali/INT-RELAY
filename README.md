@@ -17,6 +17,9 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 **[Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.7.0/INT-RELAY-0.7.0-mac.zip)**
 
+**New:** watch alerts, map tools, live prediction odds and optional on-device AI.<br>
+**[Try the Mac test build](https://github.com/teagancali/INT-RELAY/releases/download/mac-preview-1/INT-RELAY-0.7.0-mac.zip)** · [What's new](#whats-new)
+
 [Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](docs/CHANGELOG.md)
 
 </div>
@@ -24,6 +27,18 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 ![Dashboard on a Mac with news, Deep Space Network, space stations, satellites, air traffic, day and night, orbits and flight restrictions](docs/images/mac-dashboard.png)
 
 INT RELAY is a free, open source program built for optimal passive situation monitoring. Leave it running on a spare monitor or as your screen saver, and see what is happening with a glance. It gathers information that is already public, from flight trackers and weather services to space agencies and news feeds, and keeps it updating in one place. You don't need an account or an API key.
+
+## What's new
+
+These are in the **[Mac test build](https://github.com/teagancali/INT-RELAY/releases/download/mac-preview-1/INT-RELAY-0.7.0-mac.zip)** (Apple silicon, macOS 13 or later), not yet in the 0.7.0 downloads above. A Windows release will follow once it has been tried on a PC.
+
+| | |
+| --- | --- |
+| 👁️ [**Watch**](#-watch-and-alerts) | Be told when something changes near a place you care about |
+| 📈 [**Live odds**](#-prediction-odds) | A bigger board with animated charts |
+| 🧭 [**Map tools**](#-map-tools-gps-jamming-and-satellite-pictures) | Measure, circle, draw, note, GPS jamming, satellite pictures, globe wall |
+| ✨ [**AI, if you want it**](#-optional-ai) | Summaries and a running briefing that stay on your computer |
+| 📰 [**Easier news**](#-newswire) | Hover a headline to read it, scroll any box, more notices |
 
 ## Install
 
@@ -83,13 +98,16 @@ Windows versions before 0.6.0 have no Update button. Quit the app, then replace 
 - **Live wire.** More than 50 news feeds in one stream, sorted by topic, plus local news for your home base in any country.
 - **Top stories,** ranked by how many outlets are carrying them.
 - **Risk watch.** See which regions are filling the headlines, and how fast that is changing.
-- **At a glance.** World clocks, market prices, military aircraft, shipping chokepoints, the economic calendar and official notices.
+- **Read without leaving.** Rest on a headline to see all of it. Each box scrolls up and down, and sideways for lines that are cut off (Shift and the wheel with a plain mouse).
+- **At a glance.** World clocks, market prices, military aircraft, shipping chokepoints, the economic calendar and official notices, now with OFAC sanctions actions and website blocking measured by OONI.
+
+<img src="docs/images/mac-hover.png" width="700" alt="A headline shown in full with a short AI summary below the pointer">
 
 ### 📈 Prediction odds
 
-<img src="docs/images/odds.png" width="660" alt="Prediction odds panel with a seven-day chart and a list of markets">
+<img src="docs/images/odds.png" width="520" alt="Live prediction odds with a featured chart and a list of markets, each with its own small chart">
 
-See what people are betting on Polymarket about conflict, politics and the economy, with seven-day charts and daily moves. These are bets, not facts, and nothing here is financial advice.
+See what people are betting on Polymarket about conflict, politics and the economy. A featured question draws its seven-day chart and changes every ten seconds, and every row has a chart of its own. Hover a row to hold it. These are bets, not facts, and nothing here is financial advice.
 
 ### 🖥️ Screen saver, widget and night mode
 
@@ -102,13 +120,31 @@ See what people are betting on Polymarket about conflict, politics and the econo
 
 The [Mac guide](macos/README.md) lists the few things that differ between Mac and Windows.
 
-### 👁️ Watch, analysis and map tools
+### 👁️ Watch and alerts
 
-- **Watch board.** Ready-made switches, build-your-own sentences, or watch a place and be told when it is busier than usual. It watches while INT RELAY is open. FAA restrictions and weather alerts are United States only, and ships are not included.
-- **Alerts.** A colour, a two-pip sound, a pop-up with the satellite icon (amber or red) or a jump to the map.
-- **Map.** Worldwide GPS jamming (a day old), satellite pictures (a day old), areas and notes you draw, measuring, and a spinning globe for a wall screen. The tools open from a small button on the map, which you can drag anywhere (Circle measures a radius: click the center, then the edge).
-- **Notices.** OFAC sanctions actions and website blocking measured by OONI.
-- **Optional AI.** With [Ollama](https://ollama.com/download) installed, add or remove a small model in Settings for summaries and explanations that are written automatically as you read. It runs on your computer and can be wrong. The AI switch at the top pauses it and frees its memory. With AI on, a Right now box on the Newswire sums up the last 15 minutes and refreshes every five. Each Newswire box scrolls up and down, and sideways to read lines that are cut off (Shift and the wheel with a plain mouse). Resting on a headline shows it in full with its summary.
+<img src="docs/images/mac-watch.png" width="700" alt="Three ways to set up watching: ready-made switches, fill in a sentence, or watch a place">
+
+- **Three ways to set it up.** Flip ready-made switches, write your own rules ("tell me when tankers within 300 miles of a city reach 5"), or pick a place and be told when it is busier than usual.
+- **Alerts** by colour, a two-pip sound, a pop-up with the satellite icon (amber or red) or a jump to the map.
+- It watches while INT RELAY is open. FAA restrictions and weather alerts are United States only, and ships are not included.
+
+### 🧭 Map tools, GPS jamming and satellite pictures
+
+![Map with the toolbox open and a drawn area around a city](docs/images/mac-map-tools.png)
+
+- **One small toolbox** you can drag anywhere: measure a distance, draw a circle to read its radius (click the center, then the edge), draw and name areas, and pin notes. Clear removes what you drew.
+- **GPS jamming** worldwide, and **satellite pictures**. Both are about a day old.
+- **Globe wall,** a spinning globe for a spare screen.
+- **Military aircraft coloured by role.**
+
+### ✨ Optional AI
+
+![Analysis page listing top stories, with an AI explanation and the reports it used](docs/images/mac-analysis.png)
+
+- **Off unless you add it.** Install [Ollama](https://ollama.com/download), then add or remove the model in Settings. Without it the app works the same, just without summaries.
+- **Stays on your computer.** No account, and nothing is sent to an AI company.
+- **Summaries as you read,** a **Right now** box covering the last 15 minutes, and an **Analysis** page that shows the reports behind each explanation.
+- **It can be wrong,** so check the reports. It uses about 4–6 GB of memory while working. The AI switch at the top pauses it and frees that memory.
 
 ## Your privacy
 
