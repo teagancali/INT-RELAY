@@ -1447,7 +1447,7 @@ void hud::macCommand(mac::Command what){
 int hud::macRun(const wchar_t* args){
     int code=run(nullptr,{},args,L"");
     savedFonts().clear();
-    return code;
+    return update::finish(code); // Swaps in a downloaded update, if there is one.
 }
 #else
 int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR args,int){

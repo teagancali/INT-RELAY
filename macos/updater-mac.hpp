@@ -20,4 +20,5 @@ void unpack(const std::string& folder,const Release&,const std::atomic<bool>* ca
 void verify(const std::string& app,const Version&);
 bool replaceApp(const std::string& app,const std::string& folder,const std::function<bool()>& start);
 bool launch(const std::string& app,const std::string& folder,const std::string& id,const vector<std::string>& options);
+void prepare(const std::string& zip,const Release&);
 }

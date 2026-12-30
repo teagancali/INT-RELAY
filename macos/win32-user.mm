@@ -2174,6 +2174,11 @@ long mac::runAlert(void* alert){
 }
 int MessageBoxW(HWND,LPCWSTR text,LPCWSTR title,UINT f){
     @autoreleasepool {
+        // The tests must never put a window in front of someone.
+        if([NSProcessInfo.processInfo.arguments containsObject:@"--test"]){
+            fprintf(stderr,"Message: %s\n",mac::utf8(text?text:L"").c_str());
+            return (f&0xf)==MB_YESNO?IDNO:IDCANCEL;
+        }
         auto a=[NSAlert new];
         a.messageText=ns(title?title:L"INT RELAY");a.informativeText=ns(text?text:L"");
         a.alertStyle=(f&0x70)==MB_ICONWARNING || (f&0x70)==MB_ICONERROR?NSAlertStyleWarning:NSAlertStyleInformational;

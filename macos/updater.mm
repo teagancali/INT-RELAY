@@ -320,6 +320,16 @@ bool launch(const string& app,const string& folder,const string& id,const vector
     }
 }
 
+// For the tests: the state after "Install and restart", with a ZIP from this disk.
+void prepare(const string& zip,const Release& release){
+    auto stage=std::make_unique<Stage>();
+    stage->create(NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent);
+    require([NSFileManager.defaultManager copyItemAtPath:@(zip.c_str()) toPath:stage->file(@"package.zip") error:nil],L"No package");
+    unpack(stage->folder.fileSystemRepresentation,release);
+    pendingVersion=release.version;
+    pending=std::move(stage);
+}
+
 bool available(){return current()!=Version{};}
 wstring currentVersion(){return L"v" APP_VERSION;}
 wstring newer(){
@@ -385,6 +395,7 @@ int finish(int code){
         auto args=NSProcessInfo.processInfo.arguments;
         for(NSUInteger i=1;i<args.count;++i){
             if([args[i] isEqual:@"--updated"]){++i;continue;}
+            if([args[i] isEqual:@"--test"])continue; // The tests go through here too.
             options.push_back(args[i].UTF8String);
         }
         try{

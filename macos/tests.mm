@@ -2,6 +2,7 @@
 // build.sh links them into a separate program, never into the app itself.
 #include "test-support.hpp"
 #include "updater-mac.hpp"
+#include "updater.hpp"
 #include "win32-user.hpp"
 #import <Cocoa/Cocoa.h>
 #include <ImageIO/ImageIO.h>
@@ -73,16 +74,22 @@ static int updater(bool restart){
     const std::string id=NSUUID.UUID.UUIDString.UTF8String,folder=root+"/.relay-update-"+id;
     EXPECT(shell("mv "+q+"/stage '"+folder+"' && mkdir "+q+"/data && printf '{\"name\":\"Chicago\",\"latitude\":41.85,\"longitude\":-87.65,\"checkUpdates\":false}' >"+q+"/data/norad-at-home.json && cd '"+folder+"' && mv next.app good.app && cp -Rc good.app next.app && "
         "printf '#!/bin/sh\\nexit 1\\n' >'next.app/Contents/MacOS/INT RELAY' && codesign --force --sign - next.app 2>/dev/null")==0);
-    const std::vector<std::string> options{"--data",root+"/data","--offline"};
+    const std::vector<std::string> options{"--data",root+"/data","--offline","--startup"};
     auto open=[&]{return launch(app,folder,id,options);};
     EXPECT(!replaceApp(app,folder,open));EXPECT(refused([&]{verify(app,{9,9,9});}));
     EXPECT(shell("cd '"+folder+"' && rm -rf next.app && mv good.app next.app")==0);
     EXPECT(replaceApp(app,folder,open));verify(app,{9,9,9});
     EXPECT(access((folder+"/ready").c_str(),F_OK)==0);
-    int closed=0;
-    for(NSRunningApplication* a in NSWorkspace.sharedWorkspace.runningApplications)
-        if([a.bundleURL.path.stringByResolvingSymlinksInPath isEqual:@(app.c_str()).stringByResolvingSymlinksInPath]){kill(a.processIdentifier,SIGTERM);++closed;}
-    EXPECT(closed==1);
+    // Closes the copies in this folder, whose name is unique, and waits until they are gone.
+    const std::string name="'"+std::string(made.lastPathComponent.UTF8String)+"/INT RELAY.app/Contents'";
+    auto close=[&]{return shell("pkill -f "+name+" && for i in $(seq 50); do pgrep -f "+name+" >/dev/null || exit 0; sleep .1; done; exit 1")==0;};
+    EXPECT(close());
+    // The whole way: this program, inside an old copy, replaces and reopens itself.
+    EXPECT(shell("cd "+q+" && rm -rf .relay-update-* 'INT RELAY.app' && cp -Rc '"+built+"' . && cp '"+NSBundle.mainBundle.executablePath.UTF8String+
+        "' 'INT RELAY.app/Contents/MacOS/INT RELAY' && './INT RELAY.app/Contents/MacOS/INT RELAY' --test --install "+q+"/good.zip --data "+q+"/data --offline --startup")==0);
+    verify(app,{9,9,9});
+    EXPECT(shell("cd "+q+" && ! ls -d .relay-update-* 2>/dev/null")==0);
+    EXPECT(close());
     std::cout<<"The update installed, restarted and was rolled back when broken."<<std::endl;
     return 0;
 }
@@ -91,6 +98,15 @@ int runTests(){
     @autoreleasepool {
         mac::startApplication();
         mac::alwaysShown=true; // Windows that nobody sees would rest otherwise.
+        // Started by the restart test below, from inside a copy of the app.
+        auto words=NSProcessInfo.processInfo.arguments;
+        if(const auto at=[words indexOfObject:@"--install"];at!=NSNotFound && at+1<words.count){
+            const std::string zip=words[at+1].fileSystemRepresentation;
+            hud::update::Release r;r.version={9,9,9};r.digest=hud::update::sha256(zip);
+            r.size=size_t([[NSFileManager.defaultManager attributesOfItemAtPath:words[at+1] error:nil] fileSize]);
+            try{hud::update::prepare(zip,r);return hud::update::finish(0);}
+            catch(const wchar_t* error){std::cerr<<mac::utf8(error)<<std::endl;return 1;}
+        }
         // tests --test --restart also opens a real updated copy for a moment.
         const bool restart=[NSProcessInfo.processInfo.arguments containsObject:@"--restart"];
         if(int bad=updater(restart))return bad;
