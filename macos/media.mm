@@ -53,7 +53,7 @@ struct API_AVAILABLE(macos(14.2)) OutputTap {
     }
     bool read(Instrument& v){
         auto spec=[[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:@[]];
-        spec.name=@"NORAD@home spectrum";
+        spec.name=@"INT RELAY spectrum";
         [spec setPrivate:YES];spec.muteBehavior=CATapUnmuted;
         if(AudioHardwareCreateProcessTap(spec,&tap)!=noErr)return false;
         AudioStreamBasicDescription format{};
@@ -63,7 +63,7 @@ struct API_AVAILABLE(macos(14.2)) OutputTap {
            format.mFormatID!=kAudioFormatLinearPCM || !(format.mFormatFlags&kAudioFormatFlagIsFloat) ||
            format.mBitsPerChannel!=32 || format.mSampleRate<16000)return false;
         NSDictionary* aggregate=@{
-            @kAudioAggregateDeviceNameKey:@"NORAD@home spectrum",
+            @kAudioAggregateDeviceNameKey:@"INT RELAY spectrum",
             @kAudioAggregateDeviceUIDKey:NSUUID.UUID.UUIDString,
             @kAudioAggregateDeviceIsPrivateKey:@YES,
             @kAudioAggregateDeviceTapAutoStartKey:@YES,

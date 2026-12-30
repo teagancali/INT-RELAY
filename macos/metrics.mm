@@ -97,7 +97,8 @@ NetworkSample network(){
     for(auto p=list;p;p=p->ifa_next){
         if(!p->ifa_addr || !(p->ifa_flags&IFF_UP) || p->ifa_flags&IFF_LOOPBACK)continue;
         int family=p->ifa_addr->sa_family;
-        if(family==AF_LINK && p->ifa_data){
+        // Only real network ports. A VPN sends its data through one of them, and would count twice.
+        if(family==AF_LINK && p->ifa_data && !strncmp(p->ifa_name,"en",2)){
             auto info=static_cast<if_data*>(p->ifa_data);
             result.rx+=info->ifi_ibytes;
             result.tx+=info->ifi_obytes;
