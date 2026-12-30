@@ -424,7 +424,7 @@ bool loadConfig(const wstring& path, Config& c){
     flag("hideStationary",c.hideStationary);
     flag("alertsOnly",c.alertsOnly);
     flag("openReadings",c.openReadings);flag("panelsLocked",c.panelsLocked);
-    flag("blackMap",c.blackMap);flag("tidyMap",c.tidyMap);flag("mapLog",c.mapLog);flag("openNews",c.openNews);flag("militaryMap",c.militaryMap);flag("jammingMap",c.jammingMap);flag("aiEnabled",c.aiEnabled);flag("aiNews",c.aiNews);flag("storyIndex",c.storyIndex);
+    flag("blackMap",c.blackMap);flag("tidyMap",c.tidyMap);flag("mapLog",c.mapLog);flag("openNews",c.openNews);flag("militaryMap",c.militaryMap);flag("jammingMap",c.jammingMap);flag("globeDrawn",c.globeDrawn);flag("aiEnabled",c.aiEnabled);flag("aiNews",c.aiNews);flag("storyIndex",c.storyIndex);
     c.wireOff=longText(obj,"wireOff");
     flag("satelliteImage",c.satelliteImage);
     loadWatch(obj,c);
@@ -637,7 +637,7 @@ bool saveConfig(const wstring& path,const Config& c){
     }
     saveWatch(obj,c);
     obj["satelliteImage"]=Json(c.satelliteImage);
-    obj["newsSet"]=Json(2.);obj["storyIndex"]=Json(c.storyIndex);obj["militaryMap"]=Json(c.militaryMap);obj["jammingMap"]=Json(c.jammingMap);obj["aiEnabled"]=Json(c.aiEnabled);obj["aiNews"]=Json(c.aiNews);
+    obj["newsSet"]=Json(2.);obj["storyIndex"]=Json(c.storyIndex);obj["militaryMap"]=Json(c.militaryMap);obj["jammingMap"]=Json(c.jammingMap);obj["globeDrawn"]=Json(c.globeDrawn);obj["aiEnabled"]=Json(c.aiEnabled);obj["aiNews"]=Json(c.aiNews);
     obj["places"]=Json(places);obj["newsFeeds"]=Json(feeds);
     obj["topography"]=Json(c.topography);obj["waterways"]=Json(c.waterways);
     obj["eventPriority"]=Json(c.priority);obj["instrumentTones"]=Json(c.tones);

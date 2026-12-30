@@ -24,7 +24,31 @@ struct GlobeSprites {
         return pixels;
     }
 };
-
+// The drawn map of the whole world, one row per step of latitude, so that the
+// globe can read it like the satellite picture.
+std::shared_ptr<const SkyPicture> drawnWorld(size_t skin){
+    static std::shared_ptr<SkyPicture> made;static size_t look=0;
+    if(made && look==skin)return made;
+    constexpr int tall=1536;constexpr double miles=102*WorldMap::degree; // 12 degrees north, to both poles.
+    const double perDegree=tall*.5/102;
+    const int wide=int(std::ceil(2*180*WorldMap::squeeze*perDegree))+2;
+    MapLayer flat;
+    if(!flat.prepare({L"World",WorldMap::lat,WorldMap::lon},int(miles),320,false,0,{},wide,tall,
+                     false,false,false,0,skin) || flat.pixels.empty())return {};
+    auto picture=std::make_shared<SkyPicture>();
+    picture->width=2048;picture->height=1024;picture->pixels.resize(size_t(2048)*1024);
+    for(int y=0;y<1024;++y){
+        const double lat=90-(y+.5)*180/1024;
+        const int row=std::clamp(int(flat.height*.5-(lat-WorldMap::lat)*perDegree),0,flat.height-1);
+        for(int x=0;x<2048;++x){
+            const double lon=(x+.5)*360/2048-180;
+            const int column=std::clamp(int(flat.width*.5+(lon-WorldMap::lon)*WorldMap::squeeze*perDegree),0,flat.width-1);
+            picture->pixels[size_t(y)*2048+x]=flat.pixels[size_t(row)*flat.width+column]|0xff000000u;
+        }
+    }
+    made=picture;look=skin;
+    return made;
+}
 }
 void Wire::spin(const Config& c){
     if(!page || view!=GlobeView || IsRectEmpty(&globeArea))return;
@@ -52,7 +76,7 @@ bool Wire::drag(POINT p){
 void Wire::globeView(const RECT& all,const Config& c){
     globeArea=all;globeHits=hits.size();globeActions=actions.size();
     const auto utc=utcSeconds();
-    const auto picture=worldPicture(utc);
+    const auto picture=c.globeDrawn?drawnWorld(c.skin):worldPicture(utc);
     const auto jam=c.jammingMap?worldJamming(utc):nullptr;
     const int w=all.right-all.left,h=all.bottom-all.top,side=std::max(16,std::min(w,h)-px(16))&~1;
     const int left=all.left+(w-side)/2,top=all.top+(h-side)/2;
@@ -176,7 +200,12 @@ void Wire::globeView(const RECT& all,const Config& c){
     wstring key=format(L"AMBER PLANES: %d MILITARY AIRCRAFT REPORTING",int(craft.size()));
     if(jam)key+=L"   ·   RED BARRED CIRCLES: HEAVY GPS JAMMING "+jam->day;
     text(small,key,all.left+px(14),all.top+px(40),w-px(28),px(16),quiet);
-    text(small,picture?L"PICTURE: NASA GIBS, VIIRS, "+picture->day+L"  (A DAY OLD, NOT LIVE)":wstring(L"WAITING FOR THE SATELLITE PICTURE…"),
-         all.left+px(14),all.bottom-px(22),w-px(160),px(16),quiet);
+    text(small,c.globeDrawn?wstring(L"DRAWN MAP  ·  DRAG TO TURN"):
+         picture?L"PICTURE: NASA GIBS, VIIRS, "+picture->day+L"  (A DAY OLD, NOT LIVE)":wstring(L"WAITING FOR THE SATELLITE PICTURE…"),
+         all.left+px(14),all.bottom-px(22),w-px(300),px(16),quiet);
+    button(all.right-px(230),all.bottom-px(30),c.globeDrawn?L"SATELLITE":L"DRAWN MAP",false,quiet,[this]{
+        change=[](Config& c){c.globeDrawn=!c.globeDrawn;};
+        globeWide=0;
+    });
     button(all.right-px(96),all.bottom-px(30),L"CLOSE",false,quiet,[this]{view=NewsView;ask=CloseGlobe;});
 }

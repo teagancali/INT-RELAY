@@ -1798,9 +1798,10 @@ static int testReadingWindow(){
     return 0;
 }
 
-// The spinning globe: taking hold of it, turning and tipping it.
+// The spinning globe: taking hold of it, turning and tipping it, and the
+// choice of the drawn map being kept.
 static int testGlobe(){
-    Config c;c.animate=false;
+    Config c;c.animate=false;c.globeDrawn=true;
     Wire wire;wire.show(Wire::GlobeView);
     CHECK(!wire.grab({450,300})); // Nothing to hold before it is drawn.
     HDC screen=GetDC(nullptr);
@@ -1814,6 +1815,11 @@ static int testGlobe(){
     wire.letGo();
     CHECK(!wire.holding() && !wire.drag({100,100}));
     ReleaseDC(nullptr,screen);
+    wchar_t temp[MAX_PATH]{};GetTempPathW(MAX_PATH,temp);
+    const wstring path=wstring(temp)+L"int-relay-globe-test.json";
+    Config restored;
+    CHECK(saveConfig(path,c) && loadConfig(path,restored) && restored.globeDrawn);
+    DeleteFileW(path.c_str());
     return 0;
 }
 

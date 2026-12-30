@@ -494,6 +494,7 @@ struct Config : DisplayOptions {
     bool openReadings=false,panelsLocked=false,blackMap=false,tidyMap=false,mapLog=true;
     bool militaryMap=false; // The Map page shows only military and government aircraft.
     bool jammingMap=false;  // Shade the map where aircraft report poor navigation.
+    bool globeDrawn=false;  // The spinning globe shows the drawn map, not the satellite picture.
     int watchSetup=0;       // 0 not chosen, 1 switches, 2 sentences, 3 places.
     WatchSpot watchSpot;    // Where the switches look.
     int watchMiles=300,watchMilitaryAt=5,watchAction=ColourOnly;
