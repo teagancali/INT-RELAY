@@ -34,6 +34,8 @@ vector<WireSearch> readTrends(const std::string& xml);
 vector<WireSearch> fetchTrends(wstring country);
 // The country Google's trends are asked for, taken from the home base.
 wstring trendCountry(const Config& c);
+// The Google Trends code for a typed country or US state, or empty.
+wstring trendCode(const wstring& typed);
 struct WireQuote {wstring symbol;double price=0,change=0;vector<double> line;};
 struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,order=0;};
 struct WireOdds {
@@ -155,7 +157,7 @@ struct Wire {
     void show(int next){if(next!=view){view=next;hovered=-1;scrolls.fill(0);}}
     // Left by a click for the window to carry out.
     std::function<void(Config&)> change;
-    enum Ask {Nothing,DrawArea,CloseGlobe};
+    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace};
     int ask=Nothing;             // Something only the map can do.
     vector<wstring> menu;std::function<void(int)> picked; // A list to offer.
     bool signal=false;           // The icon or a pop-up needs attention.

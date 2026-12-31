@@ -2395,11 +2395,11 @@ struct Plot {
     }
     // Under everything that can be clicked. Only places with enough aircraft
     // are shaded, so bare map means unknown rather than clear.
-    static Color jamInk(double share){return share>.10?Color(255,97,89):share>.02?Color(255,196,64):Color(76,213,138);}
+    static Color jamInk(double share){return share>.10?Color(255,97,89):Color(255,196,64);}
     void jamShape(const PointF* corner,int count,double share){
         const Color ink=jamInk(share);
-        SolidBrush fill(dim(ink,share>.10?92:share>.02?66:24));
-        Pen edge(dim(ink,share>.02?170:80),1);
+        SolidBrush fill(dim(ink,share>.10?92:66));
+        Pen edge(dim(ink,170),1);
         g.FillPolygon(&fill,corner,count);g.DrawPolygon(&edge,corner,count);
     }
     void interference(){
@@ -2434,7 +2434,8 @@ struct Plot {
                 const double d=distanceMiles(c.place.lat,c.place.lon,lat,lon),a=bearingTo(c.place,lat,lon)*deg;
                 corner[k]=PointF(cx+float(d*sin(a))*scale,cy-float(d*cos(a))*scale);
             }
-            jamShape(corner,4,cell.share());
+            // Good GPS is left clear; only interference is shaded.
+            if(cell.share()>.02)jamShape(corner,4,cell.share());
             ++shaded;
         }
         wstring note=L"GPS INTERFERENCE  ·  RED OVER 10%  ·  AMBER OVER 2%";

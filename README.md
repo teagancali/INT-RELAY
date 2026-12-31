@@ -14,7 +14,7 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2ea3c7)
 [![MIT License](https://img.shields.io/badge/license-MIT-2ea3c7)](LICENSE)
 
-## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.5/INTMON-0.8.5-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.5/INTMON-0.8.5.zip)
+## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.6/INTMON-0.8.6-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.6/INTMON-0.8.6.zip)
 
 [Features](#features) · [Install](#install) · [Guides](#guides) · [What changed](docs/CHANGELOG.md) · [Credits](#sources-and-credits)
 
@@ -57,6 +57,10 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 </tr>
 </table>
 
+## New in 0.8.6
+
+A country menu on the National button, Dallas local news, and GPS jamming only shades trouble spots. [Full list](docs/CHANGELOG.md)
+
 ## New in 0.8.5
 
 Fixes for satellite pictures, the one-place Newswire and the map toolbox. [Full list](docs/CHANGELOG.md)
@@ -65,10 +69,9 @@ Fixes for satellite pictures, the one-place Newswire and the map toolbox. [Full 
 
 INT RELAY is now **INTMON**. Your settings carry over when you download the new app.
 
-- 🛰️ Satellite pictures of home, Israel or wherever you look, up to 60 days back
+- 🛰️ Satellite pictures of home or wherever you look, up to 60 days back
 - 📰 Narrow every news box to one place, see trending searches, and read other languages in English (with the optional AI)
 - 🌍 A drawn-map globe you can drag while it spins
-- 🇮🇱 Israeli postcodes, more headlines, the shekel and the Tel Aviv 35
 - 🔍 Search results stay marked, steadier zoom, clearer icons
 
 ## Features
@@ -104,7 +107,7 @@ INT RELAY is now **INTMON**. Your settings carry over when you download the new 
 - **Read without leaving.** Rest on a headline to see all of it. Each box scrolls up and down, and sideways for lines that are cut off (Shift and the wheel with a plain mouse).
 - **One place at a time.** Click a place in Risk watch and every box narrows to it, until you press Esc or the banner.
 - **Other languages.** With the local AI model installed, headlines from French, German, Spanish, Italian, Japanese, Hebrew, Arabic, Persian, Russian and Ukrainian outlets appear in English, marked with their language. Rest on one to read the original.
-- **Trending searches.** What people are searching for on Google right now, for your country, the US or Israel.
+- **Trending searches.** What people are searching for on Google right now, for your country and the US, plus any country or US state you add.
 - **At a glance.** World clocks, market prices, military aircraft, shipping chokepoints, the economic calendar and official notices, now with OFAC sanctions actions and website blocking measured by OONI.
 
 <img src="docs/images/mac-newswire-place.png" width="900" alt="Newswire narrowed to Cuba, with a bar across the page to show everything again">
@@ -147,7 +150,7 @@ The [Mac guide](macos/README.md) lists the few things that differ between Mac an
 ![Map with the toolbox open and a drawn area around a city](docs/images/mac-map-tools.png)
 
 - **One small toolbox** you can drag anywhere: measure a distance, draw a circle to read its radius (click the center, then the edge), draw and name areas, and pin notes. Clear removes what you drew.
-- **GPS jamming** worldwide, and **satellite pictures**. Both are about a day old. Satellite pictures show the date they were taken, can be centered on home, Israel or where you are looking, and step back through up to 60 days.
+- **GPS jamming** worldwide, and **satellite pictures**. Both are about a day old. Satellite pictures show the date they were taken, can be centered on home or where you are looking, and step back through up to 60 days.
 - **Globe wall,** a spinning globe for a spare screen.
 - **Military aircraft coloured by role.**
 
@@ -174,7 +177,7 @@ The globe wall spins on its own, and you can drag it to turn it.
 
 For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
-1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.5/INTMON-0.8.5-mac.zip)** and open the ZIP.
+1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.6/INTMON-0.8.6-mac.zip)** and open the ZIP.
 2. Drag **INTMON** into your **Applications** folder and open it.
 3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -182,7 +185,7 @@ For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
 For Windows 10 and 11.
 
-1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.5/INTMON-0.8.5.zip)**, right-click the ZIP and choose **Extract All**.
+1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.6/INTMON-0.8.6.zip)**, right-click the ZIP and choose **Extract All**.
 2. Open **INTMON.exe** in the new folder.
 3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
 

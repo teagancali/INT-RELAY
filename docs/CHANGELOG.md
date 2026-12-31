@@ -4,6 +4,20 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.8.6 (2026-12-30)
+
+**New**
+
+- Newswire: a plus on Trending searches adds a country or US state
+- Map: the National button has a menu. Add other countries by name and it zooms to the one you pick; the United States is the default
+
+**Fixed**
+
+- Map: GPS jamming no longer draws green boxes where GPS is working; only interference is shaded
+- Israel is no longer a preset anywhere: the satellite bar and Trending searches buttons, five Israeli news feeds, the shekel and Tel Aviv 35 tickers, the Watch city and the risk panel label
+- Local news: added Dallas outlets (FOX 4, WFAA, NBC 5, CBS News Texas, Dallas Express)
+- Dashboard: Local news no longer disappears when your home base has no local feed; it searches for your town instead
+
 ## 0.8.5 (2026-12-30)
 
 **Fixed**

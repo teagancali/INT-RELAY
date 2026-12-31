@@ -99,6 +99,7 @@ std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens){
     }
     return out;
 }
+#include "trend-places.inc"
 wstring trendCountry(const Config& c){
     // Searched places carry their country as the last two letters: ", Tel Aviv, IL".
     const auto& r=c.place.region;
@@ -415,7 +416,7 @@ vector<WireQuote> fetchQuotes(){
     using namespace reports;
     vector<WireQuote> out;
     auto root=json(downloadFeed(L"query1.finance.yahoo.com",
-        L"/v7/finance/spark?symbols=%5EGSPC,%5EDJI,%5EIXIC,%5EVIX,%5ETNX,CL%3DF,BZ%3DF,NG%3DF,GC%3DF,DX-Y.NYB,ILS%3DX,TA35.TA,LMT,RTX,NOC,GD&range=1d&interval=30m"));
+        L"/v7/finance/spark?symbols=%5EGSPC,%5EDJI,%5EIXIC,%5EVIX,%5ETNX,CL%3DF,BZ%3DF,NG%3DF,GC%3DF,DX-Y.NYB,LMT,RTX,NOC,GD&range=1d&interval=30m"));
     for(auto& row:arr(at(at(root,"spark"),"result"))){
         auto& reply=nth(at(row,"response"),0);
         auto& meta=at(reply,"meta");
