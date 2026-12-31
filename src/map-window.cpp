@@ -881,6 +881,7 @@ void MapWindow::popup(int id){
         }
         add(MapSettings,tr(L"&Settings…"),L"Ctrl+,");
         if(!prefs->widgetOff)add(MapWidget,tr(L"Widget mode"));
+        add(MapOddsWidget,L"Prediction odds widget",L"",prefs->oddsWidget);
         add(MapSaver,tr(L"Screensaver"));
         add(MapTour,L"Quick tour");
         add(MapAbout,tr(L"About INTMON"));

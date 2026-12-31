@@ -520,6 +520,9 @@ struct Config : DisplayOptions {
     wstring wireOff; // Its feeds that are switched off, one address on each line.
     bool nightMode=false,nightAuto=false,nightRed=false;
     bool widgetOff=false; // No way into the widget but the switch in Settings.
+    // The Polymarket widget: whether it is out, and where it was left.
+    bool oddsWidget=false,oddsOnTop=false;
+    int oddsX=-32768,oddsY=-32768,oddsW=0,oddsH=0;
     bool checkUpdates=true; // Look for a newer release when the app opens.
     wstring updateAsked; // The version already offered at launch. Settings still has it.
     wstring panelLayout; // Name of the layout last opened.

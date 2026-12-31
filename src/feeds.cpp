@@ -817,18 +817,7 @@ void probes(Series& out,Load get,Tick utc){
 }
 // The busiest questions of each subject, each with its week of prices.
 void predictionOdds(Series& out,Load get,Tick utc){
-    const auto all=fetchOdds(get);
-    vector<int> list;for(int i=0;i<int(all.size());++i)list.push_back(i);
-    auto held=std::make_shared<vector<WireOdds>>();
-    for(int i:oddsTurns(all,list,2)){
-        auto o=all[size_t(i)];
-        const auto token=o.best().token;
-        // One chart failing leaves the question without it.
-        if(!token.empty())try{
-            o.line=readOddsLine(get(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
-        }catch(...){}
-        held->push_back(std::move(o));
-    }
+    auto held=std::make_shared<vector<WireOdds>>(fetchOddsBoard(get,2));
     if(held->empty())return;
     auto& v=out[Odds];v.kind=Instrument::Bets;v.caption=L"POLYMARKET";v.stamp=utc;v.bets=std::move(held);
 }

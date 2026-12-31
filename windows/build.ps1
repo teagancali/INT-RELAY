@@ -21,7 +21,7 @@ try {
     if ($LASTEXITCODE) { throw 'Windows resources failed to compile.' }
     & gcc -std=c11 -Os -ffunction-sections -fdata-sections -c src/third_party/astronomy/astronomy.c -o build/astronomy.o
     if ($LASTEXITCODE) { throw 'Astronomy Engine compilation failed.' }
-    foreach ($file in 'updater','watch','ai','layers','windows-saver','wire','full-map','screensaver','instruments','energy','ephemeris','feeds','restrictions','cruises','dsn','juno','receivers','stations','telemetry','layout','metrics','cooling','media','render','map','data','launch','aircraft','marine','satellites','language','startup','system','settings','desktop','main','map-window','map-search') {
+    foreach ($file in 'updater','odds-widget','watch','ai','layers','windows-saver','wire','full-map','screensaver','instruments','energy','ephemeris','feeds','restrictions','cruises','dsn','juno','receivers','stations','telemetry','layout','metrics','cooling','media','render','map','data','launch','aircraft','marine','satellites','language','startup','system','settings','desktop','main','map-window','map-search') {
         Write-Host "Compiling $file.cpp"
         $options = $flags
         # Optimize the full-screen projection and bloom loops for throughput.

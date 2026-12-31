@@ -19,6 +19,7 @@
 - Dashboard: a turning globe while a panel loads for the first time
 - Screen saver: stars streak past behind the Voyager distances
 - Dashboard: a new "Prediction odds" panel. It takes turns through the busiest Polymarket questions, each with its week in green and red dashes, the high and low, and a countdown bar. Point across the chart to read any moment. Add it under Readings, News
+- A new Polymarket widget for the desktop: drag it anywhere, pull its corner to any size, point across the chart to read the week, step or pause the questions, keep it on top if you like. Open it from the File menu or the tray
 - Dashboard: history graphs are filled with short upright dashes, the generation mix is a ring of them with the total in the middle, and small air pollution maps are drawn in them
 - A new logo in the same dashes: the dish sways and sends out rings, and the name rises into place when the window opens. It is also on the welcome screen, the About page and the app icon
 - A new AI switch at the top, with a pixel star and a track of dashes that fills as it turns on. It is there with or without the model: greyed out without it, and a click leads to Settings, AI

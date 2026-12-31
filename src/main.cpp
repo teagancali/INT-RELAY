@@ -2,6 +2,7 @@
 #include "saved-font.hpp"
 #include "updater.hpp"
 #include "desktop.hpp"
+#include "odds-widget.hpp"
 #include "desktop-links.hpp"
 #include "screensaver.hpp"
 #include "map-window.hpp"
@@ -26,7 +27,7 @@ namespace hud {
 constexpr wchar_t hostName[]=L"norad-custom.Tray.1";
 enum : UINT { trayEvent=WM_APP+1, sampled, openSettings, menuEvent, saverRequest };
 enum : UINT { OneSecond=1,SaveSoon,Fade,Reveal,Marquee };
-enum : UINT { SettingsItem=1,Hold,Next,Hide,Quit,Notice,StartSaver,InstallSaver,OpenMap,CornerFirst=20,ModeFirst=40,AprsFirst=300 };
+enum : UINT { SettingsItem=1,Hold,Next,Hide,Quit,Notice,StartSaver,InstallSaver,OpenMap,OddsItem,CornerFirst=20,ModeFirst=40,AprsFirst=300 };
 static UINT taskbarCreated;
 class Worker {
     std::mutex lock;
@@ -100,6 +101,18 @@ struct App {
     ScreenSaver saver;
     WidgetMap widget;
     MapWindow monitor;
+    OddsWidget oddsCard; // The Polymarket widget, when it is out.
+    void showOdds(bool on){
+        config.oddsWidget=on;
+        if(on){
+            oddsCard.save=[this]{saveConfig(path,config);};
+            oddsCard.openApp=[this]{PostMessageW(host,openSettings,OpenMap,0);};
+            // Closed from the widget itself: wait until its message is done.
+            oddsCard.closed=[this]{PostMessageW(host,mapEvent,MapOddsWidget,0);};
+            oddsCard.open(config);
+        }else oddsCard.close();
+        saveConfig(path,config);
+    }
     bool beforeMapHidden=false,wasWindowed=false;
     bool mapping() const {return monitor.window && !saver.window;}
     bool readingWindow() const {return mapping() && monitor.readings;}
@@ -1058,6 +1071,7 @@ struct App {
         HMENU m=CreatePopupMenu(),corner=CreatePopupMenu();
         for(unsigned i=0;i<4;i++)AppendMenuW(corner,MF_STRING|(int(i)==config.corner?MF_CHECKED:0),CornerFirst+i,config.tr(corners[i]));
         AppendMenuW(m,MF_STRING,OpenMap,config.tr(L"Map window"));
+        AppendMenuW(m,MF_STRING|(config.oddsWidget?MF_CHECKED:0),OddsItem,L"Prediction odds widget");
         AppendMenuW(m,MF_STRING,SettingsItem,config.tr(L"&Settings…"));
         AppendMenuW(m,MF_STRING,StartSaver,config.tr(L"Screensaver"));
         if(setup.available())AppendMenuW(m,MF_STRING,InstallSaver,config.tr(L"Install screen saver…"));
@@ -1129,6 +1143,7 @@ struct App {
                !setup.install(host))
                 MessageBoxW(host,config.tr(L"Could not open screen saver setup. Extract both programs from the same ZIP and try again."),L"INTMON",MB_OK|MB_ICONWARNING);
         }
+        else if(cmd==OddsItem)showOdds(!config.oddsWidget);
         else if(cmd>=10000 && cmd-10000<articles.size())openReport(host,articles[cmd-10000]);
         else if(cmd==Quit)DestroyWindow(host);
         else if(cmd>=AprsFirst && cmd-AprsFirst<stations.size())showPackets(stations[cmd-AprsFirst]);
@@ -1271,6 +1286,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         case MapSettings:a.settings.open(hwnd,a.config);break;
         case MapAbout:a.settings.about(hwnd,a.config);break;
         case MapAiSettings:a.settings.ai(hwnd,a.config);break;
+        case MapOddsWidget:a.showOdds(!a.config.oddsWidget);break;
         case MapTour:showWelcome(a.monitor.window,a.config,false);break;
         case SaveWindow:a.rememberMapSize();break;
         case RetryFeed:
@@ -1497,6 +1513,7 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
             a.worker.request(active,a.displayId);
             a.web(true);a.draw();
         }
+        if(tray && a.config.oddsWidget)a.showOdds(true);
         if(tray && (wcsstr(args,L"--settings")||!a.icon))a.settings.open(a.host,a.config);
     }
     SetTimer(a.host,OneSecond,1000,nullptr);

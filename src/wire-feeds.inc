@@ -93,6 +93,22 @@ vector<int> oddsTurns(const vector<WireOdds>& odds,const vector<int>& list,int e
         for(int i:list)if((odds[i].groups&(1<<g)) && open(i) && used.insert(i).second){out.push_back(i);break;}
     return out;
 }
+vector<WireOdds> fetchOddsBoard(string (*get)(const wchar_t*,const wstring&),int each){
+    if(!get)get=downloadFeed;
+    const auto all=fetchOdds(get);
+    vector<int> list;for(int i=0;i<int(all.size());++i)list.push_back(i);
+    vector<WireOdds> out;
+    for(int i:oddsTurns(all,list,each)){
+        auto o=all[size_t(i)];
+        const auto token=o.best().token;
+        // One chart failing leaves the question without it.
+        if(!token.empty())try{
+            o.line=readOddsLine(get(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
+        }catch(...){}
+        out.push_back(std::move(o));
+    }
+    return out;
+}
 OddsLine readOddsLine(const string& text){
     using namespace reports;
     OddsLine out;
