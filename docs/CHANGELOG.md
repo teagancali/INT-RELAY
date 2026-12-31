@@ -4,6 +4,13 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.9.1 (2026-12-31)
+
+**Fixed**
+
+- Newswire: the big odds chart was missing on many screens. It now shows, and takes much more of the page
+- Newswire: a slight sideways scroll no longer cuts the first letter off lines in a list
+
 ## 0.9.0 (2026-12-31)
 
 **New**

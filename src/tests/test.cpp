@@ -1942,6 +1942,12 @@ static int testOddsHover(){
     CHECK(wire.point(along) && !wire.point(along)); // Only a new moment redraws.
     wire.render(screen,1900,1000,96,c);
     CHECK(wire.featureRect.top==card.top);
+    // A short window keeps the chart, at the cost of rows under it.
+    wire.point({-1,-1});
+    wire.render(screen,1400,760,96,c);
+    CHECK(!IsRectEmpty(&wire.featureRect) && wire.chartArea().bottom-wire.chartArea().top>=30);
+    wire.render(screen,1900,1000,96,c);
+    wire.point(along);
     // The chart runs the width of the card.
     const RECT area=wire.chartArea();
     CHECK(area.right-area.left>(card.right-card.left)*4/5);

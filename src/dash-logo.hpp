@@ -17,16 +17,16 @@ constexpr float turn=6.2831853f;
 struct Dashes {int pitch,wide,row,tall;};
 // Sized for a mark this many pixels high.
 inline Dashes dashesFor(float height){
-    const int pitch=std::max(2,int(std::lround(1+height/25)));
-    const int row=std::max(3,int(std::lround(pitch*1.7f)));
-    return {pitch,std::max(1,int(std::lround(pitch*.55f))),row,row-std::max(1,int(std::lround(row*.28f)))};
+    const int pitch=std::max(3,int(std::lround(1+height/22)));
+    const int row=std::max(4,int(std::lround(pitch*1.8f)));
+    return {pitch,pitch-std::max(1,pitch/5),row,row-std::max(1,row/6)};
 }
 inline unsigned mix(unsigned a,unsigned b){
     unsigned v=a*2654435761u^b*2246822519u;v^=v>>13;v*=0x2c1b3c6du;return v>>24;
 }
 struct Style {
     BYTE r,g,b;
-    float fade=1,floor=.6f,rise=1,sweep=9;
+    float fade=1,floor=.92f,rise=1,sweep=9;
 };
 // Fills the shapes with dashes inside the box, which anchors the rows.
 inline void fill(Gdiplus::Graphics& g,const std::vector<Shape>& shapes,float left,float top,float width,float height,
@@ -106,7 +106,7 @@ inline void dish(Gdiplus::Graphics& g,float x,float y,float size,unsigned long l
         {moved({{9.9f,11.4f},{14,7.3f},{15.2f,8.5f},{11.1f,12.6f}},true)},
         {moved(arc(14.6f,7.9f,1.8f,0,turn,14),true)}};
     const Dashes m=dashesFor(size);
-    fill(g,body,x,y,size,size,m,{240,244,248,1,.58f,rise},ms);
+    fill(g,body,x,y,size,size,m,{255,255,255,1,.92f,rise},ms);
     if(rise>=1){
         const float aim=tilt-turn/8,fx=10.5f+std::cos(aim)*5.8f,fy=12+std::sin(aim)*5.8f;
         const float thick=std::max(1.15f,m.row/k*.55f);
@@ -118,7 +118,7 @@ inline void dish(Gdiplus::Graphics& g,float x,float y,float size,unsigned long l
             ring.insert(ring.end(),inner.begin(),inner.end());
             const bool fresh=phase<.25f && ms;
             fill(g,{{moved(ring,false)}},x,y-size*.25f,size*1.35f,size*1.25f,m,
-                 {BYTE(fresh?200:104),BYTE(fresh?244:220),255,fade,.7f},ms);
+                 {BYTE(fresh?220:130),BYTE(fresh?250:232),255,fade,.92f},ms);
         }
     }
 }
@@ -165,7 +165,7 @@ inline void word(Gdiplus::Graphics& g,float x,float y,float height,unsigned long
     }
     n(cyan);
     const float width=wordWidth(height),sweep=sweepAt(ms);
-    fill(g,ink,x,y,width,h,m,{240,244,248,1,.62f,rise,sweep},ms);
-    fill(g,cyan,x,y,width,h,m,{104,220,255,1,.66f,rise,sweep},ms);
+    fill(g,ink,x,y,width,h,m,{255,255,255,1,.94f,rise,sweep},ms);
+    fill(g,cyan,x,y,width,h,m,{120,230,255,1,.94f,rise,sweep},ms);
 }
 }

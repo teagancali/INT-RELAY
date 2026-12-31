@@ -3,11 +3,16 @@
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.9.0-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.9.1-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INTMON-0.9.0.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
+**Windows** (10 and 11): download `INTMON-0.9.1.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
+
+## Fixed in 0.9.1
+
+- Newswire: the big odds chart was missing on many screens. It now shows, and takes much more of the page
+- Newswire: a slight sideways scroll no longer cuts the first letter off lines in a list
 
 ## New in 0.9.0
 
