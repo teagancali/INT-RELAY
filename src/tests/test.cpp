@@ -1864,6 +1864,29 @@ static int testTrends(){
     c.place.region.clear();CHECK(trendCountry(c)==L"US");
     return 0;
 }
+// The featured odds can be read under the pointer.
+static int testOddsHover(){
+    const auto read=readOddsLine("{\"data\":[{\"timestamp\":1798351200,\"price\":0.5},{\"price\":0.6},{\"timestamp\":1798358400,\"price\":2}]}");
+    CHECK(read.price.size()==1 && read.when.size()==1 && read.when[0]==11644473600ull+1798351200ull);
+    CHECK(readOddsLine("not json").price.empty());
+    Config c;c.animate=false;
+    Wire wire;
+    WireOdds o;o.question=L"Falls by...?";o.link=L"https://polymarket.com/event/falls-by";
+    o.choices.push_back({L"Yes",L"1",.6});
+    for(int i=0;i<48;++i){o.line.price.push_back(.3+i%7*.05);o.line.when.push_back(utcSeconds()-Tick(48-i)*7200);}
+    wire.odds.push_back(o);
+    HDC screen=GetDC(nullptr);
+    wire.render(screen,1900,1000,96,c);
+    const RECT card=wire.featureRect;
+    CHECK(!IsRectEmpty(&card));
+    const POINT on{card.left+40,card.top+100},along{card.left+120,card.top+100};
+    wire.point(on);
+    CHECK(wire.point(along) && !wire.point(along)); // Only a new moment redraws.
+    wire.render(screen,1900,1000,96,c);
+    CHECK(wire.featureRect.top==card.top);
+    ReleaseDC(nullptr,screen);
+    return 0;
+}
 // Satellite pictures are of yesterday at the latest, and can step back.
 static int testPictureDay(){
     const Tick noon=11644473600ull+1798632000ull; // 2026-12-30 12:00 UTC
@@ -4956,6 +4979,7 @@ int main(int argc,char** argv){
     CHECK(testPlaceFocus()==0);
     CHECK(testTrends()==0);
     CHECK(testPictureDay()==0);
+    CHECK(testOddsHover()==0);
     CHECK(testTranslations()==0);
     CHECK(testPostcode()==0);
     CHECK(testIsraelTowns()==0);
