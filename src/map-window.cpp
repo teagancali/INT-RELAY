@@ -22,7 +22,7 @@ constexpr COLORREF canvas=RGB(0,0,0),rail=RGB(0,0,0),ink=RGB(239,238,240),
 constexpr int modeActions=4; // Quick controls above the preset divider.
 enum { ReportLinkItem=700,MenuItem=1000,PanelButton=1,FileButton,ModeButton,Minimize,Maximize,Close,WidgetButton,SaverButton,SettingsButton,
        MapPage,ReadingsPage,ScrollThumb,WatchPage,AnalysisPage,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,JammingButton,InfoEdge,InfoBottom,InfoCorner,LogEdge,LogBottom,LogCorner,RailEdge,AllButton,WorldButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
-       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,ChipEnd=699 };
+       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyIsrael,SkyClose,SkyDate,ChipEnd=699 };
 static_assert(SwitchButton+ReadingEnd<=ChipFirst && WorldButton<GroupButton);
 constexpr int OpenPlace=200; // Menu commands for the saved places.
 constexpr int WireRow=3000; // Feeds in the rail of the News page.
@@ -156,7 +156,7 @@ bool MapWindow::open(HWND owner,const Config& config,const RECT& work){
         int y=bounds.top+(restore?std::clamp(px(config.windowTop),0,roomY):roomY/2);
         // WS_CAPTION would add a second set of title controls on first show.
         constexpr DWORD style=WS_CLIPCHILDREN|WS_POPUP|WS_THICKFRAME|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU;
-        if(!CreateWindowExW(WS_EX_APPWINDOW,windowClass,L"INT RELAY",style,
+        if(!CreateWindowExW(WS_EX_APPWINDOW,windowClass,L"INTMON",style,
             x,y,
             w,h,nullptr,nullptr,module,this))return false;
     }
@@ -585,6 +585,11 @@ int MapWindow::hit(POINT p) const {
             return ReplayTrack;
         }
     }
+    if(auto bar=satelliteBar();!openMenu && PtInRect(&bar,p)){
+        const int x=p.x-bar.left,w=bar.right-bar.left;
+        // The date between the arrows does nothing when clicked.
+        return x<px(40)?SkyEarlier:x>=w-px(34)?SkyClose:x>=w-px(106)?SkyIsrael:x>=w-px(172)?SkyHome:x>=w-px(212)?SkyLater:int(SkyDate);
+    }
     if(auto box=toolBox();!openMenu && PtInRect(&box,p)){
         auto button=toolButton();
         const int first=box.top+(box.top<button.top?px(3):px(36));
@@ -674,6 +679,20 @@ void MapWindow::act(int id){
     }
     if(id==ChipReplay || id==ReplayClose){startReplay(id==ChipReplay && !manual.replayAt);return;}
     if(id==ReplayPlay){playReplay(!replayRunning);return;}
+    if(id==SkyDate)return;
+    if(id==SkyClose){manual.skyBack=0;chipCommand(ToggleSatellite);return;}
+    if(id==SkyEarlier || id==SkyLater){
+        const int back=std::clamp(manual.skyBack+(id==SkyEarlier?1:-1),0,60);
+        if(back==manual.skyBack)return;
+        manual.skyBack=back;
+        InvalidateRect(window,nullptr,FALSE);PostMessageW(host,mapEvent,RedrawMap,0);return;
+    }
+    if(id==SkyHome || id==SkyIsrael){
+        pan={};pointer={-1,-1};
+        if(id==SkyHome)fly(prefs->place,150);
+        else fly({L"Israel",31.4,35.0},170);
+        InvalidateRect(window,nullptr,FALSE);return;
+    }
     if(id==ChipLock){edit([](Config& c){c.panelsLocked=!c.panelsLocked;},true);return;}
     if(id==ChipNight){chipCommand(ToggleNight);return;}
     if(id==ChipAI){
@@ -851,7 +870,7 @@ void MapWindow::popup(int id){
         if(!prefs->widgetOff)add(MapWidget,tr(L"Widget mode"));
         add(MapSaver,tr(L"Screensaver"));
         add(MapTour,L"Quick tour");
-        add(MapAbout,tr(L"About INT RELAY"));
+        add(MapAbout,tr(L"About INTMON"));
         add(CloseMap,tr(L"Close window"),L"Ctrl+W");
         add(MapQuit,tr(L"&Quit"),L"Ctrl+Q");
     }
@@ -990,7 +1009,11 @@ void MapWindow::chrome(HDC dc){
             Gdiplus::Pen pen(Gdiplus::Color(169,168,173),1.45f*dpi/96);
             g.DrawArc(&pen,int(b.left)+px(10),center-px(6),px(12),px(12),float(GetTickCount64()%950)*360/950,244.f);
         }else icon(L"\ue721",b.left+px(15),center,muted);
-        if(!f.active)label(dc,normal,tr(L"Search"),{b.left+px(30),b.top,b.right-px(5),b.bottom},muted);
+        // What was found stays named here, with its own way to clear it.
+        if(!f.active && manual.found){
+            label(dc,bold,manual.found->name.c_str(),{b.left+px(30),b.top,b.right-px(28),b.bottom},RGB(255,122,214));
+            icon(L"\ue711",b.right-px(14),center,ink);
+        }else if(!f.active)label(dc,normal,tr(L"Search"),{b.left+px(30),b.top,b.right-px(5),b.bottom},muted);
         if(f.active && !f.query.empty())icon(L"\ue711",b.right-px(14),center,muted);
     }
     bool wrap=slider.top>top+px(35);
@@ -1380,6 +1403,17 @@ const MapPicks::Mark* MapWindow::pick(POINT p) const{
     float sx=float(image.width)/(area.right-area.left),sy=float(image.height)/(area.bottom-area.top);
     return image.picks.nearest((p.x-area.left)*sx,(p.y-area.top)*sy,px(10)*std::min(sx,sy));
 }
+bool MapWindow::closePopup(POINT p){
+    for(const auto& [box,story]:map.image.picks.closes)if(inInspector(p,box)){
+        auto closed=std::make_shared<std::set<wstring>>();
+        if(manual.closed)*closed=*manual.closed;
+        closed->insert(story);
+        manual.closed=std::move(closed);
+        PostMessageW(host,mapEvent,RedrawMap,0);
+        return true;
+    }
+    return false;
+}
 RECT MapWindow::plotRect()const{
     const auto& image=map.image;
     if(image.pixels.empty())return {};
@@ -1552,16 +1586,41 @@ void MapWindow::zoomMap(){
     }
     if(pan.center.empty())return;
     pan.goal=manual.miles;
+    pan.anchored=false;pan.aim=pan.destination;
     if(!pan.zooming){pan.zooming=true;pan.tick=GetTickCount64();SetTimer(window,ZoomTimer,10,nullptr);}
     if(!redrawSoon){redrawSoon=true;SetTimer(window,2,22,nullptr);}
 }
+void MapWindow::zoomAt(POINT pt,double steps){
+    const auto plot=plotRect();
+    const auto& r=map.image.picks.plot;
+    const double high=std::max<LONG>(1,plot.bottom-plot.top);
+    // The place under the pointer, read from what is on screen now.
+    const bool moving=!pan.center.empty() && pan.destination.valid();
+    const Place from=moving?pan.destination:location.valid()?location:prefs->place;
+    const double radius=moving && pan.shown>0?pan.shown:map.image.picks.miles;
+    const double east=(pt.x-(plot.left+plot.right)*.5)*2/high,north=((plot.top+plot.bottom)*.5-pt.y)*2/high;
+    const Place anchor=moving && pan.anchored && std::abs(east-pan.anchorEast)<1e-9 && std::abs(north-pan.anchorNorth)<1e-9
+        ?pan.anchor:offsetPlace(from,east*radius,north*radius);
+    const double before=manual.miles;
+    manual.zoom(steps,ManualMap::limit(r.right-r.left,r.bottom-r.top));
+    if(manual.miles==before)return;
+    zoomMap();
+    if(pan.center.empty() || radius<=0)return;
+    pan.anchor=anchor;pan.anchorEast=east;pan.anchorNorth=north;pan.anchored=true;
+    pan.aim=location=zoomCenter(anchor,east*pan.goal,north*pan.goal);
+    pan.destination=zoomCenter(anchor,east*pan.shown,north*pan.shown);
+    pan.dirty=true;
+    SetTimer(window,1,600,nullptr); // Fetch for the new center once it rests.
+}
 void MapWindow::tickZoom(){
     if(!pan.zooming || readings || news || glide.active || pan.center.empty()){pan.zooming=false;KillTimer(window,ZoomTimer);return;}
-    if(!pan.step(prefs->animate)){
+    const bool going=pan.step(prefs->animate);
+    if(pan.anchored)pan.destination=going?zoomCenter(pan.anchor,pan.anchorEast*pan.shown,pan.anchorNorth*pan.shown):pan.aim;
+    if(!going){
         pan.zooming=false;KillTimer(window,ZoomTimer);
         // The sharp picture may already be here.
         const auto& next=map.image.picks;
-        if(!mapPressed && next.lat==pan.destination.lat && next.lon==pan.destination.lon && std::abs(next.miles/pan.goal-1)<.001)pan={};
+        if(!mapPressed && next.lat==pan.aim.lat && next.lon==pan.aim.lon && std::abs(next.miles/pan.goal-1)<.001)pan={};
     }
     auto plot=plotRect();
     InvalidateRect(window,&plot,FALSE);
@@ -1577,6 +1636,7 @@ void MapWindow::panTo(POINT pt){
     if(!panning){
         if(pan.center.empty()){pan.corner=px(8);pan.black=prefs->blackMap;pan.begin(map.image);}
         if(pan.zooming){pan.shown=pan.goal;pan.zooming=false;KillTimer(window,ZoomTimer);}
+        pan.anchored=false;
         panning=true;
     }
     const double miles=2*pan.shown/(plot.bottom-plot.top);
@@ -1601,6 +1661,7 @@ bool MapWindow::placeAt(POINT p,Place& out){
     return true;
 }
 void MapWindow::select(POINT p){
+    if(closePopup(p))return;
     if(manual.measuring || manual.drawing || manual.noting){
         Place at;
         if(!placeAt(p,at))return;
@@ -1717,8 +1778,9 @@ void MapWindow::paintContent(HDC dc,RECT damage){
         }else if(!map.image.pixels.empty()){
             // Compose the replay bar off screen, then keep the map off its spot.
             RECT bar{};
-            if(manual.replayAt){
-                bar=replayBar();
+            const bool replay=manual.replayAt!=0;
+            bar=replay?replayBar():satelliteBar();
+            if(!IsRectEmpty(&bar)){
                 const int w=bar.right-bar.left,h=bar.bottom-bar.top;
                 HDC memory=w>0?CreateCompatibleDC(dc):nullptr;
                 HBITMAP bits=memory?CreateCompatibleBitmap(dc,w,h):nullptr;
@@ -1726,7 +1788,8 @@ void MapWindow::paintContent(HDC dc,RECT damage){
                     auto old=SelectObject(memory,bits);
                     SetViewportOrgEx(memory,-bar.left,-bar.top,nullptr);
                     map.image.present(memory,area,GetTickCount64());
-                    drawReplay(memory);
+                    if(replay)drawReplay(memory);
+                    else drawSatellite(memory);
                     GdiFlush();
                     BitBlt(dc,bar.left,bar.top,w,h,memory,bar.left,bar.top,SRCCOPY);
                     SelectObject(memory,old);DeleteObject(bits);
@@ -1734,7 +1797,7 @@ void MapWindow::paintContent(HDC dc,RECT damage){
                 if(memory)DeleteDC(memory);
             }
             const int clip=SaveDC(dc);
-            if(manual.replayAt)ExcludeClipRect(dc,bar.left,bar.top,bar.right,bar.bottom);
+            if(!IsRectEmpty(&bar))ExcludeClipRect(dc,bar.left,bar.top,bar.right,bar.bottom);
             const RECT tools=toolBox();
             if(!IsRectEmpty(&tools))ExcludeClipRect(dc,tools.left,tools.top,tools.right,tools.bottom);
             if(!pan.center.empty() || glide.running){
@@ -1915,6 +1978,7 @@ void MapWindow::key(UINT k){
     if(k==VK_ESCAPE){
         cursor=-1;
         if(!readings && (manual.selected.type!=Count || manual.namedPin.valid())){manual.setSelection();PostMessageW(host,mapEvent,RedrawMap,0);}
+        else if(!readings && manual.found)clearFound();
         else if(!readings)act(MapPage);
         return;
     }
@@ -2171,15 +2235,17 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
                     const double step=2*manual.miles/std::max<LONG>(1,plot.bottom-plot.top);
                     double lon=WorldMap::lon+(pt.x-(plot.left+plot.right)*.5)*step/(WorldMap::degree*WorldMap::squeeze);
                     double lat=WorldMap::lat-(pt.y-(plot.top+plot.bottom)*.5)*step/WorldMap::degree;
-                    fly({L"Map",std::clamp(lat,-75.,75.),std::remainder(lon,360.)},std::min(1500.,most*.8));
+                    // Arrive with that place still under the pointer.
+                    const double miles=std::min(1500.,most*.8),high=std::max<LONG>(1,plot.bottom-plot.top);
+                    fly(zoomCenter({L"Map",std::clamp(lat,-75.,75.),std::remainder(lon,360.)},
+                            (pt.x-(plot.left+plot.right)*.5)*2*miles/high,((plot.top+plot.bottom)*.5-pt.y)*2*miles/high),miles);
                 }
                 return 0;
             }
             if(glide.active){glide={};KillTimer(window,GlideTimer);}
-            manual.zoom(GET_WHEEL_DELTA_WPARAM(wp)/double(WHEEL_DELTA),ManualMap::limit(r.right-r.left,r.bottom-r.top));
+            zoomAt(pt,GET_WHEEL_DELTA_WPARAM(wp)/double(WHEEL_DELTA));
             RECT header{side,top,width,top+px(50)};
             InvalidateRect(window,&header,FALSE);
-            zoomMap();
         }else if(!collapsed && pt.x<side){
             wheel+=GET_WHEEL_DELTA_WPARAM(wp)*px(93);
             scroll(offset-wheel/WHEEL_DELTA);wheel%=WHEEL_DELTA;
@@ -2257,6 +2323,12 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             RECT r{0,0,side,height};InvalidateRect(window,&r,FALSE);
             if(caption){RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);}
         }
+        if(news && wire->holding()){
+            // The strip timer repaints while it spins; a still globe needs a draw.
+            if(wire->drag({pt.x-area.left,pt.y-area.top}) && !prefs->animate)drawSoon();
+            SetCursor(LoadCursorW(nullptr,IDC_SIZEALL));
+            return 0;
+        }
         if(news){
             const bool inside=PtInRect(&area,pt);
             if(wire->point(inside?POINT{pt.x-area.left,pt.y-area.top}:POINT{-1,-1}))drawSoon();
@@ -2305,6 +2377,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         if(rightPressed>=0)return 0;
         if(!readings && !openMenu && PtInRect(&finder.box,pt)){
             if(finder.active && pt.x>=finder.box.right-px(26))SetWindowTextW(finder.edit,L"");
+            else if(!finder.active && manual.found && pt.x>=finder.box.right-px(26))clearFound();
+            else if(!finder.active && manual.found && pt.x>finder.box.left+px(30))showFound();
             else startSearch();
             return 0;
         }
@@ -2317,7 +2391,13 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             SetCapture(window);return 0;
         }
         wirePressed=news && !openMenu && PtInRect(&area,pt);
-        if(wirePressed){if(naming!=NotNaming)endNaming(false);pressed=-1;return 0;}
+        if(wirePressed){
+            if(naming!=NotNaming)endNaming(false);
+            pressed=-1;
+            // A press on the globe, away from its buttons, takes hold of it.
+            if(!wire->hot() && wire->grab({pt.x-area.left,pt.y-area.top}))SetCapture(window);
+            return 0;
+        }
         pressed=hit(pt);
         pressedLink=linkTarget(pressed,pt);
         if(naming!=NotNaming)endNaming(false);
@@ -2362,6 +2442,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(std::exchange(wirePressed,false)){
+            if(wire->holding()){wire->letGo();ReleaseCapture();return 0;}
             if(!news || !PtInRect(&area,pt))return 0;
             wstring address;
             const bool redraw=wire->press({pt.x-area.left,pt.y-area.top},address);
@@ -2394,7 +2475,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(pan.destination.valid()){
                 // Commit exactly the preview center. Keep that preview until
                 // its sharp replacement arrives, skipping older worker frames.
-                location=pan.destination;
+                location=pan.aim=pan.destination;
                 pointer={-1,-1};
                 PostMessageW(host,mapEvent,RefreshMap,0);
             }
@@ -2419,6 +2500,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
     }
     case WM_CAPTURECHANGED:
         toolDrag=false;
+        if(wire && wire->holding()){wire->letGo();wirePressed=false;}
         if(sliding || mapPressed){
             if(sliding){density=prefs->windowDensity;if(prefs->panelDensity)panelDensity=prefs->panelDensity;minutes=prefs->windowMinutes;PostMessageW(host,mapEvent,RedrawMap,0);}
             if(mapPressed)pan={};
@@ -2436,12 +2518,12 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         else if(map.take()){
             glideFrame();
             const auto& next=map.image.picks;
-            if(!mapPressed && pan.destination.valid() && next.lat==pan.destination.lat &&
-               next.lon==pan.destination.lon){
+            const bool there=pan.destination.valid() && next.lat==pan.aim.lat && next.lon==pan.aim.lon;
+            if(!mapPressed && pan.destination.valid() && (pan.anchored || there)){
                 // Any frame at this place is sharper than the stretched one.
                 // The last one takes over when the zoom has come to rest.
                 const double target=pan.zooming?pan.goal:manual.miles;
-                if(!pan.zooming && std::abs(next.miles/target-1)<.001)pan={};
+                if(!pan.zooming && there && std::abs(next.miles/target-1)<.001)pan={};
                 else if(std::abs(std::log(next.miles/pan.shown))<std::abs(std::log(pan.drawn()/pan.shown))){
                     const auto keep=pan.shown;
                     pan.center.clear();pan.begin(map.image);pan.shown=keep;

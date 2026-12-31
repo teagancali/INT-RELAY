@@ -2,6 +2,7 @@
 #include "hud.hpp"
 #include "watch.hpp"
 #include <array>
+#include <cmath>
 #include <functional>
 #include <future>
 #include <map>
@@ -11,12 +12,28 @@
 // Custom build: the News page. Dozens of public news feeds side by side,
 // with a few panels worked out from them, military aircraft and shipping.
 namespace hud {
-struct WireStory {Tick utc=0;wstring title,brief,link;};
+// A translated story keeps the headline as published, and names its language.
+struct WireStory {Tick utc=0;wstring title,brief,link;wstring original{},language{};};
+// One line for each numbered headline in the model's reply, empty where missing.
+vector<wstring> readTranslations(const std::string& reply,size_t count);
 struct WireClock {wstring city,time;};
 vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc);
+// The home clocks and then UTC, as many as fit in `room`. A home city whose
+// name is too long is called HOME, and UTC only shows once the home clocks do.
+vector<WireClock> fittingClocks(const vector<WireClock>& homes,const wstring& utcTime,int room,
+                                const std::function<int(const WireClock&)>& width,int gap);
 struct WireReply {bool answered=false;vector<WireStory> stories;}; // A quiet feed still answers.
 struct WireGate {wstring name;Tick day=0;double total=0,tankers=0,mean=0;vector<double> days;};
-struct WireCraft {wstring call,type;double lat=0,lon=0;int feet=0,knots=0;bool backup=false;};
+struct WireCraft {
+    wstring call,type;double lat=0,lon=0;int feet=0,knots=0;bool backup=false;
+    double heading=-1;Glyph glyph=Glyph::Generic;
+};
+// One trending Google search, with the news story Google shows beside it.
+struct WireSearch {wstring term,traffic,headline,source,link;};
+vector<WireSearch> readTrends(const std::string& xml);
+vector<WireSearch> fetchTrends(wstring country);
+// The country Google's trends are asked for, taken from the home base.
+wstring trendCountry(const Config& c);
 struct WireQuote {wstring symbol;double price=0,change=0;vector<double> line;};
 struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,order=0;};
 struct WireOdds {
@@ -49,14 +66,20 @@ vector<WireNotice> readSanctions(const std::string& json);
 vector<WireNotice> readCensorship(const std::string& json,const wstring& country,const wstring& code,Tick utc);
 vector<WireNotice> readRoutes(const std::string& json,const wstring& country,const wstring& code,Tick utc);
 wstring tidyReply(const std::string& reply,int reports);
-WireReply fetchWire(const wstring& url,bool home);
+WireReply fetchWire(const wstring& url,bool home,bool foreign=false);
 vector<WireGate> fetchGates();
 vector<WireCraft> fetchMilitary();
 vector<WireQuote> fetchQuotes();
 
+// The column of a world picture that a globe facing this longitude starts
+// from. Until it changes, a turning globe would draw the same pixels again.
+inline int globeColumnAt(double longitude,int columns){
+    const int at=int(std::floor(longitude/360*columns+.5))%columns;
+    return at<0?at+columns:at;
+}
 struct Wire {
     enum Topic {World,Nation,Local,Conflict,Markets,Cyber,TopicCount};
-    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,PaneCount};
+    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,Searches,PaneCount};
     static const wchar_t* topicName(int topic);
     static COLORREF topicColor(int topic);
     struct Source {
@@ -65,6 +88,7 @@ struct Wire {
         int topic=World;
         Tick every=300;
         bool on=true;
+        wstring language{}; // Set for outlets that publish in another language.
         Tick due=0,received=0,tried=0;
         int count=0,fails=0;
         std::future<WireReply> task;
@@ -84,6 +108,10 @@ struct Wire {
     vector<int> top;    // Leading reports of the most widely covered stories.
     vector<RiskRow> risk;
     vector<WireGate> gates;
+    vector<WireSearch> searches;
+    wstring searchCountry; // Picked on the box; empty follows the home base.
+    wstring searchesFor;
+    Tick searchDue=0;
     vector<WireCraft> craft;
     vector<WireQuote> quotes;
     vector<WireOdds> odds;
@@ -113,6 +141,11 @@ struct Wire {
     bool pulse(const Config& c);
     bool press(POINT p,wstring& open); // True to redraw. Fills open with an address.
     bool clear();
+    // Risk watch narrows every box to one place; -1 shows everything.
+    static bool overPlace(int place,double lat,double lon);
+    static bool namesPlace(int place,const wstring& text);
+    void focusPlace(int place);
+    int focusedPlace()const{return region;}
     bool hot() const {return hovered>=0;}
     // Three pages share this surface.
     enum View {NewsView,WatchView,AnalysisView,GlobeView};
@@ -147,6 +180,7 @@ private:
     void analysisView(const RECT& r,const Config& c);
     struct GlobePixel {float lat=0,lon=0,shade=0;int column=0,row=0,light=0;};
     int globeWide=0,globeHigh=0;
+    int globeColumn=-1; // As last drawn.
     RECT globeArea{};
     size_t globeHits=0,globeActions=0;
     vector<GlobePixel> globe;
@@ -155,7 +189,20 @@ private:
     void globeView(const RECT& r,const Config& c);
 public:
     // Turn the globe one frame without laying the rest of the page out again.
-    void spin(const Config& c);
+    bool spin(const Config& c); // False when nothing moved.
+    // Dragging the globe. grab() is false away from the globe.
+    bool grab(POINT p);
+    bool drag(POINT p);
+    void letGo(){held=false;turnedAt=0;}
+    bool holding()const{return held;}
+    double longitude()const{return middle;}
+    double tiltDegrees()const{return tilt;}
+private:
+    double middle=-40,tilt=22;   // What faces the screen.
+    unsigned long long turnedAt=0; // When the spin last moved. Zero after a drag.
+    bool held=false;POINT grabbed{};
+    double globeTiltBuilt=-100;
+public:
 private:
     watch::Snapshot snapshot;
     std::map<wstring,watch::State> watchStates;
@@ -178,8 +225,16 @@ private:
     ULONGLONG lastFrame=0;
     bool crawlSettled=false;
     std::set<wstring> known;
+    // Headlines waiting for the local model, and those it has worded in English.
+    struct Waiting {wstring url;WireStory story;int tries=0;};
+    vector<Waiting> waiting,translating;
+    std::map<wstring,wstring> translated; // By link.
+    std::future<std::string> translateTask;
+    Tick translateDue=0;
+    bool translateStep(const Config& c,bool visible);
     bool settled=false;ULONGLONG began=0;
     std::future<vector<WireGate>> gateTask;
+    std::future<vector<WireSearch>> searchTask;
     std::future<vector<WireCraft>> craftTask;
     std::future<vector<WireQuote>> quoteTask;
     std::future<vector<WireOdds>> oddsTask;
@@ -232,8 +287,11 @@ private:
     void riskPane(const RECT& r);
     void militaryPane(const RECT& r);
     void gatePane(const RECT& r,const Config& c);
+    void searchPane(const RECT& all,const Config& c);
     void header(const RECT& r,const Config& c);
     void footer();
+    bool onPlace(const wstring& text)const;
+    wstring nothing(const wchar_t* what)const; // "NO … ON <PLACE>".
     void spark(const RECT& r,const vector<double>& line,COLORREF color,bool bars)const;
     void buildTape(HDC like);
     void buildCrawl(Strip& strip,HDC like,const Config& c);

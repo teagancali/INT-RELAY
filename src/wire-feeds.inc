@@ -1,6 +1,6 @@
 // Custom build: requests behind the News page. Included by feeds.cpp.
 // Each one reads public headlines or data and never opens an article.
-WireReply fetchWire(const wstring& url,bool home){
+WireReply fetchWire(const wstring& url,bool home,bool foreign){
     using namespace reports;
     WireReply reply;
     auto& out=reply.stories;
@@ -21,7 +21,7 @@ WireReply fetchWire(const wstring& url,bool home){
             }
         }
         if(!stamp || stamp>utc+900 || stamp+(home?7*86400:36*3600)<utc || item.title.empty() || !reportUrl(item.link) ||
-           (!home && !newsLanguage::english(item.title)))continue;
+           (!home && !foreign && !newsLanguage::english(item.title)))continue;
         out.push_back({std::min(stamp,utc),clean(item.title,220),clean(item.description,520),item.link});
     }
     return reply;
@@ -98,6 +98,58 @@ std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens){
         if(line.size()>2)out[token]=std::move(line);
     }
     return out;
+}
+wstring trendCountry(const Config& c){
+    // Searched places carry their country as the last two letters: ", Tel Aviv, IL".
+    const auto& r=c.place.region;
+    if(r.size()>=4 && r[r.size()-4]==L',' && iswupper(r[r.size()-2]) && iswupper(r[r.size()-1]))return r.substr(r.size()-2);
+    return L"US";
+}
+vector<WireSearch> readTrends(const std::string& xml){
+    using namespace reports;
+    vector<WireSearch> out;
+    auto plain=[](wstring s){
+        for(size_t at=s.find(L'&');at!=wstring::npos;at=s.find(L'&',at+1)){
+            const auto end=s.find(L';',at);
+            if(end==wstring::npos || end-at>10)continue;
+            const auto name=s.substr(at+1,end-at-1);
+            wchar_t ch=name==L"amp"?L'&':name==L"lt"?L'<':name==L"gt"?L'>':name==L"quot"?L'"':name==L"apos"?L'\'':0;
+            if(!ch && name.size()>1 && name[0]==L'#'){
+                const long code=name[1]==L'x'?wcstol(name.c_str()+2,nullptr,16):wcstol(name.c_str()+1,nullptr,10);
+                if(code>31 && code<0xD800)ch=wchar_t(code);
+            }
+            if(ch)s.replace(at,end-at+1,1,ch);
+        }
+        return s;
+    };
+    auto field=[&](const std::string& block,const char* tag){
+        const auto open="<"+std::string(tag)+">",close="</"+std::string(tag)+">";
+        const auto a=block.find(open);
+        if(a==std::string::npos)return wstring{};
+        const auto b=block.find(close,a+open.size());
+        if(b==std::string::npos || b-a>4096)return wstring{};
+        // Not fromBytes: headlines in other alphabets run past its short limit.
+        const auto from=a+open.size();
+        wstring wide(b-from,0);
+        wide.resize(size_t(std::max(0,MultiByteToWideChar(CP_UTF8,0,block.data()+from,int(b-from),&wide[0],int(wide.size())))));
+        return plain(wide);
+    };
+    for(size_t at=xml.find("<item>");at!=std::string::npos && out.size()<25;at=xml.find("<item>",at+6)){
+        const auto end=xml.find("</item>",at);
+        if(end==std::string::npos)break;
+        const auto block=xml.substr(at,end-at);
+        const auto term=field(block,"title");
+        if(term.empty())continue;
+        auto link=field(block,"ht:news_item_url");
+        if(!reportUrl(link))link.clear();
+        out.push_back({clean(term,80),clean(field(block,"ht:approx_traffic"),12),
+                       clean(field(block,"ht:news_item_title"),160),clean(field(block,"ht:news_item_source"),40),link});
+    }
+    return out;
+}
+vector<WireSearch> fetchTrends(wstring country){
+    if(country.size()!=2 || !iswupper(country[0]) || !iswupper(country[1]))return {};
+    return readTrends(downloadFeed(L"trends.google.com",L"/trending/rss?geo="+country));
 }
 vector<WireNotice> readAirports(const std::string& xml,Tick utc){
     using namespace reports;
@@ -347,6 +399,9 @@ vector<WireCraft> fetchMilitary(){
         if(height>0 && height<100000)a.feet=int(height);
         if(speed>0 && speed<3000)a.knots=int(speed);
         a.backup=backup;
+        a.heading=num(row,"track",-1);
+        Flight kind;kind.typeCode=a.type;kind.category=str(row,"category");kind.classify();
+        a.glyph=kind.glyph;
         out.push_back(std::move(a));
     }
     return out;
@@ -355,7 +410,7 @@ vector<WireQuote> fetchQuotes(){
     using namespace reports;
     vector<WireQuote> out;
     auto root=json(downloadFeed(L"query1.finance.yahoo.com",
-        L"/v7/finance/spark?symbols=%5EGSPC,%5EDJI,%5EIXIC,%5EVIX,%5ETNX,CL%3DF,BZ%3DF,NG%3DF,GC%3DF,DX-Y.NYB,LMT,RTX,NOC,GD&range=1d&interval=30m"));
+        L"/v7/finance/spark?symbols=%5EGSPC,%5EDJI,%5EIXIC,%5EVIX,%5ETNX,CL%3DF,BZ%3DF,NG%3DF,GC%3DF,DX-Y.NYB,ILS%3DX,TA35.TA,LMT,RTX,NOC,GD&range=1d&interval=30m"));
     for(auto& row:arr(at(at(root,"spark"),"result"))){
         auto& reply=nth(at(row,"response"),0);
         auto& meta=at(reply,"meta");

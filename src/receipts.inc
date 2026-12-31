@@ -75,6 +75,7 @@ constexpr FeedLabel feeds[]{
     {L"air-quality-api.open-meteo.com",L"pm2_5",L"Open-Meteo",L"Air quality"},
     {L"air-quality-api.open-meteo.com",L"",L"Open-Meteo",L"Air pollution map"},
     {L"geocoding-api.open-meteo.com",L"",L"Open-Meteo",L"Location"},
+    {L"data.gov.il",L"",L"data.gov.il",L"Location"},
     {L"nominatim.openstreetmap.org",L"",L"OpenStreetMap",L"Location"},
     {L"earthquake.usgs.gov",L"",L"USGS",L"Earthquakes"},
     {L"volcanoes.usgs.gov",L"",L"USGS",L"Volcanoes"},

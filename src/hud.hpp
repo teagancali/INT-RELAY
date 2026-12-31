@@ -300,6 +300,14 @@ bool parseSkin(const std::string& json,Skin& skin);
 constexpr size_t mapHighlightLimit=8, mapFeedLimit=64;
 constexpr int maxDensity=512, defaultDensity=maxDensity;
 inline constexpr int homeMapMiles=25, detailMapMiles=30;
+// The second half of the name, in the cyan of the icon's radio waves. Night
+// colors keep it darker than the first half.
+inline constexpr COLORREF brandCyan=RGB(86,210,245);
+// Town names show on a close map, and over Israel from much further out, since
+// the whole country fits inside a view that elsewhere would be a region.
+inline bool namesTowns(double lat,double lon,double miles){
+    return miles<=detailMapMiles || (miles<=150 && lat>29.3 && lat<33.5 && lon>34.1 && lon<36);
+}
 inline constexpr int defaultReportMinutes=24*60,maxReportMinutes=72*60;
 inline constexpr int reportMinutes[]{5,15,30,60,180,360,720,defaultReportMinutes,48*60,maxReportMinutes};
 constexpr Tick mapLifetime=60ull*maxReportMinutes;
@@ -494,6 +502,7 @@ struct Config : DisplayOptions {
     bool openReadings=false,panelsLocked=false,blackMap=false,tidyMap=false,mapLog=true;
     bool militaryMap=false; // The Map page shows only military and government aircraft.
     bool jammingMap=false;  // Shade the map where aircraft report poor navigation.
+    bool globeDrawn=false;  // The spinning globe shows the drawn map, not the satellite picture.
     int watchSetup=0;       // 0 not chosen, 1 switches, 2 sentences, 3 places.
     WatchSpot watchSpot;    // Where the switches look.
     int watchMiles=300,watchMilitaryAt=5,watchAction=ColourOnly;
@@ -596,6 +605,10 @@ struct Report {
 // codes and hamlets, but its rules allow it only for a finished question.
 Report searchPlaces(wstring city,Language language=Language::English,bool worldwide=false);
 Report parseWorldwide(const std::string& body,bool postal);
+// The seven digits of an Israeli postcode, or empty for anything else.
+wstring israeliPostcode(const wstring& text);
+// The town most registry addresses with one postcode are in, in Hebrew.
+wstring readPostcodeTown(const std::string& body);
 Report forecast(Place place);
 Report parsePlaces(const std::string& body);
 Report parseWeather(const std::string& body);
@@ -1451,7 +1464,7 @@ struct PlaceSearch {
 struct StartupShortcut {
     wstring path,executable;
     static StartupShortcut currentUser();
-    bool upgradeLegacyLink(const StartupShortcut& previous) const;
+    bool upgradeLegacyLink(const StartupShortcut& previous,const wchar_t* label=L"Evangelion HUD") const;
     bool enabled() const;
     bool setEnabled(bool enable) const;
 };

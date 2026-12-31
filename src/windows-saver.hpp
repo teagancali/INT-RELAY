@@ -13,6 +13,9 @@ struct SaverCommand {
 struct SaverSetup {
     wstring widget,saver;
     static SaverSetup beside(const wstring& executable);
+    // Windows may still point at INT RELAY.scr in this folder. Bring it up to
+    // date so the screen saver does not stay on the old version.
+    void refreshFormer() const;
     bool available() const;
     bool install(HWND owner,decltype(&ShellExecuteExW) open=ShellExecuteExW) const;
 };

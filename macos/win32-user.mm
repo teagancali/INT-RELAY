@@ -183,7 +183,7 @@ NSColor* tint(COLORREF c){return [NSColor colorWithSRGBRed:GetRValue(c)/255. gre
 @end
 @interface RelayField:NSTextField {@public HWND hwnd;}
 @end
-// Shows the banner even while INT RELAY is in front.
+// Shows the banner even while INTMON is in front.
 @interface BannerDelegate:NSObject<UNUserNotificationCenterDelegate>
 @end
 @implementation BannerDelegate
@@ -854,18 +854,18 @@ void startApplication(){
         auto item=[bar addItemWithTitle:title action:nil keyEquivalent:@""];
         auto menu=[[NSMenu alloc] initWithTitle:title];item.submenu=menu;return menu;
     };
-    auto app=section(@"INT RELAY");
-    entry(app,@"About INT RELAY",@selector(command:),@"",NSInteger(Command::About),helper);
+    auto app=section(@"INTMON");
+    entry(app,@"About INTMON",@selector(command:),@"",NSInteger(Command::About),helper);
     [app addItem:NSMenuItem.separatorItem];
     entry(app,@"Settings…",@selector(command:),@",",NSInteger(Command::Settings),helper);
     entry(app,@"Screensaver",@selector(command:),@"",NSInteger(Command::Saver),helper);
     entry(app,@"More Options…",@selector(command:),@"",NSInteger(Command::Options),helper);
     [app addItem:NSMenuItem.separatorItem];
-    entry(app,@"Hide INT RELAY",@selector(hide:),@"h");
+    entry(app,@"Hide INTMON",@selector(hide:),@"h");
     entry(app,@"Hide Others",@selector(hideOtherApplications:),@"h").keyEquivalentModifierMask=NSEventModifierFlagCommand|NSEventModifierFlagOption;
     entry(app,@"Show All",@selector(unhideAllApplications:),@"");
     [app addItem:NSMenuItem.separatorItem];
-    entry(app,@"Quit INT RELAY",@selector(command:),@"q",NSInteger(Command::Quit),helper);
+    entry(app,@"Quit INTMON",@selector(command:),@"q",NSInteger(Command::Quit),helper);
     auto edit=section(@"Edit");
     entry(edit,@"Cut",@selector(cut:),@"x");entry(edit,@"Copy",@selector(copy:),@"c");
     entry(edit,@"Paste",@selector(paste:),@"v");entry(edit,@"Select All",@selector(selectAll:),@"a");
@@ -2159,12 +2159,12 @@ static LRESULT dialogProc(HWND w,UINT m,WPARAM a,LPARAM b){
     return DefWindowProcW(w,m,a,b);
 }
 HWND CreateDialogParamW(HINSTANCE instance,LPCWSTR,HWND owner,DLGPROC proc,LPARAM param){
-    WNDCLASSW c{};c.lpszClassName=L"INT RELAY dialog";c.lpfnWndProc=dialogProc;c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+    WNDCLASSW c{};c.lpszClassName=L"INTMON dialog";c.lpfnWndProc=dialogProc;c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     RegisterClassW(&c);
     auto list=displays();if(list.empty())return nullptr;
     auto& d=list[0];
     const int width=int(580*d.scale),height=int(400*d.scale);
-    auto w=CreateWindowExW(0,c.lpszClassName,L"INT RELAY",WS_CAPTION|WS_SYSMENU|WS_CLIPCHILDREN,
+    auto w=CreateWindowExW(0,c.lpszClassName,L"INTMON",WS_CAPTION|WS_SYSMENU|WS_CLIPCHILDREN,
         int(d.work.left+d.work.right-width)/2,int(d.work.top+d.work.bottom-height)/2,width,height,owner,nullptr,instance,nullptr);
     if(!w)return nullptr;
     auto edit=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|WS_VSCROLL|ES_MULTILINE|ES_READONLY,0,0,10,10,w,reinterpret_cast<HMENU>(intptr_t(101)),instance,nullptr);
@@ -2270,7 +2270,7 @@ int MessageBoxW(HWND,LPCWSTR text,LPCWSTR title,UINT f){
             return (f&0xf)==MB_YESNO?IDNO:IDCANCEL;
         }
         auto a=[NSAlert new];
-        a.messageText=ns(title?title:L"INT RELAY");a.informativeText=ns(text?text:L"");
+        a.messageText=ns(title?title:L"INTMON");a.informativeText=ns(text?text:L"");
         a.alertStyle=(f&0x70)==MB_ICONWARNING || (f&0x70)==MB_ICONERROR?NSAlertStyleWarning:NSAlertStyleInformational;
         const UINT kind=f&0xf;
         auto yes=[a addButtonWithTitle:kind==MB_YESNO?@"Yes":@"OK"];

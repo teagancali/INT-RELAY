@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <objidl.h>
 #include <gdiplus.h>
+#include "map-symbols.hpp"
 
 // Custom build: the News page. Everything is drawn with GDI into one bitmap,
 // at most once a second. The two moving strips are drawn once and then slid.
@@ -28,6 +29,8 @@ constexpr Feed feeds[]{
     {L"Sky News",L"https://feeds.skynews.com/feeds/rss/world.xml",Wire::World,180},
     {L"NPR World",L"https://feeds.npr.org/1004/rss.xml",Wire::World,240},
     {L"CBS World",L"https://www.cbsnews.com/latest/rss/world",Wire::World,240},
+    {L"JPost",L"https://www.jpost.com/rss/rssfeedsheadlines.aspx",Wire::World,240},
+    {L"Haaretz",L"https://www.haaretz.com/srv/haaretz-latest-headlines",Wire::World,300},
     {L"Yonhap",L"https://en.yna.co.kr/RSS/news.xml",Wire::World,180},
     {L"SCMP",L"https://www.scmp.com/rss/91/feed",Wire::World,240},
     {L"NPR",L"https://feeds.npr.org/1003/rss.xml",Wire::Nation,180},
@@ -81,6 +84,29 @@ const Region regions[]{
     {L"SUDAN / SAHEL / SOMALIA",{L"SUDAN",L"SUDANESE",L"DARFUR",L"MALI",L"NIGER",L"SAHEL",L"SOMALIA",L"SOMALI",L"AL SHABAAB"}},
     {L"MEXICO / CARTELS",{L"CARTEL",L"CARTELS",L"SINALOA",L"MEXICO",L"MEXICAN"}},
 };
+// Roughly where each of those is, for what has a position instead of words.
+struct Box {double south,north,west,east;};
+constexpr Box regionBoxes[]{
+    {24,40,44,64},{29,34.7,33,37},{44,70,22,60},{18,45,105,125},{33,43,124,131},{11,30,32,50},
+    {29,38,35.5,48.5},{23,38,60,78},{19,24,-85,-74},{.5,13,-73.5,-59},{-2,23,-12,52},{14.5,33,-118,-86}};
+static_assert(std::size(regionBoxes)==std::size(regions));
+// Public RSS feeds in other languages. They are read only while the local model
+// is there to put their headlines into English.
+struct Foreign {const wchar_t* name;const wchar_t* url;const wchar_t* language;};
+constexpr Foreign foreignFeeds[]{
+    {L"Le Monde",L"https://www.lemonde.fr/rss/une.xml",L"FR"},
+    {L"Tagesschau",L"https://www.tagesschau.de/index~rss2.xml",L"DE"},
+    {L"El País",L"https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",L"ES"},
+    {L"ANSA",L"https://www.ansa.it/sito/ansait_rss.xml",L"IT"},
+    {L"NHK",L"https://www3.nhk.or.jp/rss/news/cat0.xml",L"JA"},
+    {L"Ynet",L"https://www.ynet.co.il/Integration/StoryRss2.xml",L"HE"},
+    {L"Walla",L"https://www.walla.co.il/rss/feed/news/israel",L"HE"},
+    {L"Maariv",L"https://www.maariv.co.il/rss/rssfeedsmivzakim",L"HE"},
+    {L"BBC Arabic",L"https://feeds.bbci.co.uk/arabic/rss.xml",L"AR"},
+    {L"Al Jazeera AR",L"https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9",L"AR"},
+    {L"BBC Persian",L"https://feeds.bbci.co.uk/persian/rss.xml",L"FA"},
+    {L"Meduza",L"https://meduza.io/rss/all",L"RU"},
+    {L"Ukr. Pravda",L"https://www.pravda.com.ua/rss/",L"UK"}};
 const std::initializer_list<const wchar_t*> fighting{
     L"STRIKES",L"AIRSTRIKE",L"AIRSTRIKES",L"ATTACK",L"ATTACKS",L"ATTACKED",L"MISSILE",L"MISSILES",L"DRONE",L"DRONES",L"WAR",L"KILLED",
     L"KILLS",L"TROOPS",L"MILITARY",L"BOMB",L"BOMBING",L"BOMBED",L"INVASION",L"SANCTIONS",L"BLOCKADE",L"NUCLEAR",L"WARSHIP",L"WARSHIPS",
@@ -210,9 +236,11 @@ void Wire::release(){
 void Wire::reconcile(const Config& c){
     wstring now=c.wireOff+format(L"|%.3f,%.3f",c.place.lat,c.place.lon);
     for(const auto& f:c.feeds)if(f.on)now+=L"|"+f.url;
+    const bool translate=c.aiEnabled && ai::installed();
+    if(translate)now+=L"|translate";
     if(!sources.empty() && now==signature)return;
     signature=now;
-    struct Want {wstring name,url;int topic;int every;bool home=false;};
+    struct Want {wstring name,url;int topic;int every;bool home=false;wstring language{};};
     vector<Want> want;
     std::set<wstring> have;
     for(const auto& f:feeds){want.push_back({f.name,f.url,f.topic,f.every});have.insert(f.url);}
@@ -225,12 +253,13 @@ void Wire::reconcile(const Config& c){
         for(const auto& w:want)same|=upperCase(w.name)==upperCase(f.name) && w.topic==topic;
         if(!same)want.push_back({f.name,f.url,topic,240,f.home!=NewsFeed::Added});
     }
+    if(translate)for(const auto& f:foreignFeeds)if(have.insert(f.url).second)want.push_back({f.name,f.url,World,600,false,f.language});
     std::stable_sort(want.begin(),want.end(),[](const Want& a,const Want& b){return a.topic<b.topic;});
     auto before=std::move(sources);
     sources.clear();
     vector<int> moved(before.size(),-1);
     for(const auto& w:want){
-        Source next;next.name=w.name;next.url=w.url;next.topic=w.topic;next.home=w.home;next.every=Tick(w.every);
+        Source next;next.name=w.name;next.url=w.url;next.topic=w.topic;next.home=w.home;next.language=w.language;next.every=Tick(w.every);
         for(size_t i=0;i<before.size();++i)if(before[i].url==w.url){
             moved[i]=int(sources.size());
             next.due=before[i].due;next.received=before[i].received;next.tried=before[i].tried;
@@ -364,7 +393,26 @@ bool Wire::step(const Config& c,bool visible){
                 ++s.fails;s.due=utc+std::min<Tick>(1800,60ull<<std::min(5,s.fails));
             }else{
                 s.fails=0;s.received=utc;s.due=utc+pace+(i*7)%23;
-                if(s.on){merge(int(i),std::move(reply.stories));arrived=true;}
+                if(s.on && s.language.empty()){merge(int(i),std::move(reply.stories));arrived=true;}
+                else if(s.on){
+                    // Ready ones go straight in. The newest few others wait for the model.
+                    vector<WireStory> ready_;
+                    std::sort(reply.stories.begin(),reply.stories.end(),[](const WireStory& a,const WireStory& b){return a.utc>b.utc;});
+                    int asked=0;
+                    for(auto& story:reply.stories){
+                        if(known.count(story.link))continue;
+                        story.original=story.title;story.language=s.language;story.brief.clear();
+                        if(const auto held=translated.find(story.link);held!=translated.end()){
+                            story.title=L"["+s.language+L"] "+held->second;ready_.push_back(std::move(story));continue;
+                        }
+                        if(asked>=8 || story.utc+12*3600<utc)continue;
+                        ++asked;
+                        const auto same=[&](const Waiting& w){return w.story.link==story.link;};
+                        if(std::none_of(waiting.begin(),waiting.end(),same) && std::none_of(translating.begin(),translating.end(),same))
+                            waiting.push_back({s.url,std::move(story)});
+                    }
+                    if(!ready_.empty()){merge(int(i),std::move(ready_));arrived=true;}
+                }
             }
             changed=true;
         }
@@ -376,7 +424,7 @@ bool Wire::step(const Config& c,bool visible){
         if(running>=8)break;
         if(!s.on || s.task.valid() || s.due>utc)continue;
         s.tried=utc;s.due=utc+600;++running;
-        try{s.task=std::async(std::launch::async,fetchWire,s.url,s.home);}catch(...){break;}
+        try{s.task=std::async(std::launch::async,fetchWire,s.url,s.home,!s.language.empty());}catch(...){break;}
     }
     if(!settled){
         bool waiting=false;
@@ -386,6 +434,14 @@ bool Wire::step(const Config& c,bool visible){
     if(ready(gateTask)){
         try{auto next=gateTask.get();if(!next.empty()){gates=std::move(next);gatesAt=utc;}}catch(...){}
         gateDue=utc+(gates.empty()?600:6*3600);changed=true;
+    }
+    if(ready(searchTask)){
+        try{
+            auto next=searchTask.get();
+            // Another country may have been picked while this one was on its way.
+            if(!next.empty() && searchesFor==(searchCountry.empty()?trendCountry(c):searchCountry))searches=std::move(next);
+        }catch(...){}
+        searchDue=utc+(searches.empty()?120:900);changed=true;
     }
     if(ready(craftTask)){
         try{auto next=craftTask.get();if(!next.empty()){craft=std::move(next);craftAt=utc;}}catch(...){}
@@ -442,11 +498,17 @@ bool Wire::step(const Config& c,bool visible){
             }
             if(!agendaTask.valid() && utc>=agendaDue){agendaDue=utc+3600;agendaTask=std::async(std::launch::async,fetchAgenda);}
             if(!gateTask.valid() && utc>=gateDue){gateDue=utc+600;gateTask=std::async(std::launch::async,fetchGates);}
+            const auto country=searchCountry.empty()?trendCountry(c):searchCountry;
+            if(!searchTask.valid() && view==NewsView && (utc>=searchDue || country!=searchesFor)){
+                if(country!=searchesFor){searches.clear();searchesFor=country;scrolls[Searches]=0;}
+                searchDue=utc+900;searchTask=std::async(std::launch::async,fetchTrends,country);
+            }
             if(!craftTask.valid() && utc>=craftDue){craftDue=utc+300;craftTask=std::async(std::launch::async,fetchMilitary);}
             if(!quoteTask.valid() && utc>=quoteDue){quoteDue=utc+180;quoteTask=std::async(std::launch::async,fetchQuotes);}
         }catch(...){}
     }
     if(arrived)digest();
+    changed|=translateStep(c,visible);
     changed|=think(c,visible);
     changed|=watchStep(c,visible);
     return changed;
@@ -541,7 +603,7 @@ void Wire::stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const
     scrolls[id]=std::clamp(scrolls[id],0,depth[id]);
     const auto utc=utcSeconds();
     if(list.empty()){
-        text(mono,settled?L"NOTHING IN THE LAST 36 HOURS":L"WAITING FOR THE FIRST HEADLINES…",r.left+px(11),r.top,r.right-r.left-px(20),px(26),faint);
+        text(mono,region>=0?nothing(L"HEADLINES"):wstring(settled?L"NOTHING IN THE LAST 36 HOURS":L"WAITING FOR THE FIRST HEADLINES…"),r.left+px(11),r.top,r.right-r.left-px(20),px(26),faint);
         return;
     }
     const auto today=c.displayTime(utc).wDay;
@@ -645,13 +707,16 @@ void Wire::riskPane(const RECT& all){
     text(small,L"VOLUME, CONFLICT WORDS, RISE AND NUMBER OF OUTLETS. NOT A FORECAST.",x,r.bottom-foot,w-px(16),foot,faint);
 }
 void Wire::militaryPane(const RECT& all){
-    auto r=frame(Military,all,L"Military aircraft",craft.empty()?L"":format(L"%d UP  ·  %ls AGO%ls",int(craft.size()),upperCase(ago(craftAt,utcSeconds())).c_str(),craft.front().backup?L"  ·  ADSB.FI":L""),ice);
+    int here=0;for(const auto& a:craft)here+=overPlace(region,a.lat,a.lon);
+    auto r=frame(Military,all,L"Military aircraft",craft.empty()?L"":format(L"%d UP%ls  ·  %ls AGO%ls",here,region>=0?L" THERE":L"",upperCase(ago(craftAt,utcSeconds())).c_str(),craft.front().backup?L"  ·  ADSB.FI":L""),ice);
     const int x=r.left+px(9),w=r.right-r.left-px(18);
     if(craft.empty()){text(mono,settled?L"NO ANSWER FROM ADSB.LOL OR ADSB.FI  ·  TRYING AGAIN":L"WAITING FOR ADSB.LOL…",x,r.top,w,px(24),faint);return;}
     int table[RoleCount][5]{};
     struct Pick {int rank;const WireCraft* a;Role role;int place;};
     vector<Pick> picks;
+    if(!here){text(mono,nothing(L"MILITARY AIRCRAFT REPORTING"),x,r.top,w,px(24),faint);return;}
     for(const auto& a:craft){
+        if(!overPlace(region,a.lat,a.lon))continue;
         const auto role=roleOf(a.type);const int place=placeOf(a.lat,a.lon);
         ++table[role][place];
         // Tankers, recon and bombers first, and those away from home.
@@ -836,8 +901,13 @@ void Wire::oddsPane(const RECT& all,const Config& c){
     }
     r.top+=tabHeight+px(4);
     vector<int> list;
-    for(int i=0;i<int(odds.size());++i)if(!oddsGroup || (odds[i].groups&oddsGroup))list.push_back(i);
-    if(list.empty()){text(mono,L"NOTHING OPEN IN THIS GROUP",r.left+px(9),r.top,r.right-r.left-px(18),px(24),faint);return;}
+    for(int i=0;i<int(odds.size());++i){
+        if(oddsGroup && !(odds[i].groups&oddsGroup))continue;
+        wstring words=odds[i].question;
+        for(const auto& choice:odds[i].choices)words+=L" "+choice.name;
+        if(onPlace(words))list.push_back(i);
+    }
+    if(list.empty()){text(mono,region>=0?nothing(L"PREDICTION ODDS"):wstring(L"NOTHING OPEN IN THIS GROUP"),r.left+px(9),r.top,r.right-r.left-px(18),px(24),faint);return;}
     // The big card takes turns through the busiest questions, or shows the
     // one under the pointer.
     if(r.bottom-r.top>=px(230)){
@@ -894,8 +964,9 @@ void Wire::calendarPane(const RECT& all,const Config& c){
     const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
     const auto utc=utcSeconds();
     vector<const WireEvent*> list;
-    for(const auto& e:agenda.events)if(e.utc+3600>utc)list.push_back(&e);
-    if(list.empty()){text(mono,agenda.events.empty()?L"WAITING FOR THE CALENDAR…":L"NOTHING MORE THIS WEEK",x,r.top,w,px(24),faint);return;}
+    for(const auto& e:agenda.events)
+        if(e.utc+3600>utc && (onPlace(e.name) || (region==3 && e.place==L"CNY")))list.push_back(&e);
+    if(list.empty()){text(mono,agenda.events.empty()?wstring(L"WAITING FOR THE CALENDAR…"):region>=0?nothing(L"CALENDAR ENTRIES"):wstring(L"NOTHING MORE THIS WEEK"),x,r.top,w,px(24),faint);return;}
     depth[Calendar]=std::max<int>(0,int(list.size())-std::max<int>(0,(r.bottom-r.top)/row));
     scrolls[Calendar]=std::clamp(scrolls[Calendar],0,depth[Calendar]);
     const wchar_t* days[]{L"SUN",L"MON",L"TUE",L"WED",L"THU",L"FRI",L"SAT"};
@@ -914,8 +985,9 @@ void Wire::calendarPane(const RECT& all,const Config& c){
 void Wire::noticePane(const RECT& all,const Config& c){
     auto r=frame(Notices,all,L"Official notices",L"AGENCIES, RIPE, OFAC, OONI",ice);
     const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
-    const auto& list=agenda.notices;
-    if(list.empty()){text(mono,L"WAITING FOR THE AGENCIES…",x,r.top,w,px(24),faint);return;}
+    vector<WireNotice> list;
+    for(const auto& n:agenda.notices)if(onPlace(n.name))list.push_back(n);
+    if(list.empty()){text(mono,agenda.notices.empty()?wstring(L"WAITING FOR THE AGENCIES…"):nothing(L"OFFICIAL NOTICES"),x,r.top,w,px(24),faint);return;}
     depth[Notices]=std::max<int>(0,int(list.size())-std::max<int>(0,(r.bottom-r.top)/row));
     scrolls[Notices]=std::clamp(scrolls[Notices],0,depth[Notices]);
     int y=r.top;
@@ -932,6 +1004,47 @@ void Wire::noticePane(const RECT& all,const Config& c){
         addresses.push_back(n.link);hits.push_back({line,Address,int(addresses.size())-1});
     }
 }
+void Wire::searchPane(const RECT& all,const Config& c){
+    const auto country=searchCountry.empty()?trendCountry(c):searchCountry;
+    auto r=frame(Searches,all,L"Trending searches",L"GOOGLE TRENDS",bright);
+    const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
+    // Home, the United States and Israel, each a click away.
+    vector<wstring> countries{trendCountry(c)};
+    for(const wchar_t* code:{L"US",L"IL"})if(countries.front()!=code)countries.push_back(code);
+    int at=x;
+    for(const auto& code:countries){
+        const RECT tab{at,r.top,at+px(34),r.top+row};
+        const bool on=code==country;
+        if(on)fill(tab,bright);
+        else if(PtInRect(&tab,cursor))fill(tab,RGB(34,36,40));
+        text(on?strong:mono,code,tab.left,tab.top,px(34),row,on?ground:normal,DT_CENTER);
+        actions.push_back([this,code]{searchCountry=code;searchDue=0;scrolls[Searches]=0;});
+        hits.push_back({tab,Act,int(actions.size())-1});
+        at+=px(38);
+    }
+    r.top+=row+px(3);
+    vector<const WireSearch*> list;
+    if(searchesFor==country)for(const auto& s:searches)if(onPlace(s.term+L" "+s.headline))list.push_back(&s);
+    if(list.empty()){
+        const bool loaded=searchesFor==country && !searches.empty();
+        text(mono,loaded && region>=0?nothing(L"TRENDING SEARCHES"):wstring(L"WAITING FOR GOOGLE TRENDS…"),x,r.top,w,px(24),faint);
+        return;
+    }
+    depth[Searches]=std::max<int>(0,int(list.size())-std::max<int>(0,(r.bottom-r.top)/row));
+    scrolls[Searches]=std::clamp(scrolls[Searches],0,depth[Searches]);
+    int y=r.top;
+    for(size_t i=size_t(scrolls[Searches]);i<list.size() && y+row<=r.bottom;++i,y+=row){
+        const auto& s=*list[i];
+        const RECT line{r.left,y,r.right,y+row};
+        const bool over=PtInRect(&line,cursor);
+        if(over)fill(line,RGB(34,36,40));
+        const int term=std::min(w*45/100,px(190));
+        text(strong,s.term,x,y,term,row,over?bright:normal);
+        text(mono,s.traffic,x+term+px(4),y,px(56),row,amber,DT_RIGHT);
+        text(prose,s.headline,x+term+px(68),y,w-term-px(68),row,quiet);
+        if(!s.link.empty()){addresses.push_back(s.link);hits.push_back({line,Address,int(addresses.size())-1});}
+    }
+}
 void Wire::gatePane(const RECT& all,const Config& c){
     Tick day=0;for(const auto& g:gates)day=std::max(day,g.day);
     wstring note;
@@ -944,8 +1057,11 @@ void Wire::gatePane(const RECT& all,const Config& c){
     for(const auto& g:gates){
         auto name=upperCase(g.name);int at=99;
         for(int i=0;i<int(std::size(first));++i)if(name.find(first[i])!=wstring::npos)at=std::min(at,i);
-        order.push_back({at,&g});
+        // The Suez Canal is the other end of the Red Sea, and the Korea Strait is Korea's.
+        if(onPlace(g.name) || (region==5 && name.find(L"SUEZ")!=wstring::npos) || (region==4 && name.find(L"KOREA")!=wstring::npos))
+            order.push_back({at,&g});
     }
+    if(order.empty()){text(mono,nothing(L"SHIPPING CHOKEPOINTS"),x,r.top,w,px(24),faint);return;}
     std::stable_sort(order.begin(),order.end(),[](auto& a,auto& b){return a.first<b.first;});
     const bool charts=w>=px(400);
     const int name=w-px(charts?250:158);
@@ -980,6 +1096,20 @@ vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc)
     if(there==t.wHour*60+t.wMinute)return {{upperCase(c.place.name),here}};
     return {{L"LOCAL",here},{upperCase(c.place.name),format(L"%02d:%02d",there/60,there%60)}};
 }
+vector<WireClock> fittingClocks(const vector<WireClock>& homes,const wstring& utcTime,int room,
+                                const std::function<int(const WireClock&)>& width,int gap){
+    vector<WireClock> out;
+    bool all=true;
+    auto add=[&](const WireClock& clock){
+        const int w=width(clock);
+        if(w>room)return false;
+        room-=w+gap;out.push_back(clock);return true;
+    };
+    for(const auto& home:homes)
+        if(!add(home) && !(home.city!=L"LOCAL" && home.city!=L"UTC" && add({L"HOME",home.time})))all=false;
+    if(all && !(homes.size()==1 && homes.front().city==L"UTC"))add({L"UTC",utcTime});
+    return out;
+}
 void Wire::header(const RECT& r,const Config& c){
     const auto utc=utcSeconds();
     const int h=r.bottom-r.top;
@@ -991,10 +1121,21 @@ void Wire::header(const RECT& r,const Config& c){
     fill({x,r.top+px(6),x+px(4),r.bottom-px(6)},amber);
     text(title,L"NEWSWIRE",x+px(12),r.top,px(140),h,bright);
     x+=px(130);
+    auto width=[&](const WireClock& clock){
+        SIZE a{},b{};
+        SelectObject(page,small);GetTextExtentPoint32W(page,clock.city.c_str(),int(clock.city.size()),&a);
+        SelectObject(page,strong);GetTextExtentPoint32W(page,clock.time.c_str(),int(clock.time.size()),&b);
+        return int(a.cx+b.cx)+px(8);
+    };
+    const auto homes=homeClocks(c,homeOffset,utc);
+    // The counts give way to the home clocks on a narrow window.
+    int homeRoom=0;
+    for(const auto& home:homes)homeRoom+=width(home)+px(13);
     auto stat=[&](const wstring& value,const wchar_t* name,COLORREF color){
         SIZE a{},b{};
         SelectObject(page,strong);GetTextExtentPoint32W(page,value.c_str(),int(value.size()),&a);
         SelectObject(page,small);GetTextExtentPoint32W(page,name,lstrlenW(name),&b);
+        if(x+a.cx+b.cx+px(18)+homeRoom>r.right)return;
         text(strong,value,x,r.top,a.cx+2,h,color);
         text(small,name,x+a.cx+px(6),r.top,b.cx+2,h,quiet);
         x+=a.cx+b.cx+px(18);
@@ -1014,10 +1155,11 @@ void Wire::header(const RECT& r,const Config& c){
         text(strong,time,right-b.cx,r.top,b.cx+2,h,color);
         right-=w+px(13);
     };
-    const auto homes=homeClocks(c,homeOffset,utc);
-    for(const auto& home:homes)clock(home.city,home.time,&home==&homes.front()?amber:bright);
     SYSTEMTIME z{};GetSystemTime(&z);
-    clock(L"UTC",format(L"%02d:%02d",z.wHour,z.wMinute),bright);
+    bool first=true;
+    for(const auto& one:fittingClocks(homes,format(L"%02d:%02d",z.wHour,z.wMinute),right-x,width,px(13))){
+        clock(one.city,one.time,first?amber:bright);first=false;
+    }
     vector<const Zone*> shown;
     int room=right-x;
     for(const auto& zone:zones){
@@ -1035,10 +1177,10 @@ void Wire::header(const RECT& r,const Config& c){
 void Wire::buildTape(HDC like){
     static const std::map<wstring,std::pair<const wchar_t*,int>> known{
         {L"^GSPC",{L"S&P 500",2}},{L"^DJI",{L"DOW",0}},{L"^IXIC",{L"NASDAQ",0}},{L"^VIX",{L"VIX",2}},{L"^TNX",{L"US 10Y %",2}},
-        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},
+        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},{L"ILS=X",{L"USD/ILS",3}},{L"TA35.TA",{L"TEL AVIV 35",0}},
         {L"LMT",{L"LOCKHEED",2}},{L"RTX",{L"RTX",2}},{L"NOC",{L"NORTHROP",2}},{L"GD",{L"GEN DYNAMICS",2}},
         {L"BTC",{L"BITCOIN",0}},{L"ETH",{L"ETHEREUM",0}},{L"SOL",{L"SOLANA",2}}};
-    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
+    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"ILS=X",L"TA35.TA",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
     const double at=tapeStrip.at;
     const int h=tape.bottom-tape.top,cell=px(236);
     vector<const WireQuote*> list;
@@ -1109,7 +1251,7 @@ void Wire::footer(){
     if(latestAt)state+=format(L"  ·  LATEST %ls +%d, %ls AGO",upperCase(latest).c_str(),latestCount,upperCase(ago(latestAt,utc)).c_str());
     if(busy)state+=format(L"  ·  CHECKING %d",busy);
     text(small,state,px(18),foot,w/2,px(18),normal);
-    text(small,L"PRICES YAHOO FINANCE (DELAYED), COINBASE  ·  ODDS POLYMARKET  ·  CALENDAR FOREX FACTORY  ·  AIRCRAFT ADSB.LOL  ·  SHIPPING IMF PORTWATCH",w/2,foot,w/2-px(4),px(18),faint,DT_RIGHT);
+    text(small,L"PRICES YAHOO FINANCE (DELAYED), COINBASE  ·  ODDS POLYMARKET  ·  SEARCHES GOOGLE TRENDS  ·  CALENDAR FOREX FACTORY  ·  AIRCRAFT ADSB.LOL  ·  SHIPPING IMF PORTWATCH",w/2,foot,w/2-px(4),px(18),faint,DT_RIGHT);
 }
 void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     if(w<64 || h<64)return;
@@ -1141,14 +1283,25 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     // Draw the next lap late, so that it carries the newest headlines.
     if(crawlStrip.width && !crawlNext.width && crawlStrip.at+w*2>crawlStrip.width)buildCrawl(crawlNext,like,c);
 
-    const int y0=tape.bottom+gap,y1=crawl.top-gap,H=y1-y0;
+    const int y1=crawl.top-gap;
     // Everything, with one tab for each subject.
     vector<int> all;
     for(int i=0;i<int(items.size()) && all.size()<400;++i)
         if((filter<0 || items[i].topic==filter) && (region<0 || (items[i].regions&(1u<<region))))all.push_back(i);
+    // While one place is picked, say so across the page, with the way out.
+    int y0=tape.bottom+gap;
+    if(region>=0 && view==NewsView){
+        const RECT banner{gap,y0,w-gap,y0+px(24)};
+        fill(banner,PtInRect(&banner,cursor)?RGB(96,36,28):RGB(60,24,18));
+        text(strong,wstring(L"SHOWING ONLY ")+regions[region].name,banner.left+px(10),y0,(w-px(20))/2,px(24),bright);
+        text(strong,L"SHOW EVERYTHING  ✕   (ESC)",banner.right-px(230),y0,px(220),px(24),amber,DT_RIGHT);
+        hits.push_back({banner,Region,region});
+        y0=banner.bottom+gap;
+    }
+    const int H=y1-y0;
     auto everything=[&](const RECT& r){
         auto inside=frame(Everything,r,region>=0?wstring(L"Live wire  ·  ")+regions[region].name:L"Live wire",
-                          region>=0?L"CLICK THE PLACE AGAIN FOR ALL":format(L"%d SHOWN",int(all.size())),amber);
+                          format(aiOn?L"%d SHOWN":L"%d SHOWN  ·  OTHER LANGUAGES NEED THE AI MODEL",int(all.size())),amber);
         constexpr const wchar_t* tabs[]{L"ALL",L"WORLD",L"US",L"LOCAL",L"CONFLICT",L"MARKETS",L"CYBER"};
         int x=inside.left+px(6);
         const int tabHeight=px(20);
@@ -1170,13 +1323,18 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     };
     auto subject=[&](Pane id,int topic,const RECT& r){
         auto list=choose(topic);
+        if(region>=0)list.erase(std::remove_if(list.begin(),list.end(),
+            [&](int i){return !(items[size_t(i)].regions&(1u<<region));}),list.end());
         auto name=topic==Local?wstring(L"Local  ·  ")+c.place.name:wstring(topicName(topic));
         auto inside=frame(id,r,name,std::to_wstring(list.size()),topicColor(topic));
         stories(id,inside,list,false,c);
     };
     auto leading=[&](const RECT& r){
         auto inside=frame(Top,r,L"Top stories",L"RANKED BY HOW MANY OUTLETS HAVE IT",bright);
-        stories(Top,inside,top,false,c);
+        auto list=top;
+        if(region>=0)list.erase(std::remove_if(list.begin(),list.end(),
+            [&](int i){return !(items[size_t(i)].regions&(1u<<region));}),list.end());
+        stories(Top,inside,list,false,c);
     };
     auto column=[&](int x,int wide,std::initializer_list<std::pair<int,std::function<void(const RECT&)>>> parts){
         int sum=0;for(auto& p:parts)sum+=p.first;
@@ -1201,6 +1359,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     auto passages=[&](const RECT& r){gatePane(r,c);};
     auto bets=[&](const RECT& r){oddsPane(r,c);};
     auto official=[&](const RECT& r){noticePane(r,c);};
+    auto trends=[&](const RECT& r){searchPane(r,c);};
     auto now=[&](const RECT& r){nowPane(r);};
     const int wide=MulDiv(w,96,scale);
     featureRect={};
@@ -1218,23 +1377,23 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         if(aiHere)column(0,a,{{26,everything},{18,now},{45,bets},{11,pair}});
         else column(0,a,{{29,everything},{60,bets},{11,pair}});
         column(a+gap,b,{{34,leading},{33,worldPart},{33,nation}});
-        column(a+b+2*gap,b,{{30,conflict},{26,market},{22,cyber},{22,local}});
+        column(a+b+2*gap,b,{{27,conflict},{23,market},{17,cyber},{17,local},{16,trends}});
         column(a+2*b+3*gap,d,{{33,risks},{37,military},{30,passages}});
     }else if(wide>=1050){
         const int a=(w-2*gap)*36/100,b=(w-2*gap)*33/100,d=w-2*gap-a-b;
         if(!aiHere)column(0,a,{{34,everything},{66,bets}});
         else if(H<px(760))column(0,a,{{26,everything},{21,now},{53,bets}});
         else column(0,a,{{29,everything},{19,now},{52,bets}});
-        column(a+gap,b,{{28,leading},{26,worldPart},{24,nation},{22,local}});
+        column(a+gap,b,{{26,leading},{21,worldPart},{19,nation},{17,local},{17,trends}});
         column(a+b+2*gap,d,{{28,risks},{30,military},{20,passages},{22,official}});
     }else if(wide<650){
         // Two columns would be too narrow for a headline or a table.
-        column(0,w,{{40,everything},{30,leading},{30,bets}});
+        column(0,w,{{34,everything},{25,leading},{25,bets},{16,trends}});
     }else{
         const int a=(w-gap)*52/100;
         if(aiHere)column(0,a,{{34,everything},{20,now},{46,bets}});
         else column(0,a,{{50,everything},{50,bets}});
-        column(a+gap,w-gap-a,{{40,leading},{34,risks},{26,military}});
+        column(a+gap,w-gap-a,{{34,leading},{29,risks},{19,military},{18,trends}});
     }
     drawing=-1;
     if(view==NewsView)storyCard(c);else cardLink.clear();
@@ -1326,7 +1485,7 @@ bool Wire::press(POINT p,wstring& open){
         if(hit.kind==Market){if(hit.value<int(odds.size()))open=odds[hit.value].link;return false;}
         if(hit.kind==MarketGroup){oddsGroup=hit.value;market.clear();scrolls[Odds]=0;return true;}
         if(hit.kind==Filter)filter=hit.value;
-        else region=region==hit.value?-1:hit.value;
+        else focusPlace(region==hit.value?-1:hit.value);
         scrolls[Everything]=0;
         return true;
     }
@@ -1334,7 +1493,24 @@ bool Wire::press(POINT p,wstring& open){
 }
 bool Wire::clear(){
     if(filter<0 && region<0)return false;
-    filter=region=-1;scrolls[Everything]=0;
+    filter=region=-1;scrolls.fill(0);
     return true;
+}
+void Wire::focusPlace(int place){
+    region=place>=0 && place<int(std::size(regions))?place:-1;
+    scrolls.fill(0);
+}
+bool Wire::overPlace(int place,double lat,double lon){
+    if(place<0 || place>=int(std::size(regionBoxes)))return true;
+    const auto& b=regionBoxes[place];
+    return lat>=b.south && lat<=b.north && lon>=b.west && lon<=b.east;
+}
+bool Wire::namesPlace(int place,const wstring& text){
+    if(place<0 || place>=int(std::size(regions)))return true;
+    return mentions(folded(text),regions[place].keys);
+}
+bool Wire::onPlace(const wstring& text)const{return namesPlace(region,text);}
+wstring Wire::nothing(const wchar_t* what)const{
+    return wstring(L"NO ")+what+L" ON "+regions[region].name+L" RIGHT NOW";
 }
 }

@@ -173,6 +173,38 @@ Place offsetPlace(const Place& origin,double east,double north){
     return {format(L"%.3f°%lc  %.3f°%lc",std::abs(lat),lat<0?L'S':L'N',
                    std::abs(lon),lon<0?L'W':L'E'),lat,lon};
 }
+Place zoomCenter(const Place& anchor,double east,double north){
+    if(std::hypot(east,north)<1e-9)return anchor;
+    // How far the anchor is from where it should sit, seen from `center`.
+    auto miss=[&](const Place& center){
+        const double d=distanceMiles(center.lat,center.lon,anchor.lat,anchor.lon),a=bearingTo(center,anchor.lat,anchor.lon)*deg;
+        return std::pair{d*std::sin(a)-east,d*std::cos(a)-north};
+    };
+    // Newton's method from a straight step back. On a globe the way back is
+    // not quite the way there turned around, far out most of all.
+    Place center=offsetPlace(anchor,-east,-north);
+    auto off=miss(center);
+    for(int i=0;i<30 && std::hypot(off.first,off.second)>1e-4;++i){
+        const double nudge=.5;
+        const auto x=miss(offsetPlace(center,nudge,0)),y=miss(offsetPlace(center,0,nudge));
+        const double a=(x.first-off.first)/nudge,b=(y.first-off.first)/nudge,
+                     c=(x.second-off.second)/nudge,d=(y.second-off.second)/nudge,det=a*d-b*c;
+        if(std::abs(det)<1e-9)break;
+        const double dx=-(d*off.first-b*off.second)/det,dy=-(a*off.second-c*off.first)/det;
+        bool better=false;
+        for(double step=1;step>.01 && !better;step*=.5){
+            const auto next=offsetPlace(center,dx*step,dy*step);
+            const auto left=miss(next);
+            if(std::hypot(left.first,left.second)<std::hypot(off.first,off.second)){center=next;off=left;better=true;}
+        }
+        if(!better)break;
+    }
+    // Near a pole on the widest views the anchor cannot be held; step
+    // straight back rather than jump somewhere unrelated.
+    if(std::hypot(off.first,off.second)>.01*std::hypot(east,north))center=offsetPlace(anchor,-east,-north);
+    center.lat=std::clamp(center.lat,-85.,85.);
+    return center;
+}
 unsigned MapArea::worldCell(double miles,double bearing)const{
     auto [lat,lon]=coordinatesAtOffset({L"",WorldMap::lat,WorldMap::lon},miles*std::sin(bearing*deg),miles*std::cos(bearing*deg));
     return cell(WorldMap::east(lon),WorldMap::north(lat));

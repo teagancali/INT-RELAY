@@ -116,6 +116,69 @@ std::string Wire::briefText(){
     return out;
 }
 // One question at a time, only while the page is being looked at.
+vector<wstring> readTranslations(const std::string& reply,size_t count){
+    vector<wstring> out(count);
+    // Not fromBytes: that keeps a short label and turns line breaks into spaces.
+    wstring in(reply.size(),0);
+    in.resize(size_t(std::max(0,MultiByteToWideChar(CP_UTF8,0,reply.data(),int(reply.size()),&in[0],int(in.size())))));
+    for(size_t at=0;at<in.size();){
+        auto end=in.find(L'\n',at);
+        if(end==wstring::npos)end=in.size();
+        size_t i=at;
+        while(i<end && (in[i]==L' ' || in[i]==L'*'))++i;
+        size_t n=0,digits=0;
+        while(i<end && iswdigit(in[i]) && digits<3){n=n*10+size_t(in[i++]-L'0');++digits;}
+        if(digits && n>=1 && n<=count && i<end && (in[i]==L'.' || in[i]==L')')){
+            auto words=in.substr(i+1,end-i-1);
+            while(!words.empty() && (words.front()==L' ' || words.front()==L'*' || words.front()==L'"'))words.erase(0,1);
+            while(!words.empty() && (words.back()==L' ' || words.back()==L'\r' || words.back()==L'*' || words.back()==L'"'))words.pop_back();
+            if(words.size()<=300 && out[n-1].empty())out[n-1]=words;
+        }
+        at=end+1;
+    }
+    return out;
+}
+// A handful of headlines at a time, off the drawing thread.
+bool Wire::translateStep(const Config& c,bool visible){
+    const Tick utc=utcSeconds();
+    bool changed=false;
+    if(translateTask.valid() && translateTask.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+        std::string reply;
+        try{reply=translateTask.get();}catch(...){}
+        const auto words=readTranslations(reply,translating.size());
+        if(translated.size()>3000)translated.clear();
+        std::map<int,vector<WireStory>> done;
+        for(size_t i=0;i<translating.size();++i){
+            auto& w=translating[i];
+            if(words[i].empty()){
+                if(++w.tries<2)waiting.push_back(std::move(w));
+                continue;
+            }
+            translated[w.story.link]=words[i];
+            w.story.title=L"["+w.story.language+L"] "+words[i];
+            for(size_t s=0;s<sources.size();++s)if(sources[s].url==w.url && sources[s].on)done[int(s)].push_back(std::move(w.story));
+        }
+        translating.clear();
+        for(auto& [source,list]:done){merge(source,std::move(list));changed=true;}
+        if(changed)digest();
+        translateDue=utc+(reply.empty()?120:5);
+    }
+    if(!c.aiEnabled || !ai::installed()){waiting.clear();return changed;}
+    if(!visible || translateTask.valid() || waiting.empty() || utc<translateDue)return changed;
+    std::stable_sort(waiting.begin(),waiting.end(),[](const Waiting& a,const Waiting& b){return a.story.utc>b.story.utc;});
+    if(waiting.size()>80)waiting.resize(80);
+    const size_t n=std::min<size_t>(8,waiting.size());
+    std::string prompt;
+    for(size_t i=0;i<n;++i)prompt+=std::to_string(i+1)+". "+narrow(waiting[i].story.original)+"\n";
+    translating.assign(std::make_move_iterator(waiting.begin()),std::make_move_iterator(waiting.begin()+n));
+    waiting.erase(waiting.begin(),waiting.begin()+n);
+    try{
+        translateTask=ai::askLater("You translate news headlines into English. Reply with exactly one line for each numbered "
+            "headline: the same number, a period, and the English translation. Translate faithfully, add nothing and explain nothing.",
+            std::move(prompt),int(n)*40);
+    }catch(...){waiting.insert(waiting.end(),translating.begin(),translating.end());translating.clear();}
+    return changed;
+}
 bool Wire::think(const Config& c,bool visible){
     bool changed=false;
     if(aiTask.valid() && aiTask.wait_for(std::chrono::seconds(0))==std::future_status::ready){
@@ -221,8 +284,10 @@ void Wire::storyCard(const Config& c){
         DrawTextW(page,s.c_str(),int(s.size()),&need,DT_WORDBREAK|DT_NOPREFIX|DT_CALCRECT);
         return int(need.bottom);
     };
-    const int head=measure(title,item.story.title),words=std::min(measure(body,said),px(180));
-    const int high=pad+px(18)+head+px(8)+(written?px(18):0)+words+pad;
+    const wstring source=item.story.original.empty()?wstring{}:L"TRANSLATED BY AI. ORIGINAL ("+item.story.language+L"): "+item.story.original;
+    const int head=measure(title,item.story.title),words=std::min(measure(body,said),px(180)),
+        asPublished=source.empty()?0:std::min(measure(small,source),px(90))+px(8);
+    const int high=pad+px(18)+head+px(8)+asPublished+(written?px(18):0)+words+pad;
     // Below the pointer, or above it near the bottom. The moving strips stay clear.
     const int least=tape.bottom+px(2),most=crawl.top-px(2);
     int y=cardAt.y+px(20);
@@ -238,6 +303,7 @@ void Wire::storyCard(const Config& c){
     text(mono,format(item.outlets>1?L"%02d:%02d  \u00b7  %d OUTLETS":L"%02d:%02d",t.wHour,t.wMinute,item.outlets),x+pad+px(156),at,inner-px(156),px(16),quiet);
     at+=px(20);
     at=paragraph(title,item.story.title,x+pad,at,inner,at+head,bright)+px(8);
+    if(asPublished){paragraph(small,source,x+pad,at,inner,at+asPublished-px(8),amber);at+=asPublished;}
     if(written){text(strong,L"AI SUMMARY  \u00b7  CAN BE WRONG",x+pad,at,inner,px(16),amber);at+=px(18);}
     paragraph(body,said,x+pad,at,inner,box.bottom-px(4),tone);
 }
@@ -271,7 +337,7 @@ void Wire::nowPane(const RECT& all){
         fill({r.right-px(3),at,r.right-px(1),at+size},faint);
     }
 }
-void Wire::analysisView(const RECT& all,const Config& c){
+void Wire::analysisView(const RECT& all,const Config&){
     const int gap=px(6),mid=all.left+(all.right-all.left)*38/100;
     auto left=frame(Top,{all.left,all.top,mid,all.bottom},L"What matters now",L"RANKED BY THE APP, NOT THE AI",bright);
     int chosen=find(explained);

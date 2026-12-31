@@ -80,6 +80,9 @@ private:
     search::History history;
     static LRESULT CALLBACK searchControl(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
     void startSearch();
+    void clearFound();
+    bool closePopup(POINT p); // True if the point was on a popup's X.
+    void showFound();
     void stopSearch();
     void typeSearch();
     void checkSearch();
@@ -149,6 +152,8 @@ private:
     void scrubReplay(int x);
     void replayFrame();
     RECT replayBar() const;
+    RECT satelliteBar() const;
+    void drawSatellite(HDC dc);
     void drawReplay(HDC dc);
 public:
     void applyEdit(Config& config){if(pendingEdit)std::exchange(pendingEdit,nullptr)(config);}
@@ -186,6 +191,11 @@ private:
         int corner=8;
         vector<std::pair<int,uint32_t>> legend;
         Place origin,destination;
+        // A wheel or pinch zoom holds one place still under the pointer: it,
+        // and where it sits, per mile of radius. `aim` is where it will rest.
+        Place anchor,aim;
+        double anchorEast=0,anchorNorth=0;
+        bool anchored=false;
         bool dirty=true,black=false;
         void project();
         void begin(const SaverImage& image);
@@ -221,6 +231,8 @@ private:
     static constexpr UINT_PTR GlideTimer=13,WireTimer=14,StripTimer=15,ZoomTimer=16;
     bool redrawSoon=false;
     void zoomMap();
+    // Zoom by wheel steps about the point on screen.
+    void zoomAt(POINT pt,double steps);
     void tickZoom();
     bool wirePressed=false;
     void spotlight(Metric id); // Again, or Count, for everything.

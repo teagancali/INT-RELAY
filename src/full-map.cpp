@@ -327,6 +327,24 @@ void FullMapView::prepareRoutes(){
     }
 }
 
+// Follow the searched item: its newest report while there is one, the orbit
+// for a space station even with its layer off, else where it was last seen.
+void FullMapView::locateFound(const Model& model,Tick utc){
+    if(!windowed || !manual.found){foundAt={};return;}
+    const auto& f=*manual.found;
+    if(foundAt.name!=f.name || !foundAt.valid())foundAt=f.place;
+    foundAt.name=f.name;
+    if(f.key.type==Count)return;
+    for(const auto& t:targets)if(t.type==f.key.type && t.key()==f.key){
+        const auto [lat,lon]=coordinates(config,t.east,t.north);
+        foundAt.lat=lat;foundAt.lon=lon;
+        return;
+    }
+    if(f.key.track==25544 || f.key.track==48274)
+        for(const auto& pass:stationPasses(model.satellites.sky,config.place,utc,false))
+            if(pass.contact.trackId==f.key.track){foundAt.lat=pass.contact.lat;foundAt.lon=pass.contact.lon;}
+}
+
 void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now,bool forSearch){
     // A new search region may omit a selected ship or aircraft. Preserve
     // just its last observation until a report with the same ID returns.
@@ -378,7 +396,7 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
     log=windowed && !forSearch && c.mapLog?model.session:nullptr;
     wideAir=model.air.feed.wide;
     gps=c.jammingMap?model.air.feed.gps:nullptr;
-    sky=c.satelliteImage && windowed?nearPicture(utcSeconds(),c.place.lat,c.place.lon,radius):nullptr;
+    sky=c.satelliteImage && windowed?nearPicture(utcSeconds(),c.place.lat,c.place.lon,radius,manual.skyBack):nullptr;
     jamDay=c.jammingMap?worldJamming(utcSeconds()):nullptr;
     bool wasSolo=singleCategory();
     auto old=std::move(targets);
@@ -507,7 +525,8 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
             p.subtitle=flight.description(c,widget && sideWidth<155);
             // The list keeps the plain word. A report names the kind.
             if(windowed && flight.force!=Force::None && flight.force!=Force::Other)
-                p.more(L"Military type",forceName(flight.force));p.airPriority=flight.priority;
+                p.more(L"Military type",forceName(flight.force));
+            p.airPriority=flight.priority;
             p.responder=flight.emergencyService() && (freshSignal || (!flight.emergencyCode() && flight.emergency.empty()));
             p.trackId=flight.address;p.speedKt=flight.groundSpeedKt.value_or(-1);
             if(freshSignal && (code || !flight.emergency.empty()))p.cautionUntil=p.utc+120;
@@ -747,6 +766,7 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
     }
     // A search snapshot includes names outside the current density cutoff.
     if(forSearch)return;
+    locateFound(model,utc);
     if(windowed && !replaying && manual.searchReport && c.readingOn(manual.selected.type) &&
        (!pin || (manual.selected.type==Marine && manual.searchReport->utc>pin->item.utc))){
         Contact p=*manual.searchReport;
@@ -822,6 +842,10 @@ void FullMapView::collect(const Model& model,const Config& c,Tick stamp,Tick now
             auto& t=targets[i];
             if(selected==SIZE_MAX && t.type==manual.selected.type && t.key()==manual.selected){
                 selected=i;chosen.push_back(i);continue;
+            }
+            // The searched item is never thinned out of a crowded layer.
+            if(manual.found && t.type==manual.found->key.type && t.key()==manual.found->key){
+                chosen.push_back(i);continue;
             }
             cells[i]=area.cell(t.east,t.north);
             layers[t.type].push_back(i);
@@ -1317,7 +1341,7 @@ void FullMapView::placeComments(Tick now){
                     y>=other.top-10*s && y<=other.top+other.height+10*s))overlap=true;
             }
             if(overlap)continue;
-            comments.push_back({i,l,top,w,h,opened,until});
+            comments.push_back({i,l,top,w,h,opened,until,identity(t)});
             active[kind]=true;return true;
         }
         return false;
@@ -1338,6 +1362,7 @@ void FullMapView::placeComments(Tick now){
         if(!inFrame(t) || (windowed && manual.spot!=Count && t.type!=manual.spot))continue;
         // Avoid rescanning alert text on every animation frame between cues.
         auto key=identity(t);
+        if(manual.closed && manual.closed->count(key))continue;
         auto it=played.find(key);
         if(now<nextCue && it==played.end())continue;
         if(kind==3 && !eventBulletin(t.type,p,utc)){
@@ -2003,7 +2028,7 @@ struct Plot {
                 const int iy=std::min(sky.height-1,int((sky.north-lat)/(sky.north-sky.south)*sky.height));
                 const uint32_t rgb=sky.pixels[size_t(iy)*sky.width+ix];
                 // Four fifths, dimmed, so that coastlines and symbols still read.
-                const uint32_t r=((rgb>>16)&255)*150/255,green=((rgb>>8)&255)*150/255,b=(rgb&255)*150/255;
+                const uint32_t r=((rgb>>16)&255)*175/255,green=((rgb>>8)&255)*175/255,b=(rgb&255)*175/255;
                 held[size_t(y)*w+x]=0xCC000000u|(r<<16)|(green<<8)|b;
             }
         }
@@ -2640,6 +2665,7 @@ struct Plot {
                 // Each station belongs to the corresponding mobile layer.
                 for(size_t i=0;i<points.size();++i){
                     const auto& t=points[i];
+                    if(view.windowed && c.worldMap())break; // Drawn over everything, below.
                     if(i==selected || t.type!=CrewStations || level(t.type)!=z)continue;
                     float x=cx+float(t.plotted.east)*scale,y=cy-float(t.plotted.north)*scale;
                     if(x<12*u || x>width-12*u || y<12*u || y>height-12*u)continue;
@@ -2890,6 +2916,17 @@ struct Plot {
             label(lines[first+i]+(more?L"…":L""),l,r.top+(30+16*i)*s,w,12*s,paper,false,true);
         }
     }
+    // An X on the corner of a popup, outside its text.
+    void closeMark(const FullMapView::CommentCard& r){
+        const float s=std::max(.95f,u),half=9*s;
+        const float x=std::min(r.left+r.width-2*s,width-half-s),y=std::max(r.top+2*s,half+s);
+        SolidBrush fill(Color(255,32,40,50));g.FillEllipse(&fill,x-half,y-half,2*half,2*half);
+        circle(x,y,half,Color(255,150,166,180),s);
+        line(x-3.4f*s,y-3.4f*s,x+3.4f*s,y+3.4f*s,Color(255,255,255,255),1.6f*s);
+        line(x-3.4f*s,y+3.4f*s,x+3.4f*s,y-3.4f*s,Color(255,255,255,255),1.6f*s);
+        if(picks)picks->closes.emplace_back(RECT{view.left+int(x-half),view.top+int(y-half),
+            view.left+int(x+half)+1,view.top+int(y+half)+1},r.story);
+    }
     void commentCards(Tick now){
         for(auto& r:view.comments){
             auto& t=view.targets[r.target];
@@ -2914,6 +2951,7 @@ struct Plot {
             else if(t.type==Aircraft || t.type==Marine || t.type==AirEmergency)craftCard(t,r);
             else headlineCard(t,r);
             g.Restore(saved);
+            if(mix>.5f)closeMark(r);
         }
     }
     // Every answer from every feed, newest first, with a light that shows
@@ -3319,6 +3357,76 @@ struct Plot {
         for(int y=r.top;y<r.bottom;++y)
             std::copy_n(pixels+size_t(view.top+y)*view.width+view.left+r.left,w,kept.under.data()+size_t(y-r.top)*w);
     }
+    // Both space stations on the World view, drawn over the other layers. A
+    // wide window trims the far north and south, which the ISS reaches and
+    // Tiangong does not, so one off the map waits at the edge with a pointer.
+    void worldStations(){
+        const auto spot=view.manual.spot;
+        if(spot!=Count && spot!=CrewStations)return;
+        const auto& found=view.manual.found;
+        for(const auto& t:view.targets){
+            if(t.type!=CrewStations)continue;
+            if(found && found->key.type==CrewStations && found->key==t.key())continue;
+            float x=cx+float(t.plotted.east)*scale,y=cy-float(t.plotted.north)*scale;
+            const float edge=18*u,tx=x,ty=y;
+            x=std::clamp(x,edge,std::max(edge,width-edge));y=std::clamp(y,edge,std::max(edge,height-edge));
+            const bool off=x!=tx || y!=ty;
+            const auto color=stationInk(t.item.trackId);
+            circle(x,y,12*u,Color(230,4,10,16),5*u);circle(x,y,12*u,color,1.8f*u);
+            symbol(t.type,x,y,-1,color,1.1f*u);
+            if(off){
+                const float length=std::max(1.f,std::hypot(tx-x,ty-y)),ex=(tx-x)/length,ey=(ty-y)/length;
+                PointF head[]={{x+ex*17*u,y+ey*17*u},{x+ex*11*u-ey*6*u,y+ey*11*u+ex*6*u},{x+ex*11*u+ey*6*u,y+ey*11*u-ex*6*u}};
+                SolidBrush brush(color);g.FillPolygon(&brush,head,3);
+            }
+            const auto caption=upper(t.item.name);
+            const float size=11*u,w=std::min(width*.3f,size*(caption.size()*.62f+1.2f)),h=size*1.6f;
+            const float left=x+17*u+w<width?x+17*u:x-17*u-w,top=std::clamp(y-h*.5f,2.f,std::max(2.f,height-h-2));
+            box(left,top,w,h,Color(225,4,10,16));
+            label(caption,left+2*u,top+h*.5f,w-4*u,size,color,false,true);
+            reserved.emplace_back(left,top,w,h);
+            if(picks)picks->marks.push_back({x+view.left,y+view.top,-1,t.key(),false,false,t.item.glyph});
+        }
+    }
+    // The searched item. A ring and its name over everything else, or an
+    // arrow at the edge of the map that points the way to it.
+    void foundMark(){
+        const auto& mark=view.manual.found;
+        if(!mark || !view.foundAt.valid())return;
+        const FullMapView::Target* live=nullptr;
+        if(mark->key.type!=Count)for(const auto& t:view.targets)
+            if(t.type==mark->key.type && t.key()==mark->key){live=&t;break;}
+        Satellite::Offset at;
+        if(live)at={live->plotted.east,live->plotted.north};
+        else at=placed(c,view.foundAt.lat,view.foundAt.lon);
+        float x=cx+float(at.east)*scale,y=cy-float(at.north)*scale;
+        if(picks)picks->found=view.foundAt;
+        const float edge=36*u;
+        const bool off=x<edge || x>width-edge || y<edge || y>height-edge;
+        const Color ink(255,255,255,255),halo(230,4,10,16),accent(255,255,122,214);
+        if(off){
+            const float dx=x-cx,dy=y-cy;
+            const float reach=std::min((cx-edge)/std::max(1.f,std::abs(dx)),(cy-edge)/std::max(1.f,std::abs(dy)));
+            x=cx+dx*reach;y=cy+dy*reach;
+            const float length=std::max(1.f,std::hypot(dx,dy)),ex=dx/length,ey=dy/length;
+            PointF head[]={{x+ex*32*u,y+ey*32*u},{x+ex*19*u-ey*9*u,y+ey*19*u+ex*9*u},{x+ex*19*u+ey*9*u,y+ey*19*u-ex*9*u}};
+            SolidBrush brush(accent);g.FillPolygon(&brush,head,3);
+        }
+        circle(x,y,14*u,halo,5*u);circle(x,y,14*u,accent,2.4f*u);
+        if(!live || off){
+            const Metric kind=mark->key.type==Count?Position:mark->key.type;
+            if(kind==Position){circle(x,y,4*u,ink,2*u);}
+            else symbol(kind,x,y,-1,ink,1.1f*u,mark->glyph);
+        }
+        // Always named, whatever else is near.
+        const auto caption=upper(mark->name.size()>26?mark->name.substr(0,25)+L"…":mark->name);
+        const float size=12*u,w=std::min(width*.44f,size*(caption.size()*.62f+1.2f)),h=size*1.7f;
+        const float left=x+20*u+w<width?x+20*u:x-20*u-w,top=std::clamp(y-h*.5f,2.f,std::max(2.f,height-h-2));
+        box(left,top,w,h,accent);
+        label(caption,left+2*u,top+h*.5f,w-4*u,size,Color(255,12,4,10),false,true);
+        reserved.emplace_back(left,top,w,h);
+        if(picks && mark->key.type!=Count)picks->marks.push_back({x+view.left,y+view.top,-1,mark->key,false,false,mark->glyph});
+    }
     void draw(Tick now,uint32_t* pixels){
         auto saved=g.Save();
         g.SetClip(RectF(0,0,width,height),CombineModeIntersect);
@@ -3336,6 +3444,8 @@ struct Plot {
             contacts();measurement();
             raster={};
             if(view.windowed)commentCards(now);
+            if(view.windowed && c.worldMap())worldStations();
+            if(view.windowed)foundMark();
             toolHints();
         }
         if(view.windowed && picks){
@@ -3413,6 +3523,7 @@ void FullMapView::prepareVicinity(MapPicks& picks){
     picks.lat=config.place.lat;picks.lon=config.place.lon;
     picks.miles=radius;picks.unit=unit;
     picks.streets=streetView;picks.contours=contourView;picks.shore=shoreView;
+    picks.skyDay=sky?sky->day:wstring{};
     if(config.worldMap()){vicinity.reset();picks.vicinity.reset();return;} // Nothing beyond the edge.
     int range=int(std::ceil(3*radius));
     double res=std::min(1.25,std::sqrt(1800000./(mapWidth*double(mapHeight))));
@@ -3744,9 +3855,9 @@ vector<double> FullMapView::groundKey() const{
 }
 void FullMapView::paint(vector<uint32_t>& pixels,Tick now,MapPicks* picks){
     if(picks){
-        picks->marks.clear();picks->callouts.clear();
+        picks->marks.clear();picks->callouts.clear();picks->closes.clear();
         picks->links.clear();picks->inspector={};picks->scrollTrack={};picks->scrollThumb={};
-        picks->maxScroll=picks->scrollPage=0;
+        picks->maxScroll=picks->scrollPage=0;picks->found={};
         picks->plot={left,top,left+mapWidth,top+mapHeight};
     }
     auto before=featured;

@@ -53,7 +53,7 @@ struct API_AVAILABLE(macos(14.2)) OutputTap {
     }
     bool read(Instrument& v){
         auto spec=[[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:@[]];
-        spec.name=@"INT RELAY spectrum";
+        spec.name=@"INTMON spectrum";
         [spec setPrivate:YES];spec.muteBehavior=CATapUnmuted;
         if(AudioHardwareCreateProcessTap(spec,&tap)!=noErr)return false;
         AudioStreamBasicDescription format{};
@@ -63,7 +63,7 @@ struct API_AVAILABLE(macos(14.2)) OutputTap {
            format.mFormatID!=kAudioFormatLinearPCM || !(format.mFormatFlags&kAudioFormatFlagIsFloat) ||
            format.mBitsPerChannel!=32 || format.mSampleRate<16000)return false;
         NSDictionary* aggregate=@{
-            @kAudioAggregateDeviceNameKey:@"INT RELAY spectrum",
+            @kAudioAggregateDeviceNameKey:@"INTMON spectrum",
             @kAudioAggregateDeviceUIDKey:NSUUID.UUID.UUIDString,
             @kAudioAggregateDeviceIsPrivateKey:@YES,
             @kAudioAggregateDeviceTapAutoStartKey:@YES,
@@ -82,10 +82,6 @@ struct API_AVAILABLE(macos(14.2)) OutputTap {
 };
 }
 
-bool supportsSpectrum(){
-    if(@available(macOS 14.2,*))return true;
-    return false;
-}
 void readSpectrum(Instrument& v,bool visible){
     if(mac::offline())return;
     if(@available(macOS 14.2,*)){
@@ -97,35 +93,30 @@ void readSpectrum(Instrument& v,bool visible){
         v.headline=retry>GetTickCount64()?L"UNAVAILABLE":L"CORE AUDIO";v.caption=L"FFT 2048";
     }
 }
-void testSpectrum(){
-    std::array<Complex,samples> signal{};
-    for(unsigned i=0;i<samples;i++)signal[i]=std::sin(2*180*deg*i*32/samples);
-    Instrument v;
-    analyzeSpectrum(v,signal,48000);
-    assert(v.trace.size()==28 && v.headline==L"750");
+// What Music or Spotify just announced about itself.
+void notePlayer(NSString* source,NSDictionary* info){
+    NSString* state=info[@"Player State"];
+    NSString* title=info[@"Name"];
+    NSString* artist=info[@"Artist"];
+    std::lock_guard<std::mutex> guard(playerLock);
+    if(![state isKindOfClass:NSString.class] || ![state isEqual:@"Playing"]){
+        if([player isEqual:source])track={};
+        return;
+    }
+    if(![title isKindOfClass:NSString.class])return;
+    player=source;track={};
+    track.title=mac::wide(title.UTF8String?:"").substr(0,256);
+    if([artist isKindOfClass:NSString.class])track.artist=mac::wide(artist.UTF8String?:"").substr(0,256);
+    NSNumber* length=info[@"Total Time"]?:info[@"Duration"];
+    if([length isKindOfClass:NSNumber.class])track.duration=length.doubleValue/1000;
 }
-
 // Listen only for player announcements. Never automate a player or start playback.
 void observePlayers(){
     if(mac::offline())return;
     auto center=NSDistributedNotificationCenter.defaultCenter;
     for(NSString* name in @[@"com.apple.Music.playerInfo",@"com.spotify.client.PlaybackStateChanged"]){
         [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* notice){
-            NSDictionary* info=notice.userInfo;
-            NSString* state=info[@"Player State"];
-            NSString* title=info[@"Name"];
-            NSString* artist=info[@"Artist"];
-            std::lock_guard<std::mutex> guard(playerLock);
-            if(![state isKindOfClass:NSString.class] || ![state isEqual:@"Playing"]){
-                if([player isEqual:name])track={};
-                return;
-            }
-            if(![title isKindOfClass:NSString.class])return;
-            player=name;track={};
-            track.title=mac::wide(title.UTF8String?:"").substr(0,256);
-            if([artist isKindOfClass:NSString.class])track.artist=mac::wide(artist.UTF8String?:"").substr(0,256);
-            NSNumber* length=info[@"Total Time"]?:info[@"Duration"];
-            if([length isKindOfClass:NSNumber.class])track.duration=length.doubleValue/1000;
+            notePlayer(name,notice.userInfo);
         }];
     }
 }

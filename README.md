@@ -1,23 +1,23 @@
 <div align="center">
 
-<img src="docs/images/logo.png" width="128" alt="INT RELAY icon">
+<img src="docs/images/logo.png" width="128" alt="INTMON icon">
 
-# INT RELAY
+# INTMON
 
 **A situation monitoring dashboard for Windows and Mac. The world's live public data on one screen.**
 
 Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and breaking news, on a live map, a dashboard you arrange yourself, and a newsroom-style wire.
 
-[![Latest release](https://img.shields.io/github/v/release/teagancali/INT-RELAY?label=release&color=2ea3c7)](https://github.com/teagancali/INT-RELAY/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/teagancali/INTMON?label=release&color=2ea3c7)](https://github.com/teagancali/INTMON/releases/latest)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2ea3c7)
 ![macOS 13 or later, Apple silicon](https://img.shields.io/badge/macOS-13%2B%20Apple%20silicon-2ea3c7)
 [![MIT License](https://img.shields.io/badge/license-MIT-2ea3c7)](LICENSE)
 
 ### ⬇ Download
 
-**[Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)**
+**[Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip)**
 
-**New in 0.8.0:** watch alerts, map tools, live prediction odds and optional on-device AI. [See what's new](#whats-new)
+**New in 0.8.4:** INT RELAY is now called **INTMON**, with satellite pictures you can step through, trending searches and more for Israel. [See what's new](#whats-new)
 
 [Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](docs/CHANGELOG.md)
 
@@ -25,19 +25,19 @@ Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and b
 
 ![Dashboard on a Mac with news, Deep Space Network, space stations, satellites, air traffic, day and night, orbits and flight restrictions](docs/images/mac-dashboard.png)
 
-INT RELAY is a free, open source program built for optimal passive situation monitoring. Leave it running on a spare monitor or as your screen saver, and see what is happening with a glance. It gathers information that is already public, from flight trackers and weather services to space agencies and news feeds, and keeps it updating in one place. You don't need an account or an API key.
+INTMON is a free, open source program built for optimal passive situation monitoring. Leave it running on a spare monitor or as your screen saver, and see what is happening with a glance. It gathers information that is already public, from flight trackers and weather services to space agencies and news feeds, and keeps it updating in one place. You don't need an account or an API key.
 
 ## What's new
 
-New in 0.8.0, for Mac and Windows.
+New in 0.8.4, for Mac and Windows. INT RELAY is now called **INTMON**, If you have INT RELAY, download INTMON from the links above; your settings carry over.
 
 | | |
 | --- | --- |
-| 👁️ [**Watch**](#-watch-and-alerts) | Be told when something changes near a place you care about |
-| 📈 [**Live odds**](#-prediction-odds) | A bigger board with animated charts |
-| 🧭 [**Map tools**](#-map-tools-gps-jamming-and-satellite-pictures) | Measure, circle, draw, note, GPS jamming, satellite pictures, globe wall |
-| ✨ [**AI, if you want it**](#-optional-ai) | Summaries and a running briefing that stay on your computer |
-| 📰 [**Easier news**](#-newswire) | Hover a headline to read it, scroll any box, more notices |
+| 🛰️ **Satellite pictures** | Home, Israel or wherever you look, dated, up to 60 days back |
+| 📰 [**Newswire**](#-newswire) | Narrow every box to one place, trending searches, translated sources with the optional AI |
+| 🌍 **Globe** | A drawn-map globe, and you can drag it while it spins |
+| 🇮🇱 **Israel** | Postcodes, more headlines, the shekel and Tel Aviv 35, more town names |
+| 🔍 **Fixes** | Search results stay marked, steadier zoom, both space stations, clearer globe icons |
 
 ## Install
 
@@ -45,16 +45,16 @@ New in 0.8.0, for Mac and Windows.
 
 For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
-1. **[Download INT RELAY for Mac](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0-mac.zip)** and open the ZIP.
-2. Drag **INT RELAY** into your **Applications** folder and open it.
+1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip)** and open the ZIP.
+2. Drag **INTMON** into your **Applications** folder and open it.
 3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 ### Windows
 
 For Windows 10 and 11.
 
-1. **[Download INT RELAY for Windows](https://github.com/teagancali/INT-RELAY/releases/download/v0.8.0/INT-RELAY-0.8.0.zip)**, right-click the ZIP and choose **Extract All**.
-2. Open **INT RELAY.exe** in the new folder.
+1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)**, right-click the ZIP and choose **Extract All**.
+2. Open **INTMON.exe** in the new folder.
 3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
 
 ### Then
@@ -63,9 +63,9 @@ For Windows 10 and 11.
 
 Type your city or postal code, anywhere in the world, and pick it from the list. A short tour shows you every part of the app while the first data arrives.
 
-**To update,** open Settings and choose the update button. INT RELAY looks for a newer version when it opens, checks that the download is intact, and keeps your settings and layouts. You can turn the check off under **Settings → About**.
+**To update,** open Settings and choose the update button. INTMON looks for a newer version when it opens, checks that the download is intact, and keeps your settings and layouts. You can turn the check off under **Settings → About**.
 
-Windows versions before 0.6.0 have no Update button. Quit the app, then replace `INT RELAY.exe` and `INT RELAY.scr` with the new ones, and leave your other files in place.
+Windows versions before 0.6.0 have no Update button. Quit the app, then replace `INTMON.exe` and `INTMON.scr` with the new ones, and leave your other files in place.
 
 ## Features
 
@@ -98,6 +98,9 @@ Windows versions before 0.6.0 have no Update button. Quit the app, then replace 
 - **Top stories,** ranked by how many outlets are carrying them.
 - **Risk watch.** See which regions are filling the headlines, and how fast that is changing.
 - **Read without leaving.** Rest on a headline to see all of it. Each box scrolls up and down, and sideways for lines that are cut off (Shift and the wheel with a plain mouse).
+- **One place at a time.** Click a place in Risk watch and every box narrows to it, until you press Esc or the banner.
+- **Other languages.** With the local AI model installed, headlines from French, German, Spanish, Italian, Japanese, Hebrew, Arabic, Persian, Russian and Ukrainian outlets appear in English, marked with their language. Rest on one to read the original.
+- **Trending searches.** What people are searching for on Google right now, for your country, the US or Israel.
 - **At a glance.** World clocks, market prices, military aircraft, shipping chokepoints, the economic calendar and official notices, now with OFAC sanctions actions and website blocking measured by OONI.
 
 <img src="docs/images/mac-hover.png" width="700" alt="A headline shown in full with a short AI summary below the pointer">
@@ -125,14 +128,14 @@ The [Mac guide](macos/README.md) lists the few things that differ between Mac an
 
 - **Three ways to set it up.** Flip ready-made switches, write your own rules ("tell me when tankers within 300 miles of a city reach 5"), or pick a place and be told when it is busier than usual.
 - **Alerts** by colour, a two-pip sound, a pop-up with the satellite icon (amber or red) or a jump to the map.
-- It watches while INT RELAY is open. FAA restrictions and weather alerts are United States only, and ships are not included.
+- It watches while INTMON is open. FAA restrictions and weather alerts are United States only, and ships are not included.
 
 ### 🧭 Map tools, GPS jamming and satellite pictures
 
 ![Map with the toolbox open and a drawn area around a city](docs/images/mac-map-tools.png)
 
 - **One small toolbox** you can drag anywhere: measure a distance, draw a circle to read its radius (click the center, then the edge), draw and name areas, and pin notes. Clear removes what you drew.
-- **GPS jamming** worldwide, and **satellite pictures**. Both are about a day old.
+- **GPS jamming** worldwide, and **satellite pictures**. Both are about a day old. Satellite pictures show the date they were taken, can be centered on home, Israel or where you are looking, and step back through up to 60 days.
 - **Globe wall,** a spinning globe for a spare screen.
 - **Military aircraft coloured by role.**
 
@@ -151,7 +154,7 @@ Your settings are saved on your computer. To get nearby results, the app sends y
 
 ## Good to know
 
-The data comes from free public services, so it can be late, incomplete or briefly missing, and some services limit daily requests. Don't use INT RELAY for navigation, flight planning or emergencies.
+The data comes from free public services, so it can be late, incomplete or briefly missing, and some services limit daily requests. Don't use INTMON for navigation, flight planning or emergencies.
 
 ## Guides
 
@@ -164,17 +167,17 @@ The data comes from free public services, so it can be late, incomplete or brief
 | [Mac](macos/README.md) | What differs on a Mac, and how that version works |
 | [What changed](docs/CHANGELOG.md) | The history of each version |
 
-Found a bug or have an idea? [Open an issue](https://github.com/teagancali/INT-RELAY/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/teagancali/INTMON/issues).
 
 ## Build it yourself
 
-**Windows:** INT RELAY is written in C++17. Put the `bin` folder of a 64-bit MinGW-w64 POSIX toolchain on PATH, then run:
+**Windows:** INTMON is written in C++17. Put the `bin` folder of a 64-bit MinGW-w64 POSIX toolchain on PATH, then run:
 
 ```powershell
 .\windows\build.ps1 -Test
 ```
 
-The program is written to `dist\INT RELAY.exe`. A copy with the extension `.scr` is the screen saver. Add `-Package` to also make a ZIP with everything needed to run it on another PC.
+The program is written to `dist\INTMON.exe`. A copy with the extension `.scr` is the screen saver. Add `-Package` to also make a ZIP with everything needed to run it on another PC.
 
 **Mac:** with Apple's command line tools (`xcode-select --install`), run:
 
@@ -182,21 +185,21 @@ The program is written to `dist\INT RELAY.exe`. A copy with the extension `.scr`
 bash macos/build.sh --test
 ```
 
-The app is written to `build/mac/INT RELAY.app`. GitHub also [builds and tests both versions](https://github.com/teagancali/INT-RELAY/actions) after every change.
+The app is written to `build/mac/INTMON.app`. GitHub also [builds and tests both versions](https://github.com/teagancali/INTMON/actions) after every change.
 
 ## Where it came from
 
-INT RELAY started from [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) 1.30.0, an open source program by Chris Toumanian (ZIPFX). Much of it has since been rebuilt and expanded by Teagan Cali. It has no connection with the North American Aerospace Defense Command.
+INTMON started from [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) 1.30.0, an open source program by Chris Toumanian (ZIPFX). Much of it has since been rebuilt and expanded by Teagan Cali. It has no connection with the North American Aerospace Defense Command.
 
 ## License
 
-INT RELAY is open source under the [MIT License](LICENSE), like NORAD@home. Use it, change it, share it or sell it, as long as you include the copyright and license notices. The live data belongs to its sources, and some of them set their own terms.
+INTMON is open source under the [MIT License](LICENSE), like NORAD@home. Use it, change it, share it or sell it, as long as you include the copyright and license notices. The live data belongs to its sources, and some of them set their own terms.
 
 ## Sources and credits
 
-INT RELAY depends on the people and organizations who share their data and code. The [reading directory](docs/readings.md) lists sources by category, and the [station catalog notes](src/third_party/stations/README.md) cover the offline data.
+INTMON depends on the people and organizations who share their data and code. The [reading directory](docs/readings.md) lists sources by category, and the [station catalog notes](src/third_party/stations/README.md) cover the offline data.
 
-The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Finance](https://finance.yahoo.com/) and [Coinbase](https://www.coinbase.com/) for prices, [Forex Factory](https://www.forexfactory.com/) for the economic calendar, [IMF PortWatch](https://portwatch.imf.org/) for shipping, [adsb.lol](https://www.adsb.lol/) for military aircraft (with [adsb.fi](https://adsb.fi/), for personal non-commercial use, when adsb.lol's daily limit is spent), and the [US State Department](https://travel.state.gov/) and [CISA](https://www.cisa.gov/) for official notices. World flights come from [adsb.lol](https://www.adsb.lol/) and the [OpenSky Network](https://opensky-network.org/). Headlines belong to their publishers.
+The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Finance](https://finance.yahoo.com/) and [Coinbase](https://www.coinbase.com/) for prices, [Forex Factory](https://www.forexfactory.com/) for the economic calendar, [IMF PortWatch](https://portwatch.imf.org/) for shipping, the public [Google Trends](https://trends.google.com/trending) feed for trending searches, [adsb.lol](https://www.adsb.lol/) for military aircraft (with [adsb.fi](https://adsb.fi/), for personal non-commercial use, when adsb.lol's daily limit is spent), and the [US State Department](https://travel.state.gov/) and [CISA](https://www.cisa.gov/) for official notices. World flights come from [adsb.lol](https://www.adsb.lol/) and the [OpenSky Network](https://opensky-network.org/). Headlines belong to their publishers.
 
 <details>
 <summary><b>Show the full source and credit list</b></summary>
@@ -207,6 +210,7 @@ The Newswire also uses [Polymarket](https://polymarket.com/) for odds, [Yahoo Fi
 | --- | --- | --- |
 | Current weather and seven-day forecast | [Open-Meteo](https://open-meteo.com/) · [Forecast API](https://open-meteo.com/en/docs) | The HUD rounds temperatures, converts units, draws symbols from weather codes and shows the highest hourly precipitation chance for each day. |
 | City and postal code search | [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) · [GeoNames](https://www.geonames.org/) | Place names, regions and coordinates for the shared weather, aircraft, vessel, satellite and launch location. |
+| Israeli 7-digit postal codes | [data.gov.il](https://data.gov.il/) company registry · [licence](https://data.gov.il/terms-of-use) | The town that registered addresses with that code are in. A code with no registered company is not found. |
 | Postal codes and places the search above does not find | [Nominatim](https://nominatim.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Asked once, only when you press Search. |
 | Windowed and full-size widget map detail | [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) · [OpenFreeMap](https://openfreemap.org/) · © [OpenMapTiles](https://openmaptiles.org/) · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | [Land and ocean contours, waterways and close-up streets](docs/map-details.md#map-backgrounds). |
 | Offline maps | [Natural Earth](https://www.naturalearthdata.com/) · [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) · [OurAirports](https://ourairports.com/data/) | The [atlas](src/third_party/maps/README.md) contains city names, coastlines, country and state borders, region labels, terrain, major roads and summits. The [station catalog](src/third_party/stations/README.md) adds airports, US peaks and lookout sites. |

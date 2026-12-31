@@ -4,7 +4,9 @@
 namespace hud {
 namespace {
 constexpr wchar_t argument[]=L"--startup";
-constexpr wchar_t description[]=L"INT RELAY";
+constexpr wchar_t description[]=L"INTMON";
+// The name and shortcut up to 0.8.0.
+constexpr wchar_t formerName[]=L"INT RELAY";
 enum class State { Missing, Current, Moved, Conflict };
 
 // Resolve the shortcut itself rather than storing a second flag in the
@@ -47,19 +49,28 @@ StartupShortcut StartupShortcut::currentUser(){
     if(!n || n>=MAX_PATH)return {};
     PWSTR folder=nullptr;
     if(FAILED(SHGetKnownFolderPath(FOLDERID_Startup,KF_FLAG_DEFAULT,nullptr,&folder)))return {};
-    StartupShortcut result{wstring(folder)+L"\\INT RELAY.lnk",exe};
+    StartupShortcut result{wstring(folder)+L"\\INTMON.lnk",exe};
+    StartupShortcut former{wstring(folder)+L"\\INT RELAY.lnk",wstring(exe)};
     StartupShortcut old{wstring(folder)+L"\\Evangelion HUD.lnk",wstring(exe)};
     CoTaskMemFree(folder);
     old.executable=old.executable.substr(0,old.executable.find_last_of(L"\\/")+1)+L"EvangelionHUD.exe";
     if(GetFileAttributesW(old.path.c_str())!=INVALID_FILE_ATTRIBUTES)result.upgradeLegacyLink(old);
+    // An updated copy is still INT RELAY.exe. A new INTMON.exe unpacked into
+    // the old folder takes over from the INT RELAY.exe beside it.
+    if(GetFileAttributesW(former.path.c_str())!=INVALID_FILE_ATTRIBUTES){
+        if(!result.upgradeLegacyLink(former,formerName)){
+            former.executable=former.executable.substr(0,former.executable.find_last_of(L"\\/")+1)+L"INT RELAY.exe";
+            result.upgradeLegacyLink(former,formerName);
+        }
+    }
     return result;
 }
 
 // Carry forward only a HUD-managed shortcut for the previous EXE in this
 // same folder. A missing shortcut means startup was off and stays off.
-bool StartupShortcut::upgradeLegacyLink(const StartupShortcut& previous) const {
+bool StartupShortcut::upgradeLegacyLink(const StartupShortcut& previous,const wchar_t* label) const {
     Link old;
-    if(old.inspect(previous,L"Evangelion HUD")!=State::Current ||
+    if(old.inspect(previous,label)!=State::Current ||
        Link{}.inspect(*this)!=State::Missing || !setEnabled(true))return false;
     if(DeleteFileW(previous.path.c_str()))return true;
     setEnabled(false);

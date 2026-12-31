@@ -22,7 +22,7 @@ int runPreview(HINSTANCE,HWND){return 0;}
 
 // Open at login, through the switch in System Settings.
 StartupShortcut StartupShortcut::currentUser(){return {L"login item",L""};}
-bool StartupShortcut::upgradeLegacyLink(const StartupShortcut&) const{return false;}
+bool StartupShortcut::upgradeLegacyLink(const StartupShortcut&,const wchar_t*) const{return false;}
 bool StartupShortcut::enabled() const{return SMAppService.mainAppService.status==SMAppServiceStatusEnabled;}
 bool StartupShortcut::setEnabled(bool on) const{
     @autoreleasepool {
@@ -77,6 +77,8 @@ static void watchForPictures(){
     dispatch_resume(source);
 }
 
+namespace hud { void observePlayers(); } // media.mm
+
 int main(int argc,char** argv){
     // Layout files hold names in any language.
     setlocale(LC_CTYPE,"en_US.UTF-8");
@@ -92,6 +94,7 @@ int main(int argc,char** argv){
         mac::onCommand=hud::macCommand;
         mac::frameMessage=hud::widgetMapReady;
         watchForPictures();
+        hud::observePlayers(); // Without this, "now playing" stays empty.
         return hud::macRun(args.c_str());
     }
 }

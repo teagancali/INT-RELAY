@@ -71,7 +71,14 @@ static NSString* support(){
     NSFileManager* fs=NSFileManager.defaultManager;
     NSURL* home=[fs URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask
                   appropriateForURL:nil create:YES error:nil];
-    NSString* dir=[home.path stringByAppendingPathComponent:@"INT RELAY"];
+    NSString* dir=[home.path stringByAppendingPathComponent:@"INTMON"];
+    // The app was called INT RELAY. Move its folder over, and leave a link
+    // under the old name so a restored older copy still finds everything.
+    NSString* before=[home.path stringByAppendingPathComponent:@"INT RELAY"];
+    if(![fs fileExistsAtPath:dir] && [fs fileExistsAtPath:before]){
+        if([fs moveItemAtPath:before toPath:dir error:nil])[fs createSymbolicLinkAtPath:before withDestinationPath:@"INTMON" error:nil];
+        else dir=before;
+    }
     [fs createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
     return dir;
 }
@@ -191,7 +198,7 @@ std::string download(const wchar_t* host,const std::wstring& suffix,size_t limit
     auto curl=curl_easy_init();
     if(!curl)return {};
     curl_easy_setopt(curl,CURLOPT_URL,url.c_str());
-    curl_easy_setopt(curl,CURLOPT_USERAGENT,utf8(L"INT-RELAY/" APP_VERSION).c_str());
+    curl_easy_setopt(curl,CURLOPT_USERAGENT,utf8(L"INTMON/" APP_VERSION).c_str());
     curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,follow?1L:0L);
     curl_easy_setopt(curl,CURLOPT_MAXREDIRS,5L);
 #pragma clang diagnostic push
@@ -210,7 +217,7 @@ std::string download(const wchar_t* host,const std::wstring& suffix,size_t limit
     curl_slist* headers=nullptr;
     if(!wcscmp(host,L"rata.digitraffic.fi") && suffix==L"/api/v2/graphql/graphql"){
         headers=curl_slist_append(headers,"Content-Type: application/json");
-        headers=curl_slist_append(headers,"Digitraffic-User: INT-RELAY");
+        headers=curl_slist_append(headers,"Digitraffic-User: INTMON");
         curl_easy_setopt(curl,CURLOPT_HTTPHEADER,headers);
         curl_easy_setopt(curl,CURLOPT_POSTFIELDS,hud::railQuery);
     }

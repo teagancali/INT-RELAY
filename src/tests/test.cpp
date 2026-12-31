@@ -228,7 +228,8 @@ static int testSaverSetup(){
     auto folder=settingsPath(false)+format(L".saver setup %lu",GetCurrentProcessId());
     CHECK(CreateDirectoryW(folder.c_str(),nullptr));
     auto setup=SaverSetup::beside(folder+L"\\widget.exe");
-    CHECK(setup.saver==folder+L"\\INT RELAY.scr");
+    CHECK(setup.saver==folder+L"\\widget.scr");
+    CHECK(SaverSetup::beside(L"C:\\a.b\\INT RELAY.exe").saver==L"C:\\a.b\\INT RELAY.scr");
     static wstring requested;
     auto shell=+[](SHELLEXECUTEINFOW* info)->BOOL{
         requested=info->lpFile;
@@ -1798,6 +1799,132 @@ static int testReadingWindow(){
     return 0;
 }
 
+// The spinning globe: taking hold of it, turning and tipping it, and the
+// choice of the drawn map being kept.
+static int testZoomAnchor(){
+    // Zooming keeps the place under the pointer: from the returned center it
+    // lies at the asked offset, at every latitude and size.
+    for(double lat:{0.,32.08,61.,-45.})for(double miles:{3.,60.,700.,1800.}){
+        if(miles>1000 && std::abs(lat)>40)continue; // The pole gets in the way.
+        const Place anchor{L"Here",lat,34.78};
+        for(double east:{-1.6,0.,.9})for(double north:{-.8,0.,1.}){
+            const auto center=zoomCenter(anchor,east*miles,north*miles);
+            const double d=distanceMiles(center.lat,center.lon,anchor.lat,anchor.lon),a=bearingTo(center,anchor.lat,anchor.lon)*3.14159265358979323846/180;
+            CHECK(std::hypot(d*std::sin(a)-east*miles,d*std::cos(a)-north*miles)<miles*.002+.01);
+        }
+    }
+    return 0;
+}
+// A narrow Newswire keeps the home clock in preference to UTC.
+static int testClocks(){
+    const auto width=[](const WireClock& c){return int(c.city.size()+c.time.size())*10;};
+    const vector<WireClock> home{{L"JERUSALEM",L"12:00:00"}},away{{L"LOCAL",L"05:00:00"},{L"JERUSALEM",L"12:00"}};
+    auto names=[&](const vector<WireClock>& homes,int room){
+        wstring out;
+        for(const auto& c:fittingClocks(homes,L"10:00",room,width,10))out+=c.city+L" ";
+        return out;
+    };
+    CHECK(names(home,500)==L"JERUSALEM UTC ");
+    CHECK(names(home,180)==L"JERUSALEM ");
+    CHECK(names(home,130)==L"HOME ");   // Too narrow for the name, not for the clock.
+    CHECK(names(home,100).empty());     // Nor is UTC shown in its place.
+    CHECK(names(away,500)==L"LOCAL JERUSALEM UTC ");
+    CHECK(names(away,260)==L"LOCAL HOME ");
+    CHECK(names(away,150)==L"LOCAL ");
+    CHECK(names({{L"UTC",L"10:00:00"}},500)==L"UTC ");
+    return 0;
+}
+// Picking a place in Risk watch narrows the boxes by its words and its area.
+static int testPlaceFocus(){
+    CHECK(Wire::namesPlace(0,L"Will Iran close the Strait of Hormuz?"));
+    CHECK(!Wire::namesPlace(0,L"Ukraine asks for more air defence"));
+    CHECK(Wire::namesPlace(1,L"Israel and Hamas resume talks"));
+    CHECK(Wire::namesPlace(-1,L"anything at all"));
+    CHECK(Wire::overPlace(1,32.08,34.78) && !Wire::overPlace(1,35.7,51.4) && Wire::overPlace(0,35.7,51.4));
+    CHECK(Wire::overPlace(-1,0,0));
+    Config c;c.animate=false;
+    Wire wire;wire.focusPlace(1);CHECK(wire.focusedPlace()==1);
+    HDC screen=GetDC(nullptr);
+    wire.render(screen,1900,1000,96,c);
+    ReleaseDC(nullptr,screen);
+    CHECK(wire.clear() && wire.focusedPlace()<0 && !wire.clear());
+    wire.focusPlace(99);CHECK(wire.focusedPlace()<0);
+    return 0;
+}
+static int testTrends(){
+    const auto list=readTrends("<rss><channel><item><title>byd &amp; co</title><ht:approx_traffic>2000+</ht:approx_traffic>"
+        "<ht:news_item><ht:news_item_title>Cars you can&apos;t buy</ht:news_item_title><ht:news_item_url>https://example.com/a</ht:news_item_url>"
+        "<ht:news_item_source>Example</ht:news_item_source></ht:news_item></item><item><title>no story</title></item>"
+        "<item><title>bad link</title><ht:news_item_url>javascript:alert(1)</ht:news_item_url></item></channel></rss>");
+    CHECK(list.size()==3 && list[0].term==L"byd & co" && list[0].traffic==L"2000+");
+    CHECK(list[0].headline==L"Cars you can't buy" && list[0].source==L"Example" && list[0].link==L"https://example.com/a");
+    CHECK(list[1].headline.empty() && list[2].link.empty());
+    CHECK(readTrends("").empty() && readTrends("<item><title>cut off").empty());
+    Config c;c.place={L"Tel Aviv",32.08,34.78,L", Tel Aviv, IL"};CHECK(trendCountry(c)==L"IL");
+    c.place.region.clear();CHECK(trendCountry(c)==L"US");
+    return 0;
+}
+// Satellite pictures are of yesterday at the latest, and can step back.
+static int testPictureDay(){
+    const Tick noon=11644473600ull+1798632000ull; // 2026-12-30 12:00 UTC
+    CHECK(pictureDay(noon,0)==L"2026-12-29" && pictureDay(noon,1)==L"2026-12-28");
+    CHECK(pictureDay(noon,29)==L"2026-11-30" && pictureDay(noon,-5)==L"2026-12-29");
+    return 0;
+}
+static int testTranslations(){
+    const auto out=readTranslations("1. Talks resume in Cairo\r\n**2)** \"Port closed\"\nnote: done\n4. Out of range",3);
+    CHECK(out.size()==3 && out[0]==L"Talks resume in Cairo" && out[1]==L"Port closed" && out[2].empty());
+    CHECK(readTranslations("",2)==vector<wstring>(2));
+    return 0;
+}
+static int testPostcode(){
+    CHECK(israeliPostcode(L"6473921")==L"6473921" && israeliPostcode(L"64739 21, Israel")==L"6473921" && israeliPostcode(L"6473921, IL")==L"6473921");
+    CHECK(israeliPostcode(L"95338").empty() && israeliPostcode(L"6473921, US").empty() && israeliPostcode(L"Haifa").empty() && israeliPostcode(L"0123456").empty());
+    CHECK(search::cityQuery(L"6473921")==L"6473921");
+    CHECK(readPostcodeTown("{\"result\":{\"records\":[{\"\xd7\xa9\xd7\x9d \xd7\xa2\xd7\x99\xd7\xa8\":\"\xd7\x97\xd7\x99\xd7\xa4\xd7\x94\"}]}}")==L"חיפה");
+    CHECK(readPostcodeTown("{\"result\":{\"records\":[]}}").empty() && readPostcodeTown("not json").empty());
+    return 0;
+}
+static int testIsraelTowns(){
+    CHECK(namesTowns(32.08,34.78,120) && namesTowns(31.77,35.21,30) && !namesTowns(32.08,34.78,200));
+    CHECK(!namesTowns(40.7,-74,60) && namesTowns(40.7,-74,20));
+    return 0;
+}
+static int testGlobeSteps(){
+    // Two minutes a turn: one second of 16 ms ticks moves a 2048 wide picture
+    // 17 columns, so it is drawn 17 times and not 60.
+    int drawn=0,last=globeColumnAt(0,2048);
+    for(int ms=16;ms<=1000;ms+=16){
+        const int now=globeColumnAt(ms*.003,2048);
+        if(now!=last){++drawn;last=now;}
+    }
+    CHECK(drawn>=16 && drawn<=18);
+    CHECK(globeColumnAt(-180,2048)==1024 && globeColumnAt(180,2048)==1024 && globeColumnAt(360,2048)==0);
+    return 0;
+}
+static int testGlobe(){
+    Config c;c.animate=false;c.globeDrawn=true;
+    Wire wire;wire.show(Wire::GlobeView);
+    CHECK(!wire.grab({450,300})); // Nothing to hold before it is drawn.
+    HDC screen=GetDC(nullptr);
+    wire.render(screen,900,600,96,c);
+    CHECK(!wire.grab({5,590}));
+    CHECK(wire.grab({450,300}) && wire.holding());
+    const double lon=wire.longitude(),tilt=wire.tiltDegrees();
+    CHECK(wire.drag({550,340}));
+    CHECK(std::remainder(wire.longitude()-lon,360.)<-5 && wire.tiltDegrees()>tilt+2);
+    wire.spin(c);
+    wire.letGo();
+    CHECK(!wire.holding() && !wire.drag({100,100}));
+    ReleaseDC(nullptr,screen);
+    wchar_t temp[MAX_PATH]{};GetTempPathW(MAX_PATH,temp);
+    const wstring path=wstring(temp)+L"int-relay-globe-test.json";
+    Config restored;
+    CHECK(saveConfig(path,c) && loadConfig(path,restored) && restored.globeDrawn);
+    DeleteFileW(path.c_str());
+    return 0;
+}
+
 static int testMapSearch(){
     Config c;c.place={L"Tokyo",35.6895,139.6917};
     c.setAllReadings(false);
@@ -1872,6 +1999,55 @@ static int testMapSearch(){
         CHECK(view.miles==25);
         CHECK(view.namedPin.valid() && pin.name==L"Mariposa" && std::abs(pin.lat-37.48494)<.00001);
         CHECK(std::abs(pin.lon+119.96628)<.00001 && view.selected.type==Count);
+        // What was searched stays marked when the selection goes, however far
+        // the map is zoomed or moved, and an off-screen place is still found.
+        CHECK(view.found && view.found->name==L"Mariposa" && view.found->key.type==Count);
+        view.setSelection();
+        CHECK(view.found);
+        {
+            Config away;away.setAllReadings(false);away.place={L"Tel Aviv",32.08,34.78};
+            away.browsingMap=true;away.windowRadius=40;
+            FullMapView distant;distant.windowed=true;distant.manual=view;distant.manual.miles=40;distant.resize(640,360,0);
+            Model none;distant.collect(none,away,parseLaunchTime(L"2026-12-16T20:00:00Z"),0);
+            vector<uint32_t> pixels;MapPicks picks;distant.paint(pixels,0,&picks);
+            CHECK(picks.found.valid() && std::abs(picks.found.lat-37.48494)<.00001);
+            distant.manual.found.reset();distant.paint(pixels,0,&picks);
+            CHECK(!picks.found.valid());
+        }
+        {
+            // Both stations stay on the World view, at the edge of a window
+            // too wide to reach them.
+            OrbitCatalog orbits;CHECK(orbits.load(stationElements)==2);
+            Config world;world.setAllReadings(false);world.setReading(CrewStations,true);
+            world.place={L"Tel Aviv",32.08,34.78};world.browsingMap=true;
+            world.windowAspect=2.6;world.windowRadius=WorldMap::height(2.6);
+            const auto from=parseLaunchTime(L"2026-12-16T20:00:00Z");
+            Model sky;sky.satellites.sky=orbits.predict(world.place,from);
+            FullMapView wide;wide.windowed=true;wide.manual.miles=world.windowRadius;wide.resize(1040,400,0);
+            for(Tick when=from;when<from+3600;when+=300){
+                wide.collect(sky,world,when,0);
+                vector<uint32_t> pixels;MapPicks picks;wide.paint(pixels,0,&picks);
+                for(unsigned id:{25544u,48274u})
+                    CHECK(std::any_of(picks.marks.begin(),picks.marks.end(),[&](const auto& m){
+                        return m.key.type==CrewStations && m.key.track==id &&
+                               m.x>=picks.plot.left && m.x<picks.plot.right && m.y>=picks.plot.top && m.y<picks.plot.bottom;}));
+            }
+        }
+        {
+            // A space station is followed along its orbit with its layer off.
+            OrbitCatalog orbits;CHECK(orbits.load(stationElements)>0);
+            Config world;world.setAllReadings(false);world.place={L"Tel Aviv",32.08,34.78};
+            const auto when=parseLaunchTime(L"2026-12-16T20:00:00Z");
+            Model sky;sky.satellites.sky=orbits.predict(world.place,when);
+            FullMapView follow;follow.windowed=true;follow.manual.miles=100;follow.resize(640,360,0);
+            auto station=std::make_shared<Highlight>();station->key={CrewStations,25544,{}};station->name=L"ISS";
+            follow.manual.found=station;
+            follow.collect(sky,world,when,0);
+            vector<uint32_t> pixels;MapPicks first,later;follow.paint(pixels,0,&first);
+            follow.collect(sky,world,when+300,0);follow.paint(pixels,0,&later);
+            CHECK(first.found.valid() && later.found.valid());
+            CHECK(distanceMiles(first.found.lat,first.found.lon,later.found.lat,later.found.lon)>500);
+        }
         search::Result vessel{{L"Mariposa",33,-118},search::Report};
         vessel.key.type=Marine;
         search::combine(rows,{vessel});
@@ -2445,6 +2621,17 @@ static int testMapComments(){
     CHECK(render() && v.comments.size()==1 && !v.current());
     CHECK(v.targets[v.comments.front().target].item.name==L"TEST-1");
     Tick opened=now;
+    {
+        // Each popup carries an X, and a closed one stays closed.
+        const auto story=v.comments.front().story;
+        vector<uint32_t> drawn;MapPicks picks;
+        v.paint(drawn,now+1000,&picks);
+        CHECK(!story.empty() && picks.closes.size()==1 && picks.closes.front().second==story);
+        v.manual.closed=std::make_shared<std::set<wstring>>(std::set<wstring>{story});
+        CHECK(render() && v.comments.empty());
+        v.manual.closed.reset();
+        CHECK(render() && v.comments.size()==1);
+    }
     feed.mapExtras={report(L"TEST-2",utc-6,16,165,L"Harbor report"),
                      report(L"TEST-3",utc-1,32,180,L"Outside view"),
                      report(L"TEST-4",utc-2,10,90,L"    ")};
@@ -4761,6 +4948,16 @@ int main(int argc,char** argv){
     CHECK(testWatchAndMore()==0);
     CHECK(testRegionalFeeds()==0);
     CHECK(testMapSearch()==0);
+    CHECK(testZoomAnchor()==0);
+    CHECK(testClocks()==0);
+    CHECK(testPlaceFocus()==0);
+    CHECK(testTrends()==0);
+    CHECK(testPictureDay()==0);
+    CHECK(testTranslations()==0);
+    CHECK(testPostcode()==0);
+    CHECK(testIsraelTowns()==0);
+    CHECK(testGlobeSteps()==0);
+    CHECK(testGlobe()==0);
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);
     CHECK(testReadingWindow()==0);

@@ -22,7 +22,7 @@ enum Control {
     GridWidth, GridHeight, WidthValue, HeightValue, HideStarlink, HideNorad, PublicIp, AirMap,
     GovernmentOnly, SatelliteMap, MarineMap, HideStationary, MarineCredit, ReadingList, ModePick,
     Priority, Sounds, ToggleReadings, UseUtc, ShuffleNow, SkinPick, FullMap, MapHighlights, WidgetMode, AlertsOnly,
-    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText
+    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandInt, BrandMon
 };
 static_assert(Clocks<CategoryFirst && AiText<MetricStart);
 // How the screen saver looks: the Dashboard, the map or the older wall.
@@ -34,7 +34,7 @@ wstring aiLine(const ai::Status& s){
     const double gb=1024.*1024*1024;
     wstring line=s.state==ai::State::Checking?L"Checking…":
         s.state==ai::State::NoOllama?L"Ollama is not running. Install it (free), open it once, then come back here.":
-        s.state==ai::State::Missing?L"Not installed. INT RELAY is running lean.":
+        s.state==ai::State::Missing?L"Not installed. INTMON is running lean.":
         s.state==ai::State::Removing?L"Removing…":
         s.state==ai::State::Installed?format(L"Installed and ready. Uses %.1f GB of disk space.",s.disk/gb):
         s.total>0?format(L"Downloading… %.0f%%  (%.1f of %.1f GB). You can close this window.",100*s.done/s.total,s.done/gb,s.total/gb):
@@ -275,6 +275,8 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         bool field=msg==WM_CTLCOLOREDIT||msg==WM_CTLCOLORLISTBOX;
         bool emphasis=msg==WM_CTLCOLORSTATIC && (GetDlgCtrlID(HWND(lp))==Selected || GetDlgCtrlID(HWND(lp))==LocationHeading);
         SetBkColor(dc,field?panel:bg);SetTextColor(dc,(field || emphasis)?fg:muted);
+        if(msg==WM_CTLCOLORSTATIC && GetDlgCtrlID(HWND(lp))==BrandInt)SetTextColor(dc,fg);
+        if(msg==WM_CTLCOLORSTATIC && GetDlgCtrlID(HWND(lp))==BrandMon)SetTextColor(dc,brandCyan);
         return LRESULT(field?s->input:s->background);
     }
     case WM_DRAWITEM:
@@ -378,7 +380,7 @@ void Settings::open(HWND parent,Config& settings,bool show,HWND dialogOwner){
     int h=borderY+std::clamp<int>(a.bottom-a.top-borderY,px(layoutHeight),px(674));
     int x=a.left+std::max(0L,(a.right-a.left-w)/2);
     int y=a.top+std::max(0L,(a.bottom-a.top-h)/2);
-    CreateWindowExW(0,settingsClass,L"INT RELAY",style,x,y,w,h,dialogOwner,nullptr,instance,this);
+    CreateWindowExW(0,settingsClass,L"INTMON",style,x,y,w,h,dialogOwner,nullptr,instance,this);
     if(window&&show){
         presentSettings(window);
         SetFocus(GetDlgItem(window,GeneralTab));
@@ -561,7 +563,7 @@ void Settings::build(){
     // suspend and restore painting for an already visible settings window.
     const bool visible=IsWindowVisible(window);
     if(visible)SendMessageW(window,WM_SETREDRAW,FALSE,0);
-    SetWindowTextW(window,(wstring(L"INT RELAY   /   ")+cfg->tr(L"Settings")).c_str());
+    SetWindowTextW(window,(wstring(L"INTMON   /   ")+cfg->tr(L"Settings")).c_str());
     readingList=nullptr;
     while(HWND child=GetWindow(window,GW_CHILD))DestroyWindow(child);
     DeleteObject(ui);DeleteObject(heading);
@@ -817,7 +819,7 @@ void Settings::build(){
         if(now.state==ai::State::NoOllama || now.state==ai::State::Checking || now.state==ai::State::Removing)EnableWindow(act,FALSE);
         button(AiOllama,now.state==ai::State::NoOllama?L"Get Ollama (free)…":L"Ollama website…",232,234,208,36);
         divider(20,286);
-        button(AiUse,L"Use the AI model in INT RELAY",20,300,420,32);
+        button(AiUse,L"Use the AI model in INTMON",20,300,420,32);
         auto news=button(AiNews,L"Short summaries on the Newswire",20,338,420,32);
         if(!cfg->aiEnabled)EnableWindow(news,FALSE);
         divider(20,386);
@@ -837,16 +839,23 @@ void Settings::build(){
 #endif
             SendMessageW(handle,WM_SETFONT,WPARAM(heading),0);
         };
-        title(L"INT RELAY",64,64);
+        {
+            // Two labels, so that the two halves of the name can differ.
+            SIZE half{};auto dc=GetDC(window);auto old=SelectObject(dc,heading);
+            GetTextExtentPoint32W(dc,L"INT",3,&half);SelectObject(dc,old);ReleaseDC(window,dc);
+            const int across=MulDiv(half.cx,100,std::max(1,px(100)));
+            SendMessageW(child(L"STATIC",BrandInt,L"INT",64,64,across,22,SS_NOPREFIX),WM_SETFONT,WPARAM(heading),0);
+            SendMessageW(child(L"STATIC",BrandMon,L"MON",64+across,64,90,22,SS_NOPREFIX),WM_SETFONT,WPARAM(heading),0);
+        }
         text(L"Version " APP_VERSION,64,84,200);
         updates(280,70,160);
         text(L"Live public data on a map, a dashboard, a newswire and a screen saver.",20,122,420,40);
         divider(20,166);
         title(L"Where it came from",20,180);
-        text(L"INT RELAY started from NORAD@home 1.30.0, an open source program by Chris Toumanian (ZIPFX). That project is the base. Teagan Cali has since rebuilt and upgraded most of what you see: the movable dashboard, the national and world maps, the Newswire, the news sources, night mode, the look and the speed.",20,204,420,90);
+        text(L"INTMON started from NORAD@home 1.30.0, an open source program by Chris Toumanian (ZIPFX). That project is the base. Teagan Cali has since rebuilt and upgraded most of what you see: the movable dashboard, the national and world maps, the Newswire, the news sources, night mode, the look and the speed.",20,204,420,90);
         divider(20,300);
         title(L"Free and open source",20,314);
-        text(L"INT RELAY is open source under the MIT License, like the original. Use it, change it, share it or sell it. Just keep the license notice with any copy.",20,338,420,44);
+        text(L"INTMON is open source under the MIT License, like the original. Use it, change it, share it or sell it. Just keep the license notice with any copy.",20,338,420,44);
         text(L"The live data belongs to its sources, and some of them set their own terms.",20,386,420,26);
         divider(20,424);
         text(L"Not connected with or endorsed by NORAD or any government.",20,438,420,40);
@@ -1114,9 +1123,9 @@ void Settings::action(int id,int code){
 #ifdef __APPLE__
                 MessageBoxW(window,L"Could not change the login item. Check System Settings, General, Login Items.",
 #else
-                MessageBoxW(window,cfg->tr(L"Could not update the startup shortcut. Check INT RELAY.lnk in shell:startup."),
+                MessageBoxW(window,cfg->tr(L"Could not update the startup shortcut. Check INTMON.lnk in shell:startup."),
 #endif
-                            L"INT RELAY",MB_OK|MB_ICONWARNING);
+                            L"INTMON",MB_OK|MB_ICONWARNING);
             return;
         }
         case Shuffle:display().shuffle=!display().shuffle;break;
@@ -1131,9 +1140,9 @@ void Settings::action(int id,int code){
             const auto now=ai::status();
             if(now.state==ai::State::Downloading)ai::cancel();
             else if(now.state==ai::State::Missing){
-                if(MessageBoxW(window,L"Download the AI model now? It is about 4 GB.",L"INT RELAY",MB_YESNO|MB_ICONINFORMATION)==IDYES)ai::install();
+                if(MessageBoxW(window,L"Download the AI model now? It is about 4 GB.",L"INTMON",MB_YESNO|MB_ICONINFORMATION)==IDYES)ai::install();
             }else if(now.state==ai::State::Installed){
-                if(MessageBoxW(window,L"Remove the AI model? This frees about 4 GB. You can install it again later.",L"INT RELAY",MB_YESNO|MB_ICONWARNING)==IDYES)ai::remove();
+                if(MessageBoxW(window,L"Remove the AI model? This frees about 4 GB. You can install it again later.",L"INTMON",MB_YESNO|MB_ICONWARNING)==IDYES)ai::remove();
             }
             build();return;
         }

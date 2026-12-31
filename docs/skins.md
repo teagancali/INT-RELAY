@@ -1,13 +1,13 @@
-# Make an INT RELAY skin
+# Make an INTMON skin
 
 Choose **Settings → Widget → Skin** for the desktop and **Settings → Screen Saver → Skin** for the screen saver. The screen saver uses a skin when its style is **Full size map** or **Classic wall**. Use **Test** to see it full screen. Map and Dashboard use their own neutral theme. All eight designs are included with the app. **Default** keeps the original HUD. **Evangelion** is the working example of a JSON skin, with original vector graphics and typography inspired by [sudoStef’s reference compilation](https://www.youtube.com/watch?v=k0oQr7ZVtBQ).
 
 ## Try a change
 
-1. Create a folder called `Skins` beside the copy of `INT RELAY.exe` you run. For a local build this is usually `build\Skins`.
+1. Create a folder called `Skins` beside the copy of `INTMON.exe` you run. For a local build this is usually `build\Skins`.
 2. Copy [Evangelion.json](../src/Skins/Evangelion.json) into it as `MyConsole.json`. Change its `name` to `My Console`. Every name must be unique.
 3. Change `layouts` → `Flight grid` from `"track"` to `"stack"`. Remove the `Flight grid` entry under `blocks` to use the standard stacked fields. Or keep the wide map and edit just the `TRACK` dial.
-4. Quit INT RELAY, start it again and choose **My Console**. The app remembers the filename. If that file disappears or does not load, it falls back to **Default**.
+4. Quit INTMON, start it again and choose **My Console**. The app remembers the filename. If that file disappears or does not load, it falls back to **Default**.
 
 The ZIP includes [Default.json](../src/Skins/Default.json), [Evangelion.json](../src/Skins/Evangelion.json), [Polar.json](../src/Skins/Polar.json), [Techtronic.json](../src/Skins/Techtronic.json), [Frutiger Aero.json](../src/Skins/Frutiger%20Aero.json), [Amp.json](../src/Skins/Amp.json), [Jet.json](../src/Skins/Jet.json) and [Quasar.json](../src/Skins/Quasar.json). Edit a file in place, keeping its filename and display name, then restart the widget and screen saver. A missing or invalid file falls back to the corresponding built-in design. **Default** keeps the native layout and accepts only the primary color and screen saver overrides. Make a backup before extracting a newer ZIP.
 

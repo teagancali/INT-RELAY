@@ -106,7 +106,8 @@
         }
     }
 
-    Color stationInk(unsigned id)const{return id==48274?signal:Color(255,207,119);}
+    // Tiangong green; the ISS apart from it and from the gold satellites.
+    Color stationInk(unsigned id)const{return id==48274?signal:view.windowed?Color(120,220,255):Color(255,207,119);}
     // Project the actual SGP4 subpoints. Clip each segment in camera
     // depth, so the ground track ends exactly on the horizon and never
     // connects through the hidden half of a pass, even at the antipode.
@@ -173,7 +174,10 @@
             brackets(x-5*u,y-5*u,10*u,10*u,4*u,1.2f*u,signal);
             tag(x,y,upper(c.place.name),signal,1);
         }
-        // Keep the other enabled feeds as dim points on the near side.
+        // The other enabled feeds keep their own icons on the near side,
+        // dimmed. Fires, which come in thousands, stay as points, and so
+        // does anything past the first few hundred.
+        int drawn=0;
         for(const auto& t:view.targets){
             if(t.orbital())continue;
             auto p=camera.project(t.plotted.east,t.plotted.north);
@@ -181,7 +185,10 @@
             auto ink=tint(t.type,hot);
             float d=(t.type==Wildfires?2:1)*u;
             int alpha=t.type==Wildfires?176:t.type==Fires?99:73;
-            box(cx+float(p.x)*r-d,cy-float(p.y)*r-d,2*d,2*d,dim(ink,alpha));
+            if(t.type!=Wildfires && t.type!=Fires && drawn<250){
+                ++drawn;
+                symbol(t.type,cx+float(p.x)*r,cy-float(p.y)*r,float(t.plotted.heading),dim(ink,190),.8f*u,t.item.glyph);
+            }else box(cx+float(p.x)*r-d,cy-float(p.y)*r-d,2*d,2*d,dim(ink,alpha));
         }
         size_t anchors=reserved.size();
         int limit=height/u<180?0:std::clamp(int(r/u/18),4,26);

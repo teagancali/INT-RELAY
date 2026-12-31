@@ -290,6 +290,12 @@ Results reports(const Model& model,const Config& config,const wstring& query,Rec
 }
 void center(ManualMap& manual,Place& location,const Result& hit,const MapPicks& frame){
     manual.setSelection(hit.key);
+    auto found=std::make_shared<Highlight>();
+    found->key=hit.key;found->name=hit.place.name;
+    if(hit.kind!=Catalog)found->place=hit.place;
+    if(hit.report)found->glyph=hit.report->glyph;
+    else if(hit.kind==Catalog)found->glyph=Glyph::Cruise;
+    manual.found=std::move(found);
     if(hit.kind==Catalog){
         manual.catalogShip=hit.place.name;
         return; // A name alone must never place a marker at 0°, 0°.
@@ -339,7 +345,7 @@ wstring cityQuery(const wstring& text){
     if(start==wstring::npos || text.size()>96)return {};
     wstring q=text.substr(start,text.find_last_not_of(L' ')-start+1);
     if(q.find_first_not_of(L"0123456789")==wstring::npos)
-        return q.size()>=4 && q.size()<=6?q:wstring{};
+        return q.size()>=4 && q.size()<=7?q:wstring{};
     unsigned letters=0;
     bool qualified=false;
     for(auto ch:q){

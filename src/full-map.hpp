@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include "layers.hpp"
 #include "instruments.hpp"
 #include <future>
@@ -98,7 +99,20 @@ struct BulletinHistory {
     wstring lastPublisher;
     std::array<wstring,3> lastCities{};
 };
+// What Search last found. It stays marked, at any zoom and on any part of
+// the map, until the person clears it.
+struct Highlight {
+    MapKey key;   // Count for a place rather than a moving or reported object.
+    Place place;  // Where it was when chosen. Not valid for a ship without a position.
+    wstring name;
+    Glyph glyph=Glyph::Generic;
+};
 struct ManualMap {
+    std::shared_ptr<const Highlight> found;
+    int skyBack=0; // Days before yesterday that the satellite picture shows.
+    // Popups closed with their X; they stay closed until the app restarts.
+    // Replaced, never changed, since the map worker reads its own copy.
+    std::shared_ptr<const std::set<wstring>> closed;
     std::shared_ptr<BulletinHistory> bulletins=std::make_shared<BulletinHistory>();
     std::shared_ptr<const StreetRaster> streets,contours;
     RecentFixes recent{};
@@ -152,8 +166,11 @@ struct MapPicks {
     };
     vector<Mark> marks;
     vector<std::pair<RECT,Mark>> callouts;
+    vector<std::pair<RECT,wstring>> closes; // The X on each popup, and which story it closes.
     MapKey selected;
     MapSubject subject;
+    Place found; // Where the searched item is now, for the Search box.
+    wstring skyDay; // When the satellite picture on screen was taken.
     // Clean rows beneath the stationary map legend, plus a bounded atlas
     // beyond the visible crop. Only the manual map needs a drag preview.
     struct Neighbor {float x,y,heading; Metric type; bool responder=false,unmeasuredFire=false; Glyph glyph=Glyph::Generic;};
@@ -279,6 +296,7 @@ struct FullMapView {
         size_t target;
         float left,top,width,height;
         Tick opened,until;
+        wstring story; // What the X closes.
         static constexpr Tick reveal=320,retract=360;
         bool transitioning(Tick now)const{return now<opened+reveal || now+retract>=until;}
     };
@@ -332,6 +350,8 @@ struct FullMapView {
         return std::clamp(manual.logRows,1,std::max(1,int((mapHeight/unit-70)/logRow)));
     }
     bool infoShown()const{return windowed && (manual.info || manual.selected.type!=Count || manual.namedPin.valid() || !manual.catalogShip.empty());}
+    Place foundAt; // The newest position known for manual.found.
+    void locateFound(const Model& model,Tick utc);
     mutable RECT infoRect{}; // Where the last frame drew it, inside the plot.
     int logHeight()const{return logRows()?27+logRows()*logRow:0;}
     void collect(const Model& model,const Config& c,Tick utc,Tick now,bool forSearch=false);

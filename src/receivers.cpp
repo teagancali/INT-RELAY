@@ -226,7 +226,7 @@ Instrument readAprs(const Config& c,Tick utc){
     Session stream;
     if(!stream.open(region,"14580",3000))return {};
     char request[128];
-    snprintf(request,sizeof(request),"user %s pass -1 vers INT-RELAY " APP_VERSION " filter r/%.1f/%.1f/820\r\n",
+    snprintf(request,sizeof(request),"user %s pass -1 vers INTMON " APP_VERSION " filter r/%.1f/%.1f/820\r\n",
             call.c_str(),p.lat,p.lon);
     auto response=stream.read(request,12000);
     recordReceipt(L"APRS-IS",{},response.size());

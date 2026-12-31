@@ -9,7 +9,19 @@ namespace hud {
 SaverSetup SaverSetup::beside(const wstring& executable){
     auto end=executable.find_last_of(L"\\/");
     if(end==wstring::npos)return {};
-    return {executable,executable.substr(0,end+1)+L"INT RELAY.scr"};
+    // Same name as the program, so a copy installed as INT RELAY.exe keeps the
+    // screen saver Windows already points at.
+    auto dot=executable.find_last_of(L'.');
+    if(dot==wstring::npos || dot<end)dot=executable.size();
+    return {executable,executable.substr(0,dot)+L".scr"};
+}
+
+void SaverSetup::refreshFormer() const {
+    const auto former=widget.substr(0,widget.find_last_of(L"\\/")+1)+L"INT RELAY.scr";
+    if(!available() || !_wcsicmp(former.c_str(),saver.c_str()))return;
+    const DWORD attrs=GetFileAttributesW(former.c_str());
+    if(attrs==INVALID_FILE_ATTRIBUTES || (attrs&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))return;
+    CopyFileW(saver.c_str(),former.c_str(),FALSE);
 }
 
 bool SaverSetup::available() const {

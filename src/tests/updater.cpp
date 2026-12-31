@@ -10,7 +10,7 @@ using std::wstring;
 static void releaseMetadata(){
     const std::string digest(64,'a');
     auto response=[&](const std::string& tag){
-        const std::string name="INT-RELAY-"+(tag.empty()?tag:tag.substr(1))+".zip";
+        const std::string name="INTMON-"+(tag.empty()?tag:tag.substr(1))+".zip";
         return R"({"draft":false,"prerelease":false,"tag_name":")"+tag+
                R"(","assets":[{"name":")"+name+R"(","size":123,"digest":"sha256:)"+digest+R"("}]})";
     };
@@ -38,6 +38,7 @@ static void recovery(){
     scratch.create(parent(path()));
     stage.create(scratch.folder);
     auto app=scratch.file(executable),scr=scratch.file(saver);
+    assert(saverBeside(app)==scr);
     auto write=[](const wstring& file,char value){
         auto handle=createFile(file);
         DWORD count=0;
@@ -66,7 +67,27 @@ static void recovery(){
         assert(DeleteFileW(file.c_str()));
 }
 
+// Copies of INT RELAY up to 0.8.0 read exactly these two values from a
+// downloaded update and refuse it without them.
+static void oldNames(){
+    DWORD ignored=0;
+    const auto file=path();
+    std::vector<BYTE> info(GetFileVersionInfoSizeW(file.c_str(),&ignored));
+    assert(!info.empty() && GetFileVersionInfoW(file.c_str(),0,DWORD(info.size()),info.data()));
+    auto value=[&](const wchar_t* key){
+        UINT length=0;void* text=nullptr;
+        assert(VerQueryValueW(info.data(),key,&text,&length) && length);
+        return wstring(static_cast<const wchar_t*>(text));
+    };
+    assert(value(L"\\StringFileInfo\\040904B0\\ProductName")==L"INT RELAY");
+    assert(value(L"\\StringFileInfo\\040904B0\\OriginalFilename")==L"INT RELAY.exe");
+    assert(value(L"\\StringFileInfo\\040904E4\\ProductName")==L"INTMON");
+    assert(productVersion(file)!=Version{});
+    assert(saverBeside(L"C:\\a.b\\INT RELAY.exe")==L"C:\\a.b\\INT RELAY.scr");
+    assert(saverBeside(L"C:\\x\\INTMON.exe")==L"C:\\x\\INTMON.scr");
+}
 int main(){
+    oldNames();
     releaseMetadata();
     recovery();
     std::cout<<"Update metadata, checksum, locked saver and restart recovery passed.\n";

@@ -27,6 +27,22 @@ void MapWindow::searchLayout(){
     SetWindowPos(f.list,HWND_TOP,b.left,b.bottom+px(5),w,h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
     InvalidateRect(f.list,nullptr,FALSE);
 }
+void MapWindow::clearFound(){
+    manual.found.reset();
+    InvalidateRect(window,&finder.box,FALSE);
+    PostMessageW(host,mapEvent,RedrawMap,0);
+}
+// Go back to the searched item, wherever it has moved to.
+void MapWindow::showFound(){
+    if(!manual.found)return;
+    const auto at=map.image.picks.found.valid()?map.image.picks.found:manual.found->place;
+    if(!at.valid()){startSearch();return;}
+    if(manual.found->key.type!=Count)manual.setSelection(manual.found->key);
+    else{manual.setSelection();manual.namedPin=manual.found->place;}
+    pan={};pointer={-1,-1};
+    fly(at,ManualMap::homeRadius);
+    InvalidateRect(window,nullptr,FALSE);
+}
 void MapWindow::startSearch(){
     if(readings || !finder.edit)return;
     dismiss();

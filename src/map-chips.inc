@@ -55,10 +55,10 @@ void MapWindow::layoutChips(){
 // A small dish and the name in the middle of the title bar, wherever the
 // chips leave room. Same shape as src/tools/make-icon.ps1.
 void MapWindow::drawBrand(HDC dc){
-    const wchar_t name[]=L"INT RELAY";
+    const wchar_t name[]=L"INTMON";
     auto old=SelectObject(dc,normal);
     int spacing=SetTextCharacterExtra(dc,px(2));
-    SIZE size{};GetTextExtentPoint32W(dc,name,9,&size);
+    SIZE size{};GetTextExtentPoint32W(dc,name,6,&size);
     const int mark=px(17),gap=px(8),w=mark+gap+size.cx;
     int x=(width-w)/2,used=view.right;
     for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
@@ -79,7 +79,9 @@ void MapWindow::drawBrand(HDC dc){
             Pen wave(Color(86,210,245),1.9f);wave.SetStartCap(LineCapRound);wave.SetEndCap(LineCapRound);
             for(float r:{4.4f,7.8f})g.DrawArc(&wave,14.6f-r,7.9f-r,2*r,2*r,280.f,70.f);
         }
-        label(dc,normal,name,{x+mark+gap,0,x+w+px(4),top},ink);
+        SIZE first{};GetTextExtentPoint32W(dc,name,3,&first);
+        label(dc,normal,L"INT",{x+mark+gap,0,x+w+px(4),top},ink);
+        label(dc,normal,L"MON",{x+mark+gap+first.cx,0,x+w+px(4),top},brandCyan);
     }
     SetTextCharacterExtra(dc,spacing);SelectObject(dc,old);
 }
@@ -187,6 +189,32 @@ RECT MapWindow::replayBar()const{
     auto plot=plotRect();
     int w=std::min<int>(px(620),plot.right-plot.left-px(24)),x=(plot.left+plot.right-w)/2;
     return {x,plot.bottom-px(84),x+w,plot.bottom-px(40)};
+}
+RECT MapWindow::satelliteBar()const{
+    if(readings || news || !prefs->satelliteImage || manual.replayAt)return {};
+    auto plot=plotRect();
+    int w=std::min<int>(px(620),plot.right-plot.left-px(24)),x=(plot.left+plot.right-w)/2;
+    if(w<px(330))return {};
+    return {x,plot.bottom-px(78),x+w,plot.bottom-px(44)};
+}
+// Which day the picture under the map is from, with a way to step back.
+void MapWindow::drawSatellite(HDC dc){
+    const RECT bar=satelliteBar();
+    fill(dc,bar,RGB(54,54,56));
+    fill(dc,{bar.left+1,bar.top+1,bar.right-1,bar.bottom-1},RGB(8,8,10));
+    auto cell=[&](int left,int right,const wstring& words,COLORREF color){
+        label(dc,normal,words.c_str(),{left,bar.top,right,bar.bottom},color,DT_CENTER);
+    };
+    const auto wanted=pictureDay(utcSeconds(),manual.skyBack),shown=map.image.picks.skyDay;
+    const bool narrow=bar.right-bar.left<px(480);
+    cell(bar.left,bar.left+px(40),L"◀",manual.skyBack<60?ink:muted);
+    cell(bar.left+px(40),bar.right-px(212),
+         shown==wanted?(narrow?shown:L"Satellite picture taken "+shown+L" · not live")
+                      :(narrow?L"Loading "+wanted:L"Loading the picture of "+wanted+L"…"),ink);
+    cell(bar.right-px(212),bar.right-px(172),L"▶",manual.skyBack>0?ink:muted);
+    cell(bar.right-px(172),bar.right-px(106),L"Home",ink);
+    cell(bar.right-px(106),bar.right-px(34),L"Israel",ink);
+    cell(bar.right-px(34),bar.right,L"✕",ink);
 }
 void MapWindow::startReplay(bool on){
     if(on==(manual.replayAt!=0))return;
@@ -460,7 +488,7 @@ void MapWindow::chipCommand(int command){
         break;
     }
     case ClearDrawings:
-        if(MessageBoxW(window,L"Remove every area and note from the map?",L"INT RELAY",MB_YESNO|MB_ICONWARNING)==IDYES)
+        if(MessageBoxW(window,L"Remove every area and note from the map?",L"INTMON",MB_YESNO|MB_ICONWARNING)==IDYES)
             edit([](Config& c){c.drawings.clear();c.notes.clear();},true);
         break;
     case ToggleMeasure:case ToggleCircle:{
