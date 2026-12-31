@@ -1,6 +1,7 @@
 // Both hosts track a rolling 30-probe window. Negative samples mean timeout.
 void recordPing(Instrument& v,vector<double>& history,double ms){
     history.push_back(ms);if(history.size()>30)history.erase(history.begin());
+    v.probes=history;
     int lost=0,diffs=0;double jitter=0,prev=-1;
     for(auto x:history){
         if(x<0){lost++;continue;}

@@ -354,7 +354,14 @@ bool CopyFileW(LPCWSTR from,LPCWSTR to,WBOOL keep){
     using o=std::filesystem::copy_options;
     return std::filesystem::copy_file(mac::path(from),mac::path(to),keep?o::none:o::overwrite_existing,ec);
 }
-void GetSystemTimeAsFileTime(FILETIME* ft){*ft=encoded(time(nullptr));}
+// Windows counts in 100 nanosecond steps. Whole seconds would make anything
+// timed against this clock move once a second.
+void GetSystemTimeAsFileTime(FILETIME* ft){
+    using namespace std::chrono;
+    const auto since=duration_cast<duration<long long,std::ratio<1,10000000>>>(system_clock::now().time_since_epoch()).count();
+    const auto ticks=(unsigned long long)hud::unixBase*10000000+since;
+    *ft={DWORD(ticks),DWORD(ticks>>32)};
+}
 bool FileTimeToSystemTime(const FILETIME* ft,SYSTEMTIME* d){
     auto ticks=(hud::Tick(ft->dwHighDateTime)<<32)|ft->dwLowDateTime;
     return split(time_t(ticks/10000000)-time_t(hud::unixBase),d);

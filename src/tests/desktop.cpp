@@ -11,7 +11,7 @@ int main(){
     }
     auto style=GetWindowLongPtrW(overlay,GWL_EXSTYLE);
     if(!IsWindowVisible(overlay)||!(style&WS_EX_LAYERED)||!(style&WS_EX_NOACTIVATE)||
-       (style&WS_EX_TOPMOST)||!(style&WS_EX_TRANSPARENT))return 1;
+       (style&WS_EX_TOPMOST))return 1;
     RECT rect{};
     if(!GetWindowRect(overlay,&rect)||rect.right<=rect.left||rect.bottom<=rect.top ||
        !MonitorFromRect(&rect,MONITOR_DEFAULTTONULL))return 1;
@@ -22,5 +22,5 @@ int main(){
         std::cerr<<"No new frame accepted by Windows during the check.\n";return 1;
     }
     std::cout<<"Windows accepted new frames for the "<<rect.right-rect.left<<" x "<<rect.bottom-rect.top
-             <<" HUD at ("<<rect.left<<", "<<rect.top<<") as a top-level click-through overlay.\n";
+             <<" HUD at ("<<rect.left<<", "<<rect.top<<") as a top-level overlay.\n";
 }

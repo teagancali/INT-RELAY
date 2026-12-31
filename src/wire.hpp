@@ -41,7 +41,8 @@ struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,ord
 // A week of prices for one answer, and when each was struck.
 struct OddsLine {vector<double> price;vector<Tick> when;};
 struct WireOdds {
-    enum Group {War=1,Politics=2,Economy=4};
+    enum Group {War=1,Politics=2,Economy=4,Tech=8,Crypto=16,Science=32,Culture=64};
+    static constexpr int groupCount=7;
     wstring question,link;
     vector<WireChoice> choices; // By date for "by…?" questions, or the likeliest first.
     size_t lead=0;              // The one shown when there is room for one.
@@ -57,7 +58,11 @@ struct WireEvent {Tick utc=0;wstring place,name,forecast,before;bool high=false;
 struct WireNotice {Tick utc=0;bool cyber=false;int level=0;wstring name,link,tag{};};
 struct WireAgenda {vector<WireEvent> events;vector<WireNotice> notices;};
 vector<WireOdds> readOdds(const std::string& text,int group);
-vector<WireOdds> fetchOdds();
+vector<WireOdds> fetchOdds(std::string (*get)(const wchar_t*,const wstring&)=nullptr);
+// The order the big card takes them in: the busiest of each subject in turn.
+vector<int> oddsTurns(const vector<WireOdds>& odds,const vector<int>& list,int each);
+// The busiest few of each subject with their weeks, for the panel and widget.
+vector<WireOdds> fetchOddsBoard(std::string (*get)(const wchar_t*,const wstring&),int each);
 // A week of prices for each token.
 OddsLine readOddsLine(const std::string& text);
 std::map<wstring,OddsLine> fetchOddsLines(vector<wstring> tokens);
@@ -158,10 +163,15 @@ struct Wire {
     // Three pages share this surface.
     enum View {NewsView,WatchView,AnalysisView,GlobeView};
     int view=NewsView;
-    void show(int next){if(next!=view){view=next;hovered=-1;scrolls.fill(0);}}
+    void show(int next){if(next!=view){closeCard();view=next;hovered=-1;scrolls.fill(0);}}
     // Left by a click for the window to carry out.
     std::function<void(Config&)> change;
-    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace};
+    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch};
+    // The card over the page, for the helpers that answer back.
+    void question(const wstring& asked);
+    void watchSentence(const wstring& said,const Config& c);
+    bool cardOpen()const{return card.open;}
+    void closeCard();
     int ask=Nothing;             // Something only the map can do.
     vector<wstring> menu;std::function<void(int)> picked; // A list to offer.
     bool signal=false;           // The icon or a pop-up needs attention.
@@ -185,6 +195,25 @@ private:
     std::string storyText(int index)const;
     bool think(const Config& c,bool visible);
     int paragraph(HFONT font,const wstring& s,int x,int y,int w,int bottom,COLORREF color);
+    struct Card {
+        bool open=false,why=false,waiting=false,watching=false;
+        wstring title,said,acceptName;
+        vector<wstring> lines;
+        vector<WatchSpot> spots;
+        std::function<void()> accept;
+    } card;
+    std::future<std::string> cardTask;
+    RECT cardBox{},askBox{};
+    Tick awaySince=Tick(-1),seenDue=0;
+    bool awayShown=false;
+    void openCard(const wstring& heading);
+    void wordCard(const char* rules,std::string prompt,int words);
+    void offerWatch(const WatchRule& rule,bool byAi);
+    void why(const wstring& link);
+    vector<wstring> facts(const wstring& question)const;
+    bool cardStep();
+    bool away(const Config& c);
+    void drawCard();
     int button(int x,int y,const wstring& name,bool on,COLORREF accent,std::function<void()> act);
     void analysisView(const RECT& r,const Config& c);
     struct GlobePixel {float lat=0,lon=0,shade=0;int column=0,row=0,light=0;};
@@ -199,17 +228,23 @@ private:
 public:
     // Turn the globe one frame without laying the rest of the page out again.
     bool spin(const Config& c); // False when nothing moved.
-    // Dragging the globe. grab() is false away from the globe.
+    // Dragging the globe, or along the odds chart. grab() is false elsewhere.
     bool grab(POINT p);
     bool drag(POINT p);
-    void letGo(){held=false;turnedAt=0;}
+    // True when the chart was only clicked, so the click still counts.
+    bool letGo(){const bool tap=scrubbing && !dragged;held=scrubbing=false;turnedAt=0;return tap;}
     bool holding()const{return held;}
+    bool onChart(POINT p)const{return view==NewsView && !card.open && cardLink.empty() && pointAt(p)>=0;}
+    bool reading_chart()const{return scrubbing;}
+    RECT chartArea()const{return plot;}
+    int pointed()const{return pointAt(cursor);} // Moment under the pointer, or -1.
+    int moments()const{return plotPoints;}
     double longitude()const{return middle;}
     double tiltDegrees()const{return tilt;}
 private:
     double middle=-40,tilt=22;   // What faces the screen.
     unsigned long long turnedAt=0; // When the spin last moved. Zero after a drag.
-    bool held=false;POINT grabbed{};
+    bool held=false,scrubbing=false,dragged=false;POINT grabbed{};
     double globeTiltBuilt=-100;
 public:
 private:
@@ -250,6 +285,7 @@ private:
     std::future<WireAgenda> agendaTask;
     std::future<std::map<wstring,OddsLine>> lineTask;
     std::map<wstring,OddsLine> lines;
+    Tick oddsAt=0;               // When the odds on screen arrived.
     Tick oddsDue=0,agendaDue=0,lineDue=0;
     int oddsGroup=0;             // 0 for all.
     wstring market;Tick marketUntil=0; // The question under the pointer.
@@ -261,6 +297,7 @@ private:
     void oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c);
     void mergeOdds(vector<WireOdds> next);
     void chart(const RECT& r,const OddsLine& line,COLORREF color,double grow=1,double beat=0);
+    void dashes(const RECT& r,const vector<std::pair<float,float>>& at,const vector<COLORREF>& shades);
     // Where the featured line was last drawn, to read it under the pointer.
     RECT plot{};int plotPoints=0;
     int pointAt(POINT p)const; // Which of its points, or -1.
@@ -283,6 +320,12 @@ private:
     wstring reading;     // The link of the story in the reader.
     ULONGLONG readUntil=0;
     POINT cursor{-1,-1};
+    // Text the local model wrote, so pointing at it can say so.
+    struct AiSpot {RECT box;bool translated;};
+    vector<AiSpot> aiSpots;
+    int aiSpotAt(POINT p)const;
+    void aiStarAt(int x,int y,int size)const;
+    void aiTag();
     HDC page=nullptr;HBITMAP bitmap=nullptr;HGDIOBJ old=nullptr;
     int width=0,height=0,scale=0;
     HFONT mono=nullptr,strong=nullptr,prose=nullptr,small=nullptr,title=nullptr,body=nullptr,huge=nullptr;

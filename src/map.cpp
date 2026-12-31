@@ -466,6 +466,27 @@ void pollutionRaster(MapLayer& map,const AirField& field,int w,int h,int halfWid
     float pitch=radius*1.7320508f,step=radius*1.5f;
     float miles=wallRange?float(wallRange)/halfHeight:AirField::span/(2.f*halfWidth);
     const PollutionMask mask(w,h,wallRange);
+    // Custom build: a small card in the usual look shows cells of upright
+    // dashes over the geography, more of them lit where the air is worse.
+    if(!wallRange && !map.outlines && !map.scope && map.palette==Skin::Default){
+        const int cell=std::max(24,w/13),tall=std::max(16,w/19),gap=std::max(4,cell/7),each=cell/gap;
+        for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+            const int inX=x%cell,inY=y%tall,i=inX/gap;
+            if(i>=each-1 || inX%gap>=std::max(1,gap/2) || inY>=tall-std::max(2,tall/5))continue;
+            const float u=(x-inX+cell*.5f)*scale-halfWidth,v=(y-inY+tall*.5f)*2*halfHeight/h-halfHeight;
+            const float aqi=std::min(500.f,field.sample(u*miles,-v*miles));
+            const bool lit=i<1+int(aqi*(each-2)/150);
+            const unsigned ink=aqi<=50?0x6ef2ba:aqi<=100?0xd9d36a:aqi<=150?0xf2b24c:aqi<=200?0xf0645a:aqi<=300?0xc850a0:0x96406e;
+            const unsigned a=unsigned((lit?.35f+std::min(1.f,aqi/150)*.5f:.12f)*256);
+            auto& pixel=map.pixels[size_t(y)*w+x];
+            const unsigned was=pixel>>24?pixel:0;
+            const unsigned r=(((was>>16)&255)*(256-a)+((ink>>16)&255)*a)>>8;
+            const unsigned g=(((was>>8)&255)*(256-a)+((ink>>8)&255)*a)>>8;
+            const unsigned b=((was&255)*(256-a)+(ink&255)*a)>>8;
+            pixel=0xff000000|r<<16|g<<8|b;
+        }
+        return;
+    }
     for(int y=0;y<h;++y)for(int x=0;x<w;++x){
         float u=(x+.5f)*scale-halfWidth,v=(y+.5f)*2*halfHeight/h-halfHeight;
         float opacity=wallRange?mask.opacity(u*miles,v*miles):1.f;

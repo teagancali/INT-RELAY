@@ -1,6 +1,7 @@
 #include "instruments.hpp"
 #include "reading-sources.hpp"
 #include "screensaver.hpp"
+#include "wire.hpp"
 #include "phosphor.hpp"
 #ifdef __APPLE__
 #include "quartz.hpp"
@@ -1336,12 +1337,18 @@ struct Painter {
         }
         polygon({{24,233},{83,233},{79,245},{24,245}},accent);
         label(config.tr(launch.urgent?L"CAUTION":L"LAUNCH"),28,239,52,10.3f,Color(24,10,4));
-        label(launch.provider,88,239,103,12.2f,accent);
-        label(launch.countdown,192,239,104,13.4f,accent,true,L"Consolas");
-        label(launch.description,24,253,launch.when.empty()?270:172,11.6f,accent);
+        flapLabel(9001,launch.provider,88,239,103,12.2f,accent);
+        // The clock ticks in place; the cards turn only for a new launch or state.
+        if(!launch.countdown.empty() && launch.countdown.find(L':')!=wstring::npos){
+            auto& r=surface.reveals[9002];
+            // A different launch turns over once; the same one just counts.
+            if(!r.since && surface.reveals[9003].text==launch.description){r.seen=true;r.text=launch.countdown;}
+        }
+        flapCells(9002,launch.countdown,192,239,104,13.4f,accent,true);
+        flapLabel(9003,launch.description,24,253,launch.when.empty()?270:172,11.6f,accent);
         label(launch.when,198,253,98,11.5f,secondary,true,L"Consolas");
-        label(launch.site,24,266,183,10.8f,secondary);
-        label(launch.status,207,266,89,10.6f,launch.urgent?red:mint,true,L"Consolas");
+        flapLabel(9004,launch.site,24,266,183,10.8f,secondary);
+        flapCells(9005,launch.status,207,266,89,10.6f,launch.urgent?red:mint,true);
         g.Restore(saved);
     }
     bool aprsNote(float x,float width){
@@ -1559,10 +1566,11 @@ bool Surface::grows(const Model& m,const Panel& panel){
     auto it=m.instruments.find(panel.focus);
     if(it==m.instruments.end() || it->second.offline)return false;
     const auto& v=it->second;
-    return v.kind!=Instrument::Numeric || !v.fields.empty() || !v.points.empty() || v.session || v.airField;
+    return v.kind!=Instrument::Numeric || !v.fields.empty() || !v.points.empty() || v.session || v.airField || v.bets;
 }
 void Surface::renderPanel(const Model& m,const Config& c,const Panel& panel,bool strip,float detail){
     motion.clear();readingLinks.clear();titles.clear();nextGlides.clear();
+    slewing=false; // Set again by whatever is still moving.
     collectLinks=true;scrollStart=m.songSince;
     if(!pixels)return;
     {

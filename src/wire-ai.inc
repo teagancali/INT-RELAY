@@ -308,7 +308,10 @@ void Wire::storyCard(const Config& c){
     at+=px(20);
     at=paragraph(title,item.story.title,x+pad,at,inner,at+head,bright)+px(8);
     if(asPublished){paragraph(small,source,x+pad,at,inner,at+asPublished-px(8),amber);at+=asPublished;}
-    if(written){text(strong,L"AI SUMMARY  \u00b7  CAN BE WRONG",x+pad,at,inner,px(16),amber);at+=px(18);}
+    if(written){
+        aiStarAt(x+pad,at+px(2),px(12));
+        text(strong,L"AI SUMMARY  \u00b7  CAN BE WRONG",x+pad+px(17),at,inner-px(17),px(16),amber);at+=px(18);
+    }
     paragraph(body,said,x+pad,at,inner,box.bottom-px(4),tone);
 }
 void Wire::nowPane(const RECT& all){
@@ -327,7 +330,9 @@ void Wire::nowPane(const RECT& all){
         paragraph(body,briefRetry>utc?L"The model did not answer. It will try again in a minute.":L"The model is reading the last 15 minutes\u2026",x,y,w,r.bottom,quiet);
         return;
     }
-    text(small,format(L"LAST 15 MINUTES  \u00b7  %d HEADLINES  \u00b7  %d NOTICES",briefHeadlines,briefNotices),x,y,w,px(15),quiet);
+    aiStarAt(x,y+px(1),px(12));
+    text(small,format(L"LAST 15 MINUTES  \u00b7  %d HEADLINES  \u00b7  %d NOTICES",briefHeadlines,briefNotices),x+px(17),y,w-px(17),px(15),quiet);
+    aiSpots.push_back({{r.left,y+px(19),r.right,r.bottom},false});
     y+=px(19);
     scrolls[Now]=std::clamp(scrolls[Now],0,depth[Now]);
     const int saved=SaveDC(page),from=y;
@@ -373,8 +378,11 @@ void Wire::analysisView(const RECT& all,const Config&){
     if(!aiOn){
         y=paragraph(body,L"AI is switched off or not installed. Flip the AI switch at the top, or open Settings and choose AI.",x,y,w,y+px(60),normal)+px(10);
     }else if(held!=explains.end() && !held->second.empty()){
-        text(strong,L"AI EXPLAINS",x,y,w,px(16),amber);y+=px(20);
+        aiStarAt(x,y+px(2),px(12));
+        text(strong,L"AI EXPLAINS",x+px(17),y,w-px(17),px(16),amber);y+=px(20);
+        const int from=y;
         y=paragraph(body,held->second,x,y,w,y+px(130),normal)+px(12);
+        aiSpots.push_back({{x,from,x+w,y-px(12)},false});
     }else if(working || explainWanted==item.story.link){
         text(prose,L"The model is reading the reports…",x,y,w,px(20),quiet);y+=px(32);
     }else if(held!=explains.end()){

@@ -36,7 +36,7 @@ template<typename... Args> wstring format(const wchar_t* pattern, Args... args) 
 
 enum Metric { Cpu, Ram, Disk, Rx, Tx, Gpu, Battery, Processes, Audio, Idle, Clock, Uptime, Weather, SystemInfo, Weekly, Aircraft, Satellites, LocalDate, Temperatures, Fans, Adapter, Marine, Count,
     Repeater, Broadcast, RadioWx, HF, Aprs, Towers, HamPass, SpaceWx, Quakes, Fires, Wildfires, Lightning, AirQuality, Radar, Volcano, Ocean, Tides, Alerts, Radiation, Iss, Moon, Sun, Planets, Asteroids, Meteors, TrainsSky, Daylight, Reentry, Voyager, Dsn, Juno, CrewStations, StarChart, Vram, GpuWatts, CpuWatts, DiskIO, Health, Latency, Connectivity, TopApps, Spectrum, BatteryLife, LocalAI, Ups, TotalQuakes, TotalPlanes, TotalSats, Outages, Cables, PowerGrid, Renewables, Water, Rail, Road, Snow, Pressure, Stations, Metar, Zulu, Julian, GpsWeek, Sidereal, Locator, Declination, Position, Antipode, WorldTime, EventLog, PcPower, EnergyUse, GenerationMix, GridCapacity, GridForecast, Plants, SolarPotential, FlightRestrictions, Parks, PollutionMap, Orbitals,
-    RoadCameras,Chokepoints,AirEmergency,Disasters,NaturalEvents,Economies,WorldNews,LocalNews,ConflictNews,CyberNews,Roads,GoogleNews, EndMetric,
+    RoadCameras,Chokepoints,AirEmergency,Disasters,NaturalEvents,Economies,WorldNews,LocalNews,ConflictNews,CyberNews,Roads,GoogleNews,Odds, EndMetric,
     // Non-sensor rows in Readings. Keep outside the sampled metric arrays.
     LaunchBar, MusicBar, MeterBar, GraphBar, ReadingEnd };
 constexpr unsigned bit(Metric m) { return m<Count?1u << m:0; }
@@ -182,6 +182,7 @@ inline constexpr Channel channels[]{
     {CyberNews,L"Cyber incidents",CyberNews,NewsGroup,L"Security RSS",900},
     {Roads,L"Roads",Roads,TrafficGroup,L"Natural Earth / OpenFreeMap",86400},
     {GoogleNews,L"Google News",GoogleNews,NewsGroup,L"Google News RSS",600},
+    {Odds,L"Prediction odds",Odds,InfrastructureGroup,L"Polymarket",300},
 };
 static_assert(std::size(channels)==EndMetric-Count-1);
 constexpr const Channel& channel(Metric id){return channels[int(id)-Count-1];}
@@ -519,6 +520,15 @@ struct Config : DisplayOptions {
     wstring wireOff; // Its feeds that are switched off, one address on each line.
     bool nightMode=false,nightAuto=false,nightRed=false;
     bool widgetOff=false; // No way into the widget but the switch in Settings.
+    // The Polymarket widget: whether it is out, and where it was left.
+    bool oddsWidget=false,oddsOnTop=false;
+    int oddsX=-32768,oddsY=-32768,oddsW=0,oddsH=0;
+    // The desktop widget, once dragged: its place (-32768 keeps to the
+    // corner), a tile size of its own (0 follows Settings), and the lock that
+    // lets clicks pass through it.
+    int widgetX=-32768,widgetY=-32768,widgetScale=0;
+    bool widgetLocked=false;
+    Tick wireSeen=0; // When the Newswire was last looked at.
     bool checkUpdates=true; // Look for a newer release when the app opens.
     wstring updateAsked; // The version already offered at launch. Settings still has it.
     wstring panelLayout; // Name of the layout last opened.
@@ -1050,7 +1060,9 @@ struct RadarFrame {
 };
 struct Strike {float miles,bearing;Tick utc;}; // Lightning near the viewer.
 struct Instrument {
-    enum Kind {Numeric,Chart,Map,Planetary,Lunar,Solar,World,Table,Equalizer,Precipitation,Dish,Jovian,StationTrack,StarDome,Mix,AirMap} kind=Numeric;
+    enum Kind {Numeric,Chart,Map,Planetary,Lunar,Solar,World,Table,Equalizer,Precipitation,Dish,Jovian,StationTrack,StarDome,Mix,AirMap,Bets} kind=Numeric;
+    // Polymarket questions with a week of prices each, for the odds panel.
+    std::shared_ptr<const vector<struct WireOdds>> bets;
     wstring headline,unit,caption,legend;
     vector<FieldValue> fields;
     vector<Contact> points,mapExtras;
@@ -1069,6 +1081,7 @@ struct Instrument {
     std::shared_ptr<const SessionLog> session;
     bool showZone=false;
     vector<double> trace,second;
+    vector<double> probes; // Latency, one for each ping; a negative one was lost.
     vector<RadarFrame> frames;
     // The loop rests on the newest picture before it starts over.
     bool still()const{return std::all_of(frames.begin(),frames.end(),[](const RadarFrame& f){return f.blank;});}
@@ -1403,6 +1416,12 @@ struct Surface {
     float aim=-1;
     Tick aimed=0;
     bool slewing=false;
+    float scrub=-1; // How far across the panel the pointer is, or -1 when away.
+    int heldQuestion=-1; // The odds question kept up while it is pointed at.
+    // The last words shown in places that animate when they change.
+    struct Reveal {wstring text,from;Tick since=0;bool seen=false;};
+    std::map<unsigned,Reveal> reveals;
+    bool idle=false; // Drawn for the screen saver.
     MapLayer airMap,satMap,seaMap;
     std::map<Metric,MapLayer> regionalMaps;
     std::shared_ptr<FullMapView> orbitalPanel;
@@ -1516,6 +1535,7 @@ struct Settings {
     int px(int x) const {return MulDiv(x,dpi,96);}
     void open(HWND parent,Config& settings,bool show=true,HWND dialogOwner=nullptr);
     void about(HWND parent,Config& settings);
+    void ai(HWND parent,Config& settings); // Opens at the AI section.
     void updateStatus(wstring text);
     void found(Report result,bool worldwide=true);
 };

@@ -1,3 +1,4 @@
+#include "assist.hpp"
 #include "instruments.hpp"
 #include "wire.hpp"
 #include "watch.hpp"
@@ -1691,6 +1692,33 @@ static int testObjectDetails(){
     return 0;
 }
 
+static int testAssist(){
+    using namespace hud::assist;
+    const auto j=biggestJump({.40,.41,.40,.55,.56,.52},4);
+    CHECK(j.from==2 && j.to==4 && j.change>.15);
+    CHECK(biggestJump({}).change==0 && biggestJump({.5}).change==0);
+    const auto words=keywords(L"Will Russia and Ukraine agree a ceasefire before 2027?");
+    CHECK(shared(words,L"Russia rejects ceasefire plan")==2 && shared(words,L"Markets rally")==0);
+    Config c;c.place={L"Tokyo",35.7,139.7};
+    const auto spots=watch::spots(c);
+    wstring problem;
+    auto rule=readWatch(L"tell me if military tankers show up near Taiwan",spots,problem);
+    CHECK(rule && rule->what==int(WatchWhat::Tankers) && rule->spot.name==L"Taipei" && rule->atLeast==1 && rule->miles==300);
+    rule=readWatch(L"more than 4 fighters within 150 miles of Seoul",spots,problem);
+    CHECK(rule && rule->what==int(WatchWhat::Combat) && rule->atLeast==5 && rule->miles==150);
+    rule=readWatch(L"alert me to news about semiconductors",spots,problem);
+    CHECK(rule && rule->what==int(WatchWhat::Headlines) && rule->word==L"semiconductors");
+    CHECK(!readWatch(L"tell me about cats",spots,problem) && !problem.empty());
+    CHECK(!readWatch(L"tankers near Narnia",spots,problem) && problem.find(L"where")!=wstring::npos);
+    rule=readWatchReply(L"tankers|Taiwan|200|3|",spots);
+    CHECK(rule && rule->spot.name==L"Taipei" && rule->miles==200 && rule->atLeast==3);
+    CHECK(!readWatchReply(L"nonsense",spots) && !readWatchReply(L"tankers|Narnia|1|1|",spots));
+    CHECK(plainKind(Aircraft,L"SHELL11",L"K35R").find(L"tanker")!=wstring::npos);
+    CHECK(plainKind(Satellites,L"STARLINK-1234",L"").find(L"Starlink")!=wstring::npos);
+    std::cout<<"AI helpers work without the model."<<std::endl;
+    return 0;
+}
+
 static int testReadingWindow(){
     MapWindow window;
     Config prefs;CHECK(!prefs.shuffle);
@@ -1914,6 +1942,15 @@ static int testOddsHover(){
     CHECK(wire.point(along) && !wire.point(along)); // Only a new moment redraws.
     wire.render(screen,1900,1000,96,c);
     CHECK(wire.featureRect.top==card.top);
+    // The chart runs the width of the card.
+    const RECT area=wire.chartArea();
+    CHECK(area.right-area.left>(card.right-card.left)*4/5);
+    // A drag along it reads each moment and opens nothing; a click still does.
+    const POINT start{area.left+10,area.top+10},beyond{area.right+400,area.top+10};
+    CHECK(wire.onChart(start) && wire.grab(start) && wire.holding() && wire.drag(beyond));
+    CHECK(wire.pointed()==wire.moments()-1); // Past the end reads the end.
+    CHECK(!wire.letGo() && !wire.holding());
+    CHECK(wire.grab(start) && wire.letGo());
     ReleaseDC(nullptr,screen);
     return 0;
 }
@@ -5019,6 +5056,7 @@ int main(int argc,char** argv){
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);
     CHECK(testReadingWindow()==0);
+    CHECK(testAssist()==0);
     CHECK(testObjectDetails()==0);
     CHECK(testMapComments()==0);
     std::cout<<"Manual zoom, selection, windowed layers and APRS comment cards passed."<<std::endl;

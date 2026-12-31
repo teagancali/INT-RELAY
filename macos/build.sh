@@ -51,7 +51,7 @@ cp src/third_party/picojson-LICENSE.txt src/third_party/maps/SeaRoute-LICENSE.tx
 # differently on Windows. macos/ has its own versions of those.
 sources=(src/third_party/astronomy/astronomy.c
     macos/{app,platform,metrics,media,text,win32-gdi,win32-user,updater}.mm
-    src/{ai,aircraft,cooling,cruises,data,desktop,dsn,energy,ephemeris,feeds,full-map,instruments,juno,language,launch,layers,layout,main,map,map-search,map-window,marine,receivers,render,restrictions,satellites,screensaver,settings,stations,watch,wire}.cpp)
+    src/{ai,aircraft,assist,cooling,cruises,data,desktop,dsn,energy,ephemeris,feeds,full-map,instruments,juno,language,launch,layers,layout,main,map,map-search,map-window,marine,odds-widget,receivers,render,restrictions,satellites,screensaver,settings,stations,watch,wire}.cpp)
 compile() {
     local source=$1 out="$OBJ/$(basename "$1").o"
     # Skip a file when nothing it reads has changed since the last build.

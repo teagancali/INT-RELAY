@@ -396,6 +396,12 @@ bool loadConfig(const wstring& path, Config& c){
     c.windowDisplay=str(obj,"windowDisplay");
     c.windowLeft=integer("windowLeft",0,-32768,32768);
     c.windowTop=integer("windowTop",0,-32768,32768);
+    flag("oddsWidget",c.oddsWidget);flag("oddsOnTop",c.oddsOnTop);
+    c.oddsX=integer("oddsX",-32768,-32768,32768);c.oddsY=integer("oddsY",-32768,-32768,32768);
+    c.oddsW=integer("oddsW",0,0,8000);c.oddsH=integer("oddsH",0,0,8000);
+    c.widgetX=integer("widgetX",-32768,-32768,32768);c.widgetY=integer("widgetY",-32768,-32768,32768);
+    c.widgetScale=integer("widgetScale",0,0,300);flag("widgetLocked",c.widgetLocked);
+    c.wireSeen=Tick(std::max(0.,num(obj,"wireSeen",0)));
     auto groups=unsigned(integer("windowGroups",0,0,0x1fff));
     c.windowGroups=0;
     for(int i=0;i<ModeCount;++i)if(groups&(1u<<sidebarBits[i]))c.windowGroups|=1u<<i;
@@ -487,7 +493,7 @@ bool loadConfig(const wstring& path, Config& c){
         // Older profiles may predate these feeds. The new Default preset should
         // only opt users in on first run or when they explicitly select it.
         for(auto id:{Quakes,Road,Lightning,Rail,Outages,Parks,Chokepoints,AirEmergency,
-                     Disasters,NaturalEvents,WorldNews,LocalNews,ConflictNews,CyberNews})c.enabled.reset(id);
+                     Disasters,NaturalEvents,WorldNews,LocalNews,ConflictNews,CyberNews,Odds})c.enabled.reset(id);
         // Older Traffic and Default presets gain the maps. Saved per-reading
         // flags below still take precedence over these initial values.
         bool traffic=c.mode==TrafficMode && (c.mask&(bit(Aircraft)|bit(Marine)));
@@ -603,6 +609,12 @@ bool saveConfig(const wstring& path,const Config& c){
     obj["panelDensity"]=Json(double(c.panelDensity));
     obj["windowMinutes"]=Json(double(c.windowMinutes));
     obj["windowDisplay"]=Json(utf8(c.windowDisplay));
+    obj["oddsWidget"]=Json(c.oddsWidget);obj["oddsOnTop"]=Json(c.oddsOnTop);
+    obj["oddsX"]=Json(double(c.oddsX));obj["oddsY"]=Json(double(c.oddsY));
+    obj["oddsW"]=Json(double(c.oddsW));obj["oddsH"]=Json(double(c.oddsH));
+    obj["widgetX"]=Json(double(c.widgetX));obj["widgetY"]=Json(double(c.widgetY));
+    obj["widgetScale"]=Json(double(c.widgetScale));obj["widgetLocked"]=Json(c.widgetLocked);
+    obj["wireSeen"]=Json(double(c.wireSeen));
     obj["windowLeft"]=Json(double(c.windowLeft));obj["windowTop"]=Json(double(c.windowTop));
     unsigned groups=0;
     for(int i=0;i<ModeCount;++i)if(c.windowGroups&(1u<<i))groups|=1u<<sidebarBits[i];
@@ -980,7 +992,9 @@ string downloadFeed(const wchar_t* host,const wstring& path){
     if(path==L"/feed/" || path==L"/news/local-news/feed/" || path==L"/local/rss2.0.xml" ||
        path==L"/news/local-news.rss")return download(host,path,false,nullptr,768*1024,true);
     const bool fire=!wcscmp(host,L"firms.modaps.eosdis.nasa.gov");
-    return download(host,path,false,nullptr,((fire || !wcscmp(host,L"api.weather.gov"))?16u:4u)*1024*1024);
+    // A page of Polymarket events with every date and name runs to megabytes.
+    const bool odds=!wcscmp(host,L"gamma-api.polymarket.com");
+    return download(host,path,false,nullptr,(odds?8u:(fire || !wcscmp(host,L"api.weather.gov"))?16u:4u)*1024*1024);
 }
 wstring fetchAddress(bool ipv6){
     return parseAddress(download(ipv6?L"api6.ipify.org":L"api.ipify.org",L"/"),ipv6);

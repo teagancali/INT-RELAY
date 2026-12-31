@@ -97,14 +97,15 @@
         if(!place.empty()){
             const float tag=std::min(textWidth(place,9.6f,face,FontStyleBold)+9,w-ageWidth-8);
             box(x,32,tag,12.5f,faded(accent,235));
-            label(place,x+4,38.6f,tag-7,9.6f,Color(8,14,20),false,face,true,false,FontStyleBold);
+            decodeLabel(unsigned(l.focus)*16,place,x+4,38.6f,tag-7,9.6f,Color(8,14,20),false,face,true,FontStyleBold);
         }
         label(age,x,38.6f,w-3,10,p.utc+1800>model.viewUtc?mint:ice,true,L"Bahnschrift");
         // The largest headline that fits, then as much of the summary as there is room for.
         const float room=88+moreY,most=p.brief.empty()?room:room*.68f;
         float size=std::min(17.f+moreY*.04f,20.f);
         while(size>11.6f && paragraph(p.name,x-2,47,w,most,size,FontStyleBold,hot,false)>most)size-=.6f;
-        const float used=std::min(most,paragraph(p.name,x-2,47,w,most,size,FontStyleBold,hot));
+        const bool arriving=decodeParagraph(unsigned(l.focus)*16+1,p.name,x-2,47,w,most,size,FontStyleBold,hot);
+        const float used=std::min(most,paragraph(p.name,x-2,47,w,most,size,FontStyleBold,hot,!arriving));
         if(!p.brief.empty() && room-used>14)paragraph(p.brief,x-2,49+used,w,room-used-3,10.4f,FontStyleRegular,Color(196,214,226));
         newsProgress(v,index,x,139+moreY,w-3,accent);
         label(p.sources.empty()?v.caption:p.sources.front().title,x,151+moreY,w-48,10.4f,accent,false,face,true);

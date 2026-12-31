@@ -3,14 +3,39 @@
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.8.8-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.9.0-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INTMON-0.8.8.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
+**Windows** (10 and 11): download `INTMON-0.9.0.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
 
-## Fixed in 0.8.8
+## New in 0.9.0
 
-- Newswire: the yellow countdown bar under the featured odds no longer flickers, and the next question shows as soon as it fills
+- Newswire: far more prediction odds. Seven subjects instead of three (conflict, politics, economy, tech, crypto, science, culture), each with its own tab, and the big card takes turns through up to six of the busiest from each
+- Newswire: the odds say when they were last updated, and say so in red when they stop arriving
+- Newswire: the big odds chart runs the width of the card, with a fill of short dashes, green where the chance rose and red where it fell. Drag along it to read any moment
+- Dashboard: new headlines decode into place, and the launch strip and space station passes turn over like a departure board
+- Dashboard: network latency is a heartbeat, one beat for each reply; a lost reply is a flat line
+- Dashboard: a turning globe while a panel loads for the first time
+- Screen saver: stars streak past behind the Voyager distances
+- Dashboard: a new "Prediction odds" panel. It takes turns through the busiest Polymarket questions, each with its week in green and red dashes, the high and low, and a countdown bar. Point across the chart to read any moment. Add it under Readings, next to National economies
+- The desktop widget can be dragged anywhere and resized: the corner sizes it, the right and bottom edges add columns and rows. Right-click it for the menu, double-click to open the app. "Lock widget" in the tray menu makes clicks pass through again
+- Newswire: "Why did it move?" under the odds chart finds headlines from around its sharpest move, and says so when there are none
+- Newswire: ASK answers a question from what is on the dashboard
+- Watch: say it in words ("tankers near Taiwan") and confirm the watch it fills in
+- Newswire: "While you were away" after an hour or more: new top stories, odds that swung, watches on alert
+- Map: "What is this?" on a plane, satellite or ship
+- All five work without the AI model; with it, the wording is its own and marked "AI, can be wrong". The app supplies the numbers
+- A new Polymarket widget for the desktop: drag it anywhere, pull its corner to any size, point across the chart to read the week, step or pause the questions, keep it on top if you like. Open it from the File menu or the tray
+- Dashboard: history graphs are filled with short upright dashes, the generation mix is a ring of them with the total in the middle, and small air pollution maps are drawn in them
+- A new logo in the same dashes: the dish sways and sends out rings, and the name rises into place when the window opens. It is also on the welcome screen, the About page and the app icon
+- A new AI switch at the top, with a pixel star and a track of dashes that fills as it turns on. It is there with or without the model: greyed out without it, and a click leads to Settings, AI
+- Newswire: a small purple star marks what the model wrote, and pointing at it says it can be wrong
+
+The new motion holds still with "Fade between readings" off, and in skins.
+
+## Fixed in 0.9.0
+
+- Mac: the countdown bar under the featured odds moves smoothly instead of once a second
 
 By Teagan Cali. Built on [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) 1.30.0 by Chris Toumanian. Free and open source under the MIT License.

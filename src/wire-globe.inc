@@ -51,6 +51,7 @@ std::shared_ptr<const SkyPicture> drawnWorld(size_t skin){
 }
 }
 bool Wire::spin(const Config& c){
+    if(card.open)return false; // A card is over the globe; turning would paint across it.
     if(!page || view!=GlobeView || IsRectEmpty(&globeArea))return false;
     if(!held && c.animate && turnedAt && globeColumn>=0){
         const double ahead=middle+std::min<unsigned long long>(GetTickCount64()-turnedAt,1000)*.003;
@@ -63,6 +64,7 @@ bool Wire::spin(const Config& c){
     return true;
 }
 bool Wire::grab(POINT p){
+    if(onChart(p)){held=scrubbing=true;dragged=false;grabbed=p;return true;}
     if(view!=GlobeView || globeSide<=0)return false;
     const double x=p.x-(globeArea.left+globeArea.right)*.5,y=p.y-(globeArea.top+globeArea.bottom)*.5;
     if(std::hypot(x,y)>globeSide*.5)return false;
@@ -70,6 +72,12 @@ bool Wire::grab(POINT p){
     return true;
 }
 bool Wire::drag(POINT p){
+    if(held && scrubbing){
+        dragged=dragged || std::abs(p.x-grabbed.x)>px(3) || std::abs(p.y-grabbed.y)>px(3);
+        // Past either end of the chart it reads that end.
+        p.x=std::clamp<LONG>(p.x,plot.left,plot.right-1);p.y=std::clamp<LONG>(p.y,plot.top,plot.bottom-1);
+        return point(p);
+    }
     if(!held || globeSide<=0 || (p.x==grabbed.x && p.y==grabbed.y))return false;
     // The point under the pointer follows it at the middle of the globe.
     const double perPixel=2./globeSide/turn;

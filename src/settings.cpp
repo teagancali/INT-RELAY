@@ -9,6 +9,7 @@
 #include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
+#include "dash-logo.hpp"
 #include <uxtheme.h>
 #include <future>
 
@@ -22,7 +23,7 @@ enum Control {
     GridWidth, GridHeight, WidthValue, HeightValue, HideStarlink, HideNorad, PublicIp, AirMap,
     GovernmentOnly, SatelliteMap, MarineMap, HideStationary, MarineCredit, ReadingList, ModePick,
     Priority, Sounds, ToggleReadings, UseUtc, ShuffleNow, SkinPick, FullMap, MapHighlights, WidgetMode, AlertsOnly,
-    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandInt, BrandMon
+    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord
 };
 static_assert(Clocks<CategoryFirst && AiText<MetricStart);
 // How the screen saver looks: the Dashboard, the map or the older wall.
@@ -275,8 +276,6 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         bool field=msg==WM_CTLCOLOREDIT||msg==WM_CTLCOLORLISTBOX;
         bool emphasis=msg==WM_CTLCOLORSTATIC && (GetDlgCtrlID(HWND(lp))==Selected || GetDlgCtrlID(HWND(lp))==LocationHeading);
         SetBkColor(dc,field?panel:bg);SetTextColor(dc,(field || emphasis)?fg:muted);
-        if(msg==WM_CTLCOLORSTATIC && GetDlgCtrlID(HWND(lp))==BrandInt)SetTextColor(dc,fg);
-        if(msg==WM_CTLCOLORSTATIC && GetDlgCtrlID(HWND(lp))==BrandMon)SetTextColor(dc,brandCyan);
         return LRESULT(field?s->input:s->background);
     }
     case WM_DRAWITEM:
@@ -391,6 +390,12 @@ void Settings::about(HWND parent,Config& settings){
     if(!window)return;
     tab=AboutPage;build();
     SetFocus(GetDlgItem(window,AboutTab));
+}
+void Settings::ai(HWND parent,Config& settings){
+    open(parent,settings);
+    if(!window)return;
+    tab=AiPage;build();
+    SetFocus(GetDlgItem(window,AiTab));
 }
 void Settings::scrollReadings(int position){
     if(!readingList || categoryOffsets.empty())return;
@@ -839,14 +844,7 @@ void Settings::build(){
 #endif
             SendMessageW(handle,WM_SETFONT,WPARAM(heading),0);
         };
-        {
-            // Two labels, so that the two halves of the name can differ.
-            SIZE half{};auto dc=GetDC(window);auto old=SelectObject(dc,heading);
-            GetTextExtentPoint32W(dc,L"INT",3,&half);SelectObject(dc,old);ReleaseDC(window,dc);
-            const int across=MulDiv(half.cx,100,std::max(1,px(100)));
-            SendMessageW(child(L"STATIC",BrandInt,L"INT",64,64,across,22,SS_NOPREFIX),WM_SETFONT,WPARAM(heading),0);
-            SendMessageW(child(L"STATIC",BrandMon,L"MON",64+across,64,90,22,SS_NOPREFIX),WM_SETFONT,WPARAM(heading),0);
-        }
+        child(L"STATIC",BrandWord,L"INTMON",64,61,170,24,SS_OWNERDRAW);
         text(L"Version " APP_VERSION,64,84,200);
         updates(280,70,160);
         text(L"Live public data on a map, a dashboard, a newswire and a screen saver.",20,122,420,40);
@@ -1085,8 +1083,8 @@ void Settings::action(int id,int code){
             // Let the combo finish handling the selection before destroying it.
             PostMessageW(window,refreshLanguage,0,0);
             break;
-        case Corner:cfg->corner=selected;break;
-        case Scale:display().scale=scales[selected];break;
+        case Corner:cfg->corner=selected;cfg->widgetX=cfg->widgetY=-32768;break;
+        case Scale:if(tab!=SaverPage)cfg->widgetScale=0;display().scale=scales[selected];break;
         case SwitchInterval:display().switchSeconds=switchIntervals[selected];break;
         case Radius:cfg->launchRadius=launchRadii[selected];break;
         case Margin:cfg->margin=selected*5;break;
@@ -1185,6 +1183,13 @@ void Settings::paintItem(const DRAWITEMSTRUCT& item){
     auto dc=item.hDC;auto r=item.rcItem;
     int id=item.CtlID;
     if(id==TabRule){fill(dc,r,RGB(65,67,73));return;}
+    if(id==BrandWord){
+        fill(dc,r,bg);
+        Gdiplus::Graphics g(dc);
+        const float high=float(r.bottom-r.top)*.78f;
+        logo::word(g,float(r.left),float(r.top)+(r.bottom-r.top-high)/2,high,0);
+        return;
+    }
     bool category=id>=CategoryFirst && id<CategoryFirst+categoryCount;
     bool headingRow=item.CtlType==ODT_STATIC && id>=HeadingFirst && id<=HeadingFirst+categoryCount;
     bool tabButton=id>=GeneralTab&&id<=AboutTab,active=tabButton&&id==GeneralTab+tab;

@@ -193,13 +193,14 @@ struct Welcome {
             DrawTextW(dc,s.c_str(),-1,&r,DT_WORDBREAK|DT_NOPREFIX);
         };
         if(!tour){
-            auto icon=HICON(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(100),IMAGE_ICON,px(56),px(56),LR_SHARED));
-            DrawIconEx(dc,px(32),px(26),icon,px(56),px(56),0,nullptr,DI_NORMAL);
-            const wchar_t greeting[]=L"Welcome to INT";
-            text(large,fg,greeting,104,26,444,34);
-            SIZE before{};GetTextExtentPoint32W(dc,greeting,int(wcslen(greeting)),&before);
-            text(large,brandCyan,L"MON",104+MulDiv(before.cx,100,std::max(1,px(100))),26,120,34);
-            text(ui,muted,L"Live public data on a map, a dashboard and a newswire.",104,60,444,24);
+            {
+                Gdiplus::Graphics g(dc);
+                logo::dish(g,float(px(28)),float(px(22)),float(px(62)),0);
+                const wchar_t greeting[]=L"Welcome to";
+                text(ui,muted,greeting,104,18,444,22);
+                logo::word(g,float(px(104)),float(px(36)),float(px(24)),0);
+            }
+            text(ui,muted,L"Live public data on a map, a dashboard and a newswire.",104,66,444,24);
             text(bold,fg,L"Where is your home base?",32,108,516,22);
             text(ui,muted,L"Weather, flights, ships, satellites and local news center on it. You can change it any time in Settings.",32,130,516,42);
             text(ui,fg,note,32,402,516,22);

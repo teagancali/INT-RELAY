@@ -1,3 +1,4 @@
+#include "assist.hpp"
 #include "map-window.hpp"
 #include "window-view.hpp"
 #include "panel-board.hpp"
@@ -13,6 +14,8 @@
 #include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
+#include "ai-star.hpp"
+#include "dash-logo.hpp"
 
 namespace hud {
 namespace {
@@ -667,6 +670,7 @@ void MapWindow::act(int id){
     if(id>=ReportLinkItem){
         if(pressedLink.rfind(L"retry:",0)==0)PostMessageW(host,mapEvent,RetryFeed,_wtoi(pressedLink.c_str()+6));
         else if(pressedLink.rfind(L"layer:",0)==0)spotlight(Metric(_wtoi(pressedLink.c_str()+6)));
+        else if(pressedLink.rfind(L"explain:",0)==0)explain(pressedLink.substr(8));
         else if(!pressedLink.empty())openReport(window,pressedLink);
         return;
     }
@@ -696,6 +700,8 @@ void MapWindow::act(int id){
     if(id==ChipLock){edit([](Config& c){c.panelsLocked=!c.panelsLocked;},true);return;}
     if(id==ChipNight){chipCommand(ToggleNight);return;}
     if(id==ChipAI){
+        if(!ai::installed()){popup(ChipAI);return;} // Offer the way to set it up.
+        aiFlippedAt=GetTickCount64();SetTimer(window,AiTimer,16,nullptr);
         const bool on=!prefs->aiEnabled;
         edit([on](Config& c){c.aiEnabled=on;},true);
         if(!on)ai::unload(); // Give the memory back at once.
@@ -858,6 +864,8 @@ void MapWindow::popup(int id){
         if(t->slot.w!=t->slot.unitW)add(PanelReset,L"Original size");
         if(!t->strip && t->panel.focus!=Count)add(PanelOff,L"Turn off");
         if(items.empty()){openMenu=0;return;}
+    }else if(id==ChipAI){
+        add(MapAiSettings,L"Set up the free AI model…");
     }else if(id==ChipMenu){
         if(readings){
             add(UpdateLayout,L"Update to what's on screen");
@@ -875,6 +883,7 @@ void MapWindow::popup(int id){
         }
         add(MapSettings,tr(L"&Settings…"),L"Ctrl+,");
         if(!prefs->widgetOff)add(MapWidget,tr(L"Widget mode"));
+        add(MapOddsWidget,L"Prediction odds widget",L"",prefs->oddsWidget);
         add(MapSaver,tr(L"Screensaver"));
         add(MapTour,L"Quick tour");
         add(MapAbout,tr(L"About INTMON"));
@@ -883,13 +892,13 @@ void MapWindow::popup(int id){
     }
     int left=id==ModeButton?mode.left:id==ViewButton?view.left:file.left;
     if(isChip(id))for(const auto& chip:chips)
-        if(chip.id==(readings?ChipFirst+menuChip:int(id==ChipCountries?ViewNational:ViewLocal)))left=chip.box.left;
+        if(chip.id==(id==ChipAI?int(ChipAI):readings?ChipFirst+menuChip:int(id==ChipCountries?ViewNational:ViewLocal)))left=chip.box.left;
     int y=top-px(5);
     if(id==PanelMenu){
         left=std::min<int>(menuAt.x,width-px(220));
         y=std::min<int>(menuAt.y,height-px(20)-int(items.size())*px(29));
     }
-    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces || id==ChipCountries?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
+    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces || id==ChipCountries || id==ChipAI?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
     InvalidateRect(window,nullptr,FALSE);
 }
 void MapWindow::dismiss(){
@@ -1307,6 +1316,45 @@ RECT MapWindow::logRect()const{
     int w=area.right-area.left,h=area.bottom-area.top;
     return {area.left+MulDiv(plot.left+r.left,w,image.width),area.top+MulDiv(plot.top+r.top,h,image.height),
             area.left+MulDiv(plot.left+r.right,w,image.width),area.top+MulDiv(plot.top+r.bottom,h,image.height)};
+}
+// "plane|name|type" from the report's "What is this?" row. The plain answer
+// shows at once; the model, if there is one, then words it more fully.
+void MapWindow::explain(const wstring& asked){
+    const size_t first=asked.find(L'|'),second=asked.find(L'|',first+1);
+    if(first==wstring::npos || second==wstring::npos)return;
+    const auto what=Metric(_wtoi(asked.c_str()));
+    const auto name=asked.substr(first+1,second-first-1),type=asked.substr(second+1);
+    manual.about=assist::plainKind(what,name,type);
+    manual.aboutByAi=manual.aboutPending=false;
+    if(prefs && prefs->aiEnabled && ai::installed() && !explainTask.valid()){
+        auto narrow=[](const wstring& s){
+            std::string out(size_t(s.size())*4+1,0);
+            const int n=WideCharToMultiByte(CP_UTF8,0,s.c_str(),int(s.size()),&out[0],int(out.size()),nullptr,nullptr);
+            out.resize(size_t(std::max(0,n)));return out;
+        };
+        try{
+            explainTask=ai::askLater("You explain an aircraft, satellite or ship shown on a tracking map, to a curious reader. In at "
+                "most two short plain sentences say what this kind of craft is and what it is used for. Do not state any numbers. "
+                "Do not guess where it is going or why. If you do not know it, repeat the plain description.",
+                "Name: "+narrow(name)+"\nType: "+narrow(type)+"\nPlain description: "+narrow(manual.about)+"\n",90);
+            manual.aboutPending=true;
+            SetTimer(window,ExplainTimer,200,nullptr);
+        }catch(...){}
+    }
+    PostMessageW(host,mapEvent,RedrawMap,0);
+}
+void MapWindow::tickExplain(){
+    if(explainTask.valid() && explainTask.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+    KillTimer(window,ExplainTimer);
+    if(!explainTask.valid())return;
+    std::string reply;
+    try{reply=explainTask.get();}catch(...){}
+    // Picking something else since asking drops the answer.
+    if(!manual.aboutPending)return;
+    manual.aboutPending=false;
+    const auto said=tidyReply(reply,0);
+    if(!said.empty()){manual.about=said;manual.aboutByAi=true;}
+    PostMessageW(host,mapEvent,RedrawMap,0);
 }
 void MapWindow::resizeParts(POINT p){
     if(sizing>=LogEdge && sizing<=LogCorner){
@@ -2207,6 +2255,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(wp==PanelTimer){animatePanels();return 0;}
+        if(wp==AiTimer){tickAi();return 0;}
+        if(wp==BrandTimer){tickBrand();return 0;}
         if(wp==AccentTimer){
             if(!readings || !board || IsIconic(window) || !board->animated()){KillTimer(window,AccentTimer);return 0;}
             board->tickAccents();showPanels();
@@ -2216,6 +2266,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         if(wp==GlideTimer){tickGlide();return 0;}
         if(wp==ZoomTimer){tickZoom();return 0;}
         if(wp==WireTimer){tickWire();return 0;}
+        if(wp==ExplainTimer){tickExplain();return 0;}
         if(wp==ClockTimer){tickClock();return 0;}
         if(wp==StripTimer){tickStrips();return 0;}
         if(wp==ReplayTimer){tickReplay();return 0;}
@@ -2359,9 +2410,10 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(caption){RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);}
         }
         if(news && wire->holding()){
-            // The strip timer repaints while it spins; a still globe needs a draw.
-            if(wire->drag({pt.x-area.left,pt.y-area.top}) && !prefs->animate)drawSoon();
-            SetCursor(LoadCursorW(nullptr,IDC_SIZEALL));
+            // A still globe needs a draw, and so does another moment on a chart.
+            const bool chart=wire->reading_chart();
+            if(wire->drag({pt.x-area.left,pt.y-area.top}) && (chart || !prefs->animate))drawSoon();
+            SetCursor(LoadCursorW(nullptr,chart?IDC_HAND:IDC_SIZEALL));
             return 0;
         }
         if(news){
@@ -2430,7 +2482,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(naming!=NotNaming)endNaming(false);
             pressed=-1;
             // A press on the globe, away from its buttons, takes hold of it.
-            if(!wire->hot() && wire->grab({pt.x-area.left,pt.y-area.top}))SetCapture(window);
+            const POINT local{pt.x-area.left,pt.y-area.top};
+            if((wire->onChart(local) || !wire->hot()) && wire->grab(local))SetCapture(window);
             return 0;
         }
         pressed=hit(pt);
@@ -2480,7 +2533,10 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(std::exchange(wirePressed,false)){
-            if(wire->holding()){wire->letGo();ReleaseCapture();return 0;}
+            if(wire->holding()){
+                const bool tap=wire->letGo();ReleaseCapture();
+                if(!tap)return 0;
+            }
             if(!news || !PtInRect(&area,pt))return 0;
             wstring address;
             const bool redraw=wire->press({pt.x-area.left,pt.y-area.top},address);
@@ -2491,6 +2547,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(asked==Wire::DrawArea)startDrawing(true);
             if(asked==Wire::CloseGlobe)act(MapPage);
             if(asked==Wire::AddSearchPlace)beginNaming(NewTrend,{},L"Country or US state, then press Enter");
+            if(asked==Wire::AskQuestion)beginNaming(NewQuestion,{},L"Ask about the dashboard, then Enter");
+            if(asked==Wire::AskWatch)beginNaming(NewWatch,{},L"e.g. tankers near Taiwan, then Enter");
             if(!address.empty())openReport(window,address);
             return 0;
         }

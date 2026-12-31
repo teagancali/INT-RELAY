@@ -8,6 +8,7 @@
         g.FillPath(&brush,&path);
     }
 #include "relay-motion.inc"
+#include "relay-fx.inc"
 #include "relay-weather.inc"
 #include "relay-news.inc"
 #include "relay-traffic.inc"
@@ -75,7 +76,6 @@
 
         // Glide to a new target. The link lights up once the dish is on it.
         float aim=float(a.elevation);
-        surface.slewing=false;
         if(accents()){
             const Tick now=GetTickCount64();
             if(surface.aim<0)surface.aim=aim;
@@ -165,7 +165,7 @@
         label(format(L"%02u/%02u",unsigned(index+1),unsigned(v.links.size())),x0,y,column,10.f,ice,true,mono);
         if(!a.band.empty())label(a.band+L"-BAND",x0,y,column-32,9.6f,ice,false,face,true);
         y+=15*f;
-        label(known?wstring(known->name):a.craft,x0,y,column,std::min(17*f,column*.2f),hot,false,face,true);
+        decodeLabel(unsigned(l.focus)*16+2,known?wstring(known->name):a.craft,x0,y,column,std::min(17*f,column*.2f),hot,false,face,true);
         y+=13*f;
         label(known?wstring(known->where):a.craft,x0,y,column,9.6f*std::min(f,1.25f),ice,false,face,true);
         y+=9*f;

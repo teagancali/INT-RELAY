@@ -66,17 +66,47 @@ vector<WireOdds> readOdds(const string& text,int group){
     }
     return out;
 }
-vector<WireOdds> fetchOdds(){
+vector<WireOdds> fetchOdds(string (*get)(const wchar_t*,const wstring&)){
+    if(!get)get=downloadFeed;
     vector<WireOdds> out;
-    const std::pair<const wchar_t*,int> tags[]{{L"geopolitics",WireOdds::War},{L"politics",WireOdds::Politics},{L"economy",WireOdds::Economy}};
+    const std::pair<const wchar_t*,int> tags[]{{L"geopolitics",WireOdds::War},{L"politics",WireOdds::Politics},{L"economy",WireOdds::Economy},
+        {L"tech",WireOdds::Tech},{L"crypto",WireOdds::Crypto},{L"science",WireOdds::Science},{L"pop-culture",WireOdds::Culture}};
     for(auto [tag,group]:tags){
-        const auto path=wstring(L"/events?limit=30&active=true&closed=false&order=volume24hr&ascending=false&tag_slug=")+tag;
-        for(auto& o:readOdds(downloadFeed(L"gamma-api.polymarket.com",path),group)){
-            auto same=std::find_if(out.begin(),out.end(),[&](const WireOdds& x){return x.link==o.link;});
-            if(same==out.end())out.push_back(std::move(o));else same->groups|=group;
-        }
+        const auto path=wstring(L"/events?limit=20&active=true&closed=false&order=volume24hr&ascending=false&tag_slug=")+tag;
+        // One subject failing leaves the others.
+        try{
+            for(auto& o:readOdds(get(L"gamma-api.polymarket.com",path),group)){
+                auto same=std::find_if(out.begin(),out.end(),[&](const WireOdds& x){return x.link==o.link;});
+                if(same==out.end())out.push_back(std::move(o));else same->groups|=group;
+            }
+        }catch(...){}
     }
     std::stable_sort(out.begin(),out.end(),[](const WireOdds& a,const WireOdds& b){return a.volume>b.volume;});
+    return out;
+}
+vector<int> oddsTurns(const vector<WireOdds>& odds,const vector<int>& list,int each){
+    vector<int> out;
+    std::set<int> used;
+    // A settled question has nothing left to show.
+    auto open=[&](int i){const double c=odds[i].best().chance;return c>=.03 && c<=.97;};
+    for(int round=0;round<each;++round)for(int g=0;g<WireOdds::groupCount;++g)
+        for(int i:list)if((odds[i].groups&(1<<g)) && open(i) && used.insert(i).second){out.push_back(i);break;}
+    return out;
+}
+vector<WireOdds> fetchOddsBoard(string (*get)(const wchar_t*,const wstring&),int each){
+    if(!get)get=downloadFeed;
+    const auto all=fetchOdds(get);
+    vector<int> list;for(int i=0;i<int(all.size());++i)list.push_back(i);
+    vector<WireOdds> out;
+    for(int i:oddsTurns(all,list,each)){
+        auto o=all[size_t(i)];
+        const auto token=o.best().token;
+        // One chart failing leaves the question without it.
+        if(!token.empty())try{
+            o.line=readOddsLine(get(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
+        }catch(...){}
+        out.push_back(std::move(o));
+    }
     return out;
 }
 OddsLine readOddsLine(const string& text){

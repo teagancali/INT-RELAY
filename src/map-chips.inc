@@ -18,7 +18,7 @@ void MapWindow::layoutChips(){
         SIZE size{};
         GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
         int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph || id==ViewLocal || id==ViewNational?38:22);
-        if(id==ChipAI)w+=px(32); // Its switch.
+        if(id==ChipAI)w+=px(64); // Its star and switch.
         if(x+w>end)return false;
         next.push_back({id,{x,px(5),x+w,top-px(5)},title,glyph,active,changed});
         x+=w+px(4);
@@ -40,10 +40,12 @@ void MapWindow::layoutChips(){
         x+=px(8);
         add(ChipReplay,L"Replay",L"\ue81c",manual.replayAt!=0);
     }
-    if(ai::installed())add(ChipAI,L"AI",L"",false,prefs->aiEnabled);
+    // Always there, greyed until the model is, so people know it exists.
+    add(ChipAI,L"AI",L"",false,ai::installed() && prefs->aiEnabled);
     add(ChipNight,L"Night",L"\ue708",night);
     add(ChipFull,L"Full view",L"\ue740");
     SelectObject(dc,old);ReleaseDC(window,dc);
+    if(ai::installed() && prefs->aiEnabled)SetTimer(window,AiTimer,140,nullptr); // The twinkle.
     bool same=next.size()==chips.size();
     for(size_t i=0;same && i<next.size();++i)
         same=next[i].id==chips[i].id && next[i].title==chips[i].title && next[i].active==chips[i].active &&
@@ -52,62 +54,88 @@ void MapWindow::layoutChips(){
     chips=std::move(next);
     RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
 }
-// A small dish and the name in the middle of the title bar, wherever the
-// chips leave room. Same shape as src/tools/make-icon.ps1.
+// The dish and the name, in dashes, in the middle of the title bar wherever the
+// chips leave room.
 void MapWindow::drawBrand(HDC dc){
-    const wchar_t name[]=L"INTMON";
-    auto old=SelectObject(dc,normal);
-    int spacing=SetTextCharacterExtra(dc,px(2));
-    SIZE size{};GetTextExtentPoint32W(dc,name,6,&size);
-    const int mark=px(17),gap=px(8),w=mark+gap+size.cx;
-    int x=(width-w)/2,used=view.right;
+    const float mark=float(px(28)),high=float(px(16)),gap=float(px(8));
+    const int w=int(mark+gap+logo::wordWidth(high))+1;
+    const int x=(width-w)/2;
+    int used=view.right;
     for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
-    if(naming==NotNaming && x>=used+px(24) && x+w<=(raised?raised:titleRight())-px(24)){
-        {
-            using namespace Gdiplus;
-            Graphics g(dc);
-            g.SetSmoothingMode(SmoothingModeAntiAlias);
-            const float k=mark/22.f;
-            g.TranslateTransform(x-3*k,(top-mark)*.5f-.5f*k);g.ScaleTransform(k,k);
-            SolidBrush body(Color(236,240,243));
-            GraphicsPath bowl;bowl.AddArc(3.5f,5.f,14.f,14.f,45.f,180.f);bowl.CloseFigure();
-            g.FillPath(&body,&bowl);
-            PointF stand[]={{8.6f,15.f},{11.6f,16.5f},{14.f,22.4f},{5.4f,22.4f}};
-            g.FillPolygon(&body,stand,4);
-            Pen arm(Color(236,240,243),1.6f);g.DrawLine(&arm,10.5f,12.f,14.6f,7.9f);
-            g.FillEllipse(&body,12.9f,6.2f,3.4f,3.4f);
-            Pen wave(Color(86,210,245),1.9f);wave.SetStartCap(LineCapRound);wave.SetEndCap(LineCapRound);
-            for(float r:{4.4f,7.8f})g.DrawArc(&wave,14.6f-r,7.9f-r,2*r,2*r,280.f,70.f);
-        }
-        SIZE first{};GetTextExtentPoint32W(dc,name,3,&first);
-        label(dc,normal,L"INT",{x+mark+gap,0,x+w+px(4),top},ink);
-        label(dc,normal,L"MON",{x+mark+gap+first.cx,0,x+w+px(4),top},brandCyan);
-    }
-    SetTextCharacterExtra(dc,spacing);SelectObject(dc,old);
+    brandBox={};
+    if(naming!=NotNaming || x<used+px(24) || x+w>(raised?raised:titleRight())-px(24))return;
+    brandBox={x-px(2),0,x+w+px(10),top};
+    const auto now=GetTickCount64();
+    if(!brandShownAt)brandShownAt=now;
+    const bool moving=prefs && prefs->animate;
+    const float rise=moving?std::min(1.f,float(now-brandShownAt)/1400):1;
+    Gdiplus::Graphics g(dc);
+    logo::dish(g,float(x),float((top-int(mark))/2),mark,moving?now:0,rise);
+    logo::word(g,x+mark+gap,float((top-int(high))/2+px(1)),high,moving?now:0,rise);
+    if(moving)SetTimer(window,BrandTimer,rise<1?30:80,nullptr);
 }
-// Two sparkles, the name and a switch: lit while the model may run.
+void MapWindow::tickBrand(){
+    if(!prefs || !prefs->animate || IsIconic(window) || !IsWindowVisible(window) || IsRectEmpty(&brandBox)){
+        KillTimer(window,BrandTimer);return;
+    }
+    InvalidateRect(window,&brandBox,FALSE);
+}
+// A pixel star, the name and a track of short dashes that fills when the model
+// may run, in the same hand as the odds chart.
 void MapWindow::drawAiChip(HDC dc,const Chip& chip,bool hot){
-    const bool on=chip.changed;
+    const bool here=ai::installed(),on=chip.changed;
     const RECT& r=chip.box;
     const int cy=(r.top+r.bottom)/2;
+    const auto now=GetTickCount64();
+    const float spent=aiFlippedAt?std::min(1.f,float(now-aiFlippedAt)/float(aiFlipTime)):1.f;
+    const float eased=spent<.5f?2*spent*spent:1-2*(1-spent)*(1-spent);
+    const float k=on?eased:here && spent<1?1-eased:0;
+    const float a=float(r.left+px(47)),b=float(r.right-px(6));
     {
         using namespace Gdiplus;
         Graphics g(dc);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        SolidBrush brush(on?Color(255,176,142,255):Color(255,118,115,122));
-        auto star=[&](float x,float y,float size){
-            const float in=size*.26f;
-            PointF points[]={{x,y-size},{x+in,y-in},{x+size,y},{x+in,y+in},{x,y+size},{x-in,y+in},{x-size,y},{x-in,y-in}};
-            g.FillPolygon(&brush,points,8);
-        };
-        star(float(r.left+px(12)),float(cy+px(1)),float(px(7)));
-        star(float(r.left+px(20)),float(cy-px(6)),float(px(3)));
+        aiStar(g,float(r.left+px(4)),float(cy-px(10)),float(px(20)),here && k>.5f,on && spent>=1?now:0);
+        const float pitch=float(std::max(2,px(3))),dash=float(std::max(1,px(1))),row=float(std::max(3,px(4))),high=row*4;
+        const int columns=int((b-a)/pitch);
+        for(int i=0;i<columns;++i)for(int j=0;j<4;++j){
+            const float at=float(i)/columns;
+            const bool lit=at<k,front=spent<1 && here && std::abs(at-k)<.16f;
+            unsigned v=unsigned(i+(lit?int(now/150):0))*2654435761u^unsigned(j)*2246822519u;v^=v>>13;v*=0x2c1b3c6du;v>>=24;
+            Color ink=lit?(v>238?Color(255,228,212,255):Color(255-j*48,185,140,255)):
+                          !here?Color(90,110,113,122):Color(hot?200:140,120,124,134);
+            const float jump=front?float(int((v+now/40*37)%7)-3)*.8f:0;
+            SolidBrush brush(ink);g.FillRectangle(&brush,a+i*pitch,cy-high/2+j*row+jump,dash,row-std::max(1.f,row*.25f));
+        }
+        // The knob is a block of pixels of its own.
+        const float cell=float(std::max(2,px(3))),wide=cell*3,knob=a+(b-a-wide)*k;
+        SolidBrush back(Color(255,0,0,0)),face(!here?Color(255,100,103,112):k>.5f?Color(255,228,212,255):Color(255,201,204,210));
+        g.FillRectangle(&back,knob-1,cy-high/2-2,wide+2,high+4);
+        for(int i=0;i<3;++i)for(int j=0;j<6;++j)
+            g.FillRectangle(&face,knob+i*cell,cy-cell*3+j*cell,cell-1,cell-1);
+        // A spray of fine pixels as it turns.
+        if(spent<1 && here){
+            const float swell=std::sin(spent*3.14159f);
+            for(unsigned i=0;i<70;++i){
+                unsigned v=i*2654435761u;v^=v>>13;v*=0x2c1b3c6du;v^=v>>16;
+                const float out=(4+float(v%1000)/1000*px(22))*swell,turn=float((v>>10)%628)/100;
+                const float size=float(std::max(1,px(1)))+((v>>20)&1);
+                SolidBrush speck(Color(BYTE(230*swell),(v&64)?228:185,(v&64)?212:140,255));
+                g.FillRectangle(&speck,knob+wide/2+std::cos(turn)*out*1.6f,cy+std::sin(turn)*out*.6f,size,size);
+            }
+        }
     }
-    label(dc,normal,L"AI",{r.left+px(25),r.top,r.left+px(46),r.bottom},on||hot?ink:muted);
-    const int a=r.right-px(32),b=r.right-px(6),h=px(7),k=h-px(2);
-    pill(dc,{a,cy-h,b,cy+h},h,on?RGB(132,96,230):hot?RGB(104,101,108):RGB(77,75,80));
-    const int cx=on?b-h:a+h;
-    pill(dc,{cx-k,cy-k,cx+k,cy+k},k,RGB(236,234,240));
+    label(dc,normal,L"AI",{r.left+px(27),r.top,r.left+px(45),r.bottom},!here?RGB(100,103,112):on||hot?ink:muted);
+}
+// The switch animates while it turns, and its star twinkles while it is on.
+void MapWindow::tickAi(){
+    const bool turning=aiFlippedAt && GetTickCount64()-aiFlippedAt<aiFlipTime+40;
+    for(const auto& chip:chips)if(chip.id==ChipAI && !IsIconic(window)){
+        if(!turning && !chip.changed)break;
+        RECT r=chip.box;InflateRect(&r,px(20),0);InvalidateRect(window,&r,FALSE);
+        SetTimer(window,AiTimer,turning?16:140,nullptr);
+        return;
+    }
+    KillTimer(window,AiTimer);
 }
 // What the switch does and what it costs. Memory was measured with the model loaded.
 void MapWindow::drawAiTip(HDC dc){
@@ -115,6 +143,18 @@ void MapWindow::drawAiTip(HDC dc){
     const Chip* chip=nullptr;
     for(const auto& c:chips)if(c.id==ChipAI)chip=&c;
     if(!chip)return;
+    if(!ai::installed()){
+        const int w=px(300),pad=px(12);
+        const int x=std::max<int>(px(8),std::min<int>(chip->box.left,width-w-px(8)));
+        RECT box{x,top+px(2),x+w,top+px(84)};
+        pill(dc,box,px(9),RGB(96,82,140));InflateRect(&box,-1,-1);pill(dc,box,px(8),RGB(26,24,32));
+        auto old=SelectObject(dc,normal);
+        label(dc,bold,L"AI is optional",{x+pad,box.top+px(8),x+w-pad,box.top+px(26)},RGB(186,160,255));
+        label(dc,normal,L"It needs the free model on this computer.",{x+pad,box.top+px(30),x+w-pad,box.top+px(48)},ink);
+        label(dc,normal,L"Click to set it up in Settings \u2192 AI.",{x+pad,box.top+px(52),x+w-pad,box.top+px(70)},muted);
+        SelectObject(dc,old);
+        return;
+    }
     const double disk=ai::status().disk/(1024.*1024.*1024.);
     const std::pair<const wchar_t*,wstring> parts[]{
         {L"ON",L"Writes the story summaries, explanations and the Right now box, all on this computer. Holds about 4\u20136 GB of memory and works in bursts of a few seconds. Memory is let go 2 minutes after it last ran. Nothing runs while the window is hidden."},
@@ -358,6 +398,7 @@ void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint
     naming=what;notice.clear();
     int left=view.right+px(24);
     SendMessageW(nameBox,WM_SETFONT,WPARAM(normal),FALSE);
+    SendMessageW(nameBox,EM_SETLIMITTEXT,what==NewQuestion||what==NewWatch?199:40,0);
     SetWindowTextW(nameBox,value.c_str());
     SendMessageW(nameBox,EM_SETCUEBANNER,TRUE,LPARAM(hint));
     SetWindowPos(nameBox,HWND_TOP,left,px(9),std::max(px(60),std::min(px(250),titleRight()-px(32)-left)),top-px(17),SWP_SHOWWINDOW);
@@ -368,8 +409,8 @@ void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint
 void MapWindow::endNaming(bool accept){
     if(naming==NotNaming)return;
     const auto what=std::exchange(naming,NotNaming);
-    wchar_t text[64]{};
-    GetWindowTextW(nameBox,text,64);
+    wchar_t text[200]{};
+    GetWindowTextW(nameBox,text,what==NewQuestion||what==NewWatch?200:64);
     ShowWindow(nameBox,SW_HIDE);
     if(GetFocus()==nameBox)SetFocus(window);
     RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
@@ -395,6 +436,13 @@ void MapWindow::endNaming(bool accept){
     }
     if(!accept || name.empty())return;
     if(what==NewCountry){pickCountry(name);layoutChips();return;}
+    if(what==NewQuestion || what==NewWatch){
+        if(wire){
+            if(what==NewQuestion)wire->question(name);else wire->watchSentence(name,*prefs);
+            if(news)drawWire();
+        }
+        return;
+    }
     if(what==NewTrend){
         const auto code=trendCode(name);
         if(code.empty())notice=L"No country or US state called "+name;
