@@ -3,13 +3,19 @@
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.8.5-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.8.6-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INTMON-0.8.5.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
+**Windows** (10 and 11): download `INTMON-0.8.6.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
 
-## Fixed in 0.8.5
+## Fixed in 0.8.6
+
+- Local news has Dallas outlets: FOX 4, WFAA, NBC 5, CBS News Texas and Dallas Express
+- Dashboard: Local news no longer disappears when your home base has no local feed; it searches for your town instead
+- Map: GPS jamming no longer draws green boxes where GPS is working
+
+## What changed in 0.8.5
 
 - Satellite pictures: a day that cannot be loaded now says so and is tried again after two minutes
 - Satellite pictures are smoother and finer on close views
