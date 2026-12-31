@@ -457,13 +457,13 @@ bool available(){
 }
 wstring currentVersion(){return label(current());}
 
-wstring newer(){
-    if(!available())return {};
+std::optional<wstring> newer(){
+    if(!available())return wstring();
     try{
         Progress quiet;
         auto release=latest(quiet);
-        return release.version>current()?label(release.version):L"";
-    }catch(...){return {};} // Offline is not worth a message at launch.
+        return release.version>current()?label(release.version):wstring();
+    }catch(...){return std::nullopt;} // Offline is not worth a message at launch.
 }
 void show(HWND owner,HWND host,const Config& c,bool atLaunch){
     if(!available() || pending)return;

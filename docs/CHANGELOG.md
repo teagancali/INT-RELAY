@@ -4,6 +4,21 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.8.7 (2026-12-30)
+
+**New**
+
+- Newswire: point at the big prediction odds chart to read the chance at that moment and how long ago it was. The card holds still while you do
+- Newswire: the odds chart names the week's high and low
+
+**Fixed**
+
+- Newswire: the odds chart of a question less than a week old no longer says it starts 7 days ago
+- Map: in World view, scrolling out no longer jumps inwards, and scrolling in goes to the place under the pointer
+- Map: the zoom preview no longer bends the flat world map into a globe
+- Map: the animation between Local, National and World uses more of the processor's cores
+- Updates: opening the window of an app that was already running now looks for a new version, and a check that could not reach GitHub is tried again in five minutes instead of a day
+
 ## 0.8.6 (2026-12-30)
 
 **New**

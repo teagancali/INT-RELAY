@@ -769,9 +769,22 @@ wstring percent(double v){return v<.01?wstring(L"<1%"):v>.99?wstring(L">99%"):fo
 wstring points(double v){const int n=int(std::round(v*100));return n?format(n>0?L"▲%d":L"▼%d",std::abs(n)):wstring(L"·");}
 COLORREF moved(double v){const int n=int(std::round(v*100));return n>0?green:n<0?red:faint;}
 wstring dollars(double v){return v>=1e6?format(L"$%.1fM",v/1e6):v>=1e3?format(L"$%.0fK",v/1e3):format(L"$%.0f",v);}
+wstring ago(Tick seconds){
+    if(seconds<3600)return L"NOW";
+    const int hours=int((seconds+1800)/3600);
+    if(hours<48)return format(L"%d H AGO",hours);
+    const int halves=int(std::round(hours/12.));
+    return format(halves%2?L"%d½ DAYS AGO":L"%d DAYS AGO",halves/2);
+}
 }
 // A filled line with its own scale, for the last seven days.
-void Wire::chart(const RECT& r,const vector<double>& line,COLORREF color,double grow,double beat)const{
+int Wire::pointAt(POINT p)const{
+    if(plotPoints<2 || !PtInRect(&plot,p))return -1;
+    const int w=plot.right-plot.left-px(4);
+    return std::clamp(int(std::round(double(p.x-plot.left)*(plotPoints-1)/w)),0,plotPoints-1);
+}
+void Wire::chart(const RECT& r,const OddsLine& week,COLORREF color,double grow,double beat){
+    const auto& line=week.price;
     auto [lo,hi]=std::minmax_element(line.begin(),line.end());
     double low=std::max(0.,std::floor((*lo-.01)*20)/20),high=std::min(1.,std::ceil((*hi+.01)*20)/20);
     const int side=px(34),w=r.right-r.left-side,h=r.bottom-r.top,n=int(line.size());
@@ -781,6 +794,7 @@ void Wire::chart(const RECT& r,const vector<double>& line,COLORREF color,double 
         fill({r.left,y,r.left+w,y+1},RGB(28,30,33));
         text(small,format(L"%.0f%%",100*(high-(high-low)*i/2)),r.left+w,std::clamp<int>(y-px(7),r.top-px(2),r.bottom-px(12)),side,px(14),faint,DT_RIGHT);
     }
+    plot={r.left,r.top,r.left+w,r.bottom};plotPoints=n;
     for(int i=1;i<7;++i)fill({r.left+w*i/7,r.top,r.left+w*i/7+1,r.bottom},RGB(18,20,22));
     vector<Gdiplus::PointF> at;
     for(int i=0;i<n;++i)at.push_back({float(r.left+double(w-px(4))*i/(n-1)),float(r.top+(h-1)*(high-line[i])/(high-low))});
@@ -802,12 +816,56 @@ void Wire::chart(const RECT& r,const vector<double>& line,COLORREF color,double 
     Gdiplus::Pen ring(Gdiplus::Color(BYTE(150*(1-beat)),R,G,B),float(px(1)));
     if(beat>0)g.DrawEllipse(&ring,at.back().X-wave,at.back().Y-wave,2*wave,2*wave);
     g.FillEllipse(&halo,at.back().X-a,at.back().Y-a,2*a,2*a);g.FillEllipse(&dot,at.back().X-b,at.back().Y-b,2*b,2*b);
+    if(grow<1)return;
+    // The highest and lowest of the week, named where they happened.
+    const auto ends=std::minmax_element(line.begin(),line.end());
+    if(*ends.second>*ends.first && w>=px(150) && h>=px(60)){
+        auto mark=[&](const wchar_t* name,int i,bool above,const RECT* avoid){
+            const int x=int(at[i].X),y=int(at[i].Y),dot=px(3);
+            const wstring label=name+percent(line[i]);
+            SIZE size{};SelectObject(page,small);GetTextExtentPoint32W(page,label.c_str(),int(label.size()),&size);
+            const int wide=size.cx+px(2),tall=px(13);
+            int left=std::clamp<int>(x-wide/2,r.left,r.left+w-wide),top=y-tall-px(4);
+            if(!above){
+                top=y+px(4);
+                // No room underneath: beside the point instead.
+                if(top+tall>r.bottom){top=y-tall/2;left=x+px(8)+wide>r.left+w?x-px(8)-wide:x+px(8);}
+            }
+            RECT box{left,top,left+wide,top+tall},both{};
+            Gdiplus::Pen edge(Gdiplus::Color(236,238,240),float(px(1)));
+            Gdiplus::SolidBrush hole(Gdiplus::Color(11,12,14));
+            g.FillEllipse(&hole,at[i].X-dot,at[i].Y-dot,float(2*dot),float(2*dot));
+            g.DrawEllipse(&edge,at[i].X-dot,at[i].Y-dot,float(2*dot),float(2*dot));
+            g.Flush();
+            if(!avoid || !IntersectRect(&both,&box,avoid))text(small,label,left,top,wide,tall,bright,DT_CENTER);
+            return box;
+        };
+        const RECT high=mark(L"HIGH ",int(ends.second-line.begin()),true,nullptr);
+        mark(L"LOW ",int(ends.first-line.begin()),false,&high);
+    }
+    // And whichever moment the pointer is on.
+    const int over=pointAt(cursor);
+    if(over<0 || week.when.size()!=line.size())return;
+    const int x=int(at[over].X),y=int(at[over].Y);
+    fill({x,r.top,x+px(1),r.bottom},quiet);
+    Gdiplus::SolidBrush mid(Gdiplus::Color(236,238,240));
+    g.FillEllipse(&mid,at[over].X-b,at[over].Y-b,2*b,2*b);
+    g.DrawEllipse(&pen,at[over].X-b,at[over].Y-b,2*b,2*b);
+    g.Flush();
+    const int wide=px(96),tall=px(34);
+    const int left=x+px(10)+wide>r.left+w?x-px(10)-wide:x+px(10);
+    const int top=std::clamp<int>(y+px(8),r.top,std::max<int>(r.top,r.bottom-tall));
+    fill({left,top,left+wide,top+tall},faint);
+    fill({left+px(1),top+px(1),left+wide-px(1),top+tall-px(1)},RGB(22,23,26));
+    const auto utc=utcSeconds();
+    text(strong,percent(line[over]),left+px(7),top+px(3),wide-px(10),px(15),bright);
+    text(small,ago(utc>week.when[over]?utc-week.when[over]:0),left+px(7),top+px(18),wide-px(10),px(13),quiet);
 }
 // One question in full: its chance, a week of prices and every date or name.
 void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c){
     const auto& best=o.best();
     const int x=r.left+px(12),w=r.right-r.left-px(24);
-    const double trend=o.line.size()>2?best.chance-o.line.front():best.week;
+    const double trend=o.line.price.size()>2?best.chance-o.line.price.front():best.week;
     const COLORREF color=std::abs(trend)<.005?amber:trend>0?green:red;
     fill(r,RGB(11,12,14));
     const int number=px(132);
@@ -821,10 +879,12 @@ void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Confi
     const int left=several?w*54/100:w;
     const auto now=GetTickCount64();
     const double grow=c.animate?std::min(1.,double(now-featureSince)/900):1,eased=1-(1-grow)*(1-grow);
-    if(o.line.size()>2){
-        auto line=o.line;line.push_back(best.chance);
+    if(o.line.price.size()>2){
+        auto line=o.line;line.price.push_back(best.chance);line.when.push_back(utcSeconds());
         chart({x,top,x+left,foot-px(14)},line,color,eased,c.animate && grow>=1?double(now%1600)/1600:0);
-        text(small,L"7 DAYS AGO",x,foot-px(13),px(80),px(12),faint);
+        // A new question has less than a week behind it.
+        const auto utc=utcSeconds(),first=o.line.when.empty()?utc:o.line.when.front();
+        text(small,utc-first>=13*86400/2 || utc<=first?wstring(L"7 DAYS AGO"):ago(utc-first),x,foot-px(13),px(90),px(12),faint);
         text(small,L"NOW",x+left-px(80),foot-px(13),px(46),px(12),faint,DT_RIGHT);
     }
     else text(mono,lineTask.valid() || !lineDue?L"LOADING THE CHART…":L"NO CHART FOR THIS ONE",x,top,left,foot-top,faint,DT_CENTER);
@@ -865,7 +925,7 @@ void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Confi
     // How long before the next question takes its turn.
     fill({r.left,r.bottom-px(2),r.right,r.bottom},RGB(34,36,40));
     const int turn=int((utcSeconds()%10*1000+now%1000)*(r.right-r.left)/10000);
-    fill({r.left,r.bottom-px(2),r.left+turn,r.bottom},amber);
+    if(!PtInRect(&r,cursor))fill({r.left,r.bottom-px(2),r.left+turn,r.bottom},amber);
 }
 bool Wire::pulse(const Config& c){
     if(!page || view!=NewsView || IsRectEmpty(&featureRect) || !cardLink.empty())return false;
@@ -914,6 +974,12 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         int show=lively[at];
         if(!market.empty() && marketUntil>utc)for(size_t i=0;i<list.size();++i)if(odds[list[i]].link==market){show=list[i];at=-1;}
         RECT card{r.left+px(4),r.top,r.right-px(4),r.top+std::clamp<int>((r.bottom-r.top)*58/100,px(182),px(320))};
+        // It holds still under the pointer.
+        if(PtInRect(&card,cursor))for(int i:list)if(odds[i].link==featureLink){
+            show=i;
+            const auto in=std::find(lively.begin(),lively.end(),i);
+            at=in==lively.end()?-1:int(in-lively.begin());
+        }
         if(featureLink!=odds[show].link){featureLink=odds[show].link;featureSince=GetTickCount64();}
         featureRect=card;featureAt=at;featureCount=count;
         oddsCard(card,odds[show],at,count,c);
@@ -937,8 +1003,8 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         if(flash)fill({box.left,box.top,box.left+px(3),box.bottom},o.direction>0?green:red);
         text(prose,best.name.empty()?o.question:o.question+L"  "+best.name,x,y,right-x-px(10),row,over||flash?bright:normal);
         int at=right;
-        const double trend=o.line.size()>2?best.chance-o.line.front():0;
-        if(o.line.size()>2)spark({at,y+px(4),at+line,y+row-px(4)},o.line,std::abs(trend)<.005?quiet:trend>0?green:red,false);
+        const double trend=o.line.price.size()>2?best.chance-o.line.price.front():0;
+        if(o.line.price.size()>2)spark({at,y+px(4),at+line,y+row-px(4)},o.line.price,std::abs(trend)<.005?quiet:trend>0?green:red,false);
         at+=line+px(12);
         if(bar){
             fill({at,y+px(10),at+bar,y+px(15)},RGB(34,36,40));
@@ -1369,7 +1435,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     auto trends=[&](const RECT& r){searchPane(r,c);};
     auto now=[&](const RECT& r){nowPane(r);};
     const int wide=MulDiv(w,96,scale);
-    featureRect={};
+    featureRect={};plot={};plotPoints=0;
     if(view==GlobeView)globeView({0,y0,w,y1},c);
     else if(view==WatchView)watchView({0,y0,w,y1},c);
     else if(view==AnalysisView)analysisView({0,y0,w,y1},c);
@@ -1440,11 +1506,13 @@ void Wire::present(HDC to,const RECT& area,bool moves){
     slide(crawlStrip,crawl,62);
 }
 bool Wire::point(POINT p){
+    const int before=pointAt(cursor);
     cursor=p;
+    const bool read=pointAt(cursor)!=before; // Another moment on the chart.
     int next=-1;
     for(size_t i=0;i<hits.size();++i)if(PtInRect(&hits[i].box,p)){next=int(i);break;}
     if(PtInRect(&crawl,p) && crawlStrip.width)next=int(hits.size());
-    if(next==hovered)return false;
+    if(next==hovered)return read;
     hovered=next;
     if(next>=0 && next<int(hits.size()) && hits[next].kind==Story && hits[next].value<int(items.size()))
         reading=items[hits[next].value].story.link;

@@ -19,7 +19,9 @@ enum MapAction { RefreshMap, CloseMap, MapSettings, MapWidget, MapSaver, MapQuit
 // navigation, transient focus and the renderer for the current view.
 struct PanelBoard;
 struct Wire;
+struct MapWindowProbe;
 struct MapWindow {
+    friend struct MapWindowProbe; // For the tests.
     // The News page counts as readings, with the panel board put aside.
     std::shared_ptr<PanelBoard> board,parked;
     std::shared_ptr<Wire> wire;

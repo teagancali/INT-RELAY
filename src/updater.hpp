@@ -6,8 +6,9 @@
 namespace hud::update {
 bool available();
 wstring currentVersion();
-// The newer version, such as "v0.6.0", or nothing. Runs on a worker thread.
-wstring newer();
+// The newer version, such as "v0.6.0", or an empty name when this is the
+// latest. No answer when GitHub could not be asked. Runs on a worker thread.
+std::optional<wstring> newer();
 // Ask, download, check and restart. With `ask` the person came from the
 // notice at launch, so the version and a Later button come first.
 void show(HWND window,HWND host,const Config& config,bool atLaunch=false);

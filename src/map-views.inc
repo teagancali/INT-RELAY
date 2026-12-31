@@ -209,7 +209,8 @@ void MapWindow::Glide::compose(){
         void run(){for(int i=next.fetch_add(16);i<count;i=next.fetch_add(16))for(int y=i;y<std::min(count,i+16);++y)draw(y);}
     } rows{row,h};
     auto work=CreateThreadpoolWork([](PTP_CALLBACK_INSTANCE,void* data,PTP_WORK){static_cast<Rows*>(data)->run();},&rows,nullptr);
-    if(work)for(int i=0;i<3;++i)SubmitThreadpoolWork(work);
+    const int helpers=std::clamp(int(std::thread::hardware_concurrency())-1,1,7);
+    if(work)for(int i=0;i<helpers;++i)SubmitThreadpoolWork(work);
     rows.run();
     if(work){WaitForThreadpoolWorkCallbacks(work,FALSE);CloseThreadpoolWork(work);}
     for(auto& pixel:to.legend)frame[pixel.first]=pixel.second;

@@ -1466,7 +1466,9 @@ void MapWindow::Pan::begin(const SaverImage& image){
     const auto& p=image.picks;
     const auto& plot=p.plot;
     w=plot.right-plot.left;h=plot.bottom-plot.top;
-    if(w<4 || h<4 || image.pixels.empty())return;
+    // The preview bends the picture around a globe. The flat world map is not
+    // one, so it stays as it is until the worker has drawn the next view.
+    if(w<4 || h<4 || image.pixels.empty() || p.miles>WorldMap::widest)return;
     origin={L"Map",p.lat,p.lon};
     streets=p.streets;contours=p.contours;shore=p.shore;
     milesPerPixel=2*p.miles/h;
@@ -1598,7 +1600,10 @@ void MapWindow::zoomMap(){
         pan.shown=0;pan.begin(map.image);
         pan.destination=location.valid()?location:prefs->place;
     }
-    if(pan.center.empty())return;
+    if(pan.center.empty()){ // No preview to stretch. Still ask for the picture.
+        if(!redrawSoon){redrawSoon=true;SetTimer(window,2,22,nullptr);}
+        return;
+    }
     pan.goal=manual.miles;
     pan.anchored=false;pan.aim=pan.destination;
     if(!pan.zooming){pan.zooming=true;pan.tick=GetTickCount64();SetTimer(window,ZoomTimer,10,nullptr);}
@@ -1611,12 +1616,28 @@ void MapWindow::zoomAt(POINT pt,double steps){
     // The place under the pointer, read from what is on screen now.
     const bool moving=!pan.center.empty() && pan.destination.valid();
     const Place from=moving?pan.destination:location.valid()?location:prefs->place;
-    const double radius=moving && pan.shown>0?pan.shown:map.image.picks.miles;
+    const auto& picks=map.image.picks;
+    // Until the worker catches up with a jump, the picture is of somewhere
+    // else. Measure from the camera that was asked for, not from the picture.
+    const bool stale=!moving && (picks.lat!=from.lat || picks.lon!=from.lon);
+    const double radius=moving && pan.shown>0?pan.shown:stale?manual.miles:picks.miles;
+    const double limit=ManualMap::limit(r.right-r.left,r.bottom-r.top);
+    if(worldView()){
+        // Nothing is further out than the world. Scrolling in leaves it, for
+        // the place under the pointer on the flat map.
+        if(steps<=0 || picks.miles<=WorldMap::widest)return;
+        const double miles=2*picks.miles/high;
+        const double lon=WorldMap::lon+(pt.x-(plot.left+plot.right)*.5)*miles/(WorldMap::degree*WorldMap::squeeze);
+        const double lat=WorldMap::lat+((plot.top+plot.bottom)*.5-pt.y)*miles/WorldMap::degree;
+        Place target{L"Map",std::clamp(lat,-80.,80.),std::remainder(lon,360.)};
+        fly(target,limit);
+        return;
+    }
     const double east=(pt.x-(plot.left+plot.right)*.5)*2/high,north=((plot.top+plot.bottom)*.5-pt.y)*2/high;
     const Place anchor=moving && pan.anchored && std::abs(east-pan.anchorEast)<1e-9 && std::abs(north-pan.anchorNorth)<1e-9
         ?pan.anchor:offsetPlace(from,east*radius,north*radius);
     const double before=manual.miles;
-    manual.zoom(steps,ManualMap::limit(r.right-r.left,r.bottom-r.top));
+    manual.zoom(steps,limit);
     if(manual.miles==before)return;
     zoomMap();
     if(pan.center.empty() || radius<=0)return;
