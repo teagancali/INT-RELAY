@@ -14,7 +14,7 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2ea3c7)
 [![MIT License](https://img.shields.io/badge/license-MIT-2ea3c7)](LICENSE)
 
-## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)
+## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.5/INTMON-0.8.5-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.5/INTMON-0.8.5.zip)
 
 [Features](#features) · [Install](#install) · [Guides](#guides) · [What changed](docs/CHANGELOG.md) · [Credits](#sources-and-credits)
 
@@ -56,6 +56,10 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 </td>
 </tr>
 </table>
+
+## New in 0.8.5
+
+Fixes for satellite pictures, the one-place Newswire and the map toolbox. [Full list](docs/CHANGELOG.md)
 
 ## New in 0.8.4
 
@@ -170,7 +174,7 @@ The globe wall spins on its own, and you can drag it to turn it.
 
 For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
-1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip)** and open the ZIP.
+1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.5/INTMON-0.8.5-mac.zip)** and open the ZIP.
 2. Drag **INTMON** into your **Applications** folder and open it.
 3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -178,7 +182,7 @@ For Macs with Apple silicon (M1 or later) and macOS 13 or later.
 
 For Windows 10 and 11.
 
-1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)**, right-click the ZIP and choose **Extract All**.
+1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.5/INTMON-0.8.5.zip)**, right-click the ZIP and choose **Extract All**.
 2. Open **INTMON.exe** in the new folder.
 3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
 
