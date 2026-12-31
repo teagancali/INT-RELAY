@@ -1,3 +1,4 @@
+#include "assist.hpp"
 #include "instruments.hpp"
 #include "wire.hpp"
 #include "watch.hpp"
@@ -1688,6 +1689,33 @@ static int testObjectDetails(){
     CHECK(marineRadius(japan,2000)>268 && marineRadius(japan,10)==50);
     std::cout<<"Freight, local train observations, trail gaps, US and international overlay switches passed."<<std::endl;
     std::cout<<"Directional marks, optional ship and aircraft records, capacity qualifiers and next train stops passed."<<std::endl;
+    return 0;
+}
+
+static int testAssist(){
+    using namespace hud::assist;
+    const auto j=biggestJump({.40,.41,.40,.55,.56,.52},4);
+    CHECK(j.from==2 && j.to==4 && j.change>.15);
+    CHECK(biggestJump({}).change==0 && biggestJump({.5}).change==0);
+    const auto words=keywords(L"Will Russia and Ukraine agree a ceasefire before 2027?");
+    CHECK(shared(words,L"Russia rejects ceasefire plan")==2 && shared(words,L"Markets rally")==0);
+    Config c;c.place={L"Tokyo",35.7,139.7};
+    const auto spots=watch::spots(c);
+    wstring problem;
+    auto rule=readWatch(L"tell me if military tankers show up near Taiwan",spots,problem);
+    CHECK(rule && rule->what==int(WatchWhat::Tankers) && rule->spot.name==L"Taipei" && rule->atLeast==1 && rule->miles==300);
+    rule=readWatch(L"more than 4 fighters within 150 miles of Seoul",spots,problem);
+    CHECK(rule && rule->what==int(WatchWhat::Combat) && rule->atLeast==5 && rule->miles==150);
+    rule=readWatch(L"alert me to news about semiconductors",spots,problem);
+    CHECK(rule && rule->what==int(WatchWhat::Headlines) && rule->word==L"semiconductors");
+    CHECK(!readWatch(L"tell me about cats",spots,problem) && !problem.empty());
+    CHECK(!readWatch(L"tankers near Narnia",spots,problem) && problem.find(L"where")!=wstring::npos);
+    rule=readWatchReply(L"tankers|Taiwan|200|3|",spots);
+    CHECK(rule && rule->spot.name==L"Taipei" && rule->miles==200 && rule->atLeast==3);
+    CHECK(!readWatchReply(L"nonsense",spots) && !readWatchReply(L"tankers|Narnia|1|1|",spots));
+    CHECK(plainKind(Aircraft,L"SHELL11",L"K35R").find(L"tanker")!=wstring::npos);
+    CHECK(plainKind(Satellites,L"STARLINK-1234",L"").find(L"Starlink")!=wstring::npos);
+    std::cout<<"AI helpers work without the model."<<std::endl;
     return 0;
 }
 
@@ -5028,6 +5056,7 @@ int main(int argc,char** argv){
     CHECK(testMapWindow()==0);
     CHECK(testReadingLinks()==0);
     CHECK(testReadingWindow()==0);
+    CHECK(testAssist()==0);
     CHECK(testObjectDetails()==0);
     CHECK(testMapComments()==0);
     std::cout<<"Manual zoom, selection, windowed layers and APRS comment cards passed."<<std::endl;
