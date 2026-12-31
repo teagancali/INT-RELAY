@@ -29,7 +29,7 @@ Channels defaultChannels(){
     for(auto id:{Broadcast,Aprs,PollutionMap,Metar,HamPass,Antipode,Towers,Position,
                  Fires,Lightning,Radar,GpsWeek,Locator,Repeater,HF,Ocean,Plants,Radiation,Water,
                  Sidereal,TrainsSky,Cables,RadioWx,Stations,Rail,Parks,
-                 Road,RoadCameras,Economies})result.reset(id);
+                 Road,RoadCameras,Economies,Odds})result.reset(id);
     return result;
 }
 bool inMode(Mode mode,Metric id){
@@ -128,6 +128,7 @@ void Config::selectMode(Mode next){
     }
     setAllReadings(true);
     limitToCategory();
+    enabled.reset(Odds); // Betting odds are only ever switched on by hand.
 }
 Config Config::active() const{
     // Switches are the actual selection. The category only seeds a new mode.
