@@ -16,6 +16,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 - Newswire: the odds chart of a question less than a week old no longer says it starts 7 days ago
 - Map: in World view, scrolling out no longer jumps inwards, and scrolling in goes to the place under the pointer
 - Map: the zoom preview no longer bends the flat world map into a globe
+- Map: the animation between Local, National and World uses more of the processor's cores
 - Updates: opening the window of an app that was already running now looks for a new version, and a check that could not reach GitHub is tried again in five minutes instead of a day
 
 ## 0.8.6 (2026-12-30)
