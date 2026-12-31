@@ -1705,7 +1705,12 @@ LONG_PTR SetWindowLongPtrW(HWND w,int i,LONG_PTR v){
     case GWLP_USERDATA:return std::exchange(w->user,v);
     case DWLP_USER:return std::exchange(w->extra,v);
     case GWL_STYLE:return LONG_PTR(std::exchange(w->style,DWORD(v)));
-    case GWL_EXSTYLE:return LONG_PTR(std::exchange(w->ex,DWORD(v)));
+    case GWL_EXSTYLE:{
+        const auto before=std::exchange(w->ex,DWORD(v));
+        // Click-through can be switched while the window is up.
+        if((before^w->ex)&WS_EX_TRANSPARENT)for(auto& h:w->hosts)h.window.ignoresMouseEvents=(w->ex&WS_EX_TRANSPARENT)!=0;
+        return LONG_PTR(before);
+    }
     case GWLP_WNDPROC:return reinterpret_cast<LONG_PTR>(std::exchange(w->proc,reinterpret_cast<WNDPROC>(v)));
     }
     return 0;

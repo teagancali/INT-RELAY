@@ -27,7 +27,7 @@ namespace hud {
 constexpr wchar_t hostName[]=L"norad-custom.Tray.1";
 enum : UINT { trayEvent=WM_APP+1, sampled, openSettings, menuEvent, saverRequest };
 enum : UINT { OneSecond=1,SaveSoon,Fade,Reveal,Marquee };
-enum : UINT { SettingsItem=1,Hold,Next,Hide,Quit,Notice,StartSaver,InstallSaver,OpenMap,OddsItem,CornerFirst=20,ModeFirst=40,AprsFirst=300 };
+enum : UINT { SettingsItem=1,Hold,Next,Hide,Quit,Notice,StartSaver,InstallSaver,OpenMap,OddsItem,LockItem,HomeItem,CornerFirst=20,ModeFirst=40,AprsFirst=300 };
 static UINT taskbarCreated;
 class Worker {
     std::mutex lock;
@@ -198,6 +198,71 @@ struct App {
         icon=Shell_NotifyIconW(NIM_ADD,&tray)!=FALSE;
         if(icon){tray.uVersion=NOTIFYICON_VERSION_4;modernTray=Shell_NotifyIconW(NIM_SETVERSION,&tray)!=FALSE;}
     }
+    // Its corner, or wherever it was dragged, kept on a screen.
+    RECT widgetSpot(int width,int height) const{
+        if(config.widgetX<=-32768)return anchor(workArea,width,height,config.corner,edgeMargin);
+        const int x=std::clamp<int>(config.widgetX,workArea.left,std::max<int>(workArea.left,workArea.right-width));
+        const int y=std::clamp<int>(config.widgetY,workArea.top,std::max<int>(workArea.top,workArea.bottom-height));
+        return {x,y,x+width,y+height};
+    }
+    // Dragging the widget. The body moves it, the corner sizes its tiles, and
+    // the right and bottom edges add or take away columns and rows.
+    enum class Pull {None,Move,Corner,Columns,Rows};
+    Pull pull=Pull::None;
+    bool pointed=false,dragged=false;
+    POINT pullFrom{};
+    RECT pullStart{};
+    int pullScale=0,pullCell=0;
+    Pull pullAt(POINT p) const{
+        if(!hud)return Pull::None;
+        RECT r{};GetClientRect(hud,&r);
+        const int near_=std::max(14,int(r.right)/40);
+        const bool right=p.x>=r.right-near_,low=p.y>=r.bottom-near_;
+        return right&&low?Pull::Corner:right?Pull::Columns:low?Pull::Rows:Pull::Move;
+    }
+    void grab(POINT at){
+        pull=pullAt(at);dragged=false;
+        GetCursorPos(&pullFrom);GetWindowRect(hud,&pullStart);
+        pullScale=config.widgetScale?config.widgetScale:config.scale;
+        pullCell=screen.grid.cell;
+        SetCapture(hud);
+    }
+    void drag(){
+        if(pull==Pull::None)return;
+        POINT p{};GetCursorPos(&p);
+        const int dx=p.x-pullFrom.x,dy=p.y-pullFrom.y;
+        if(!dragged && std::abs(dx)<4 && std::abs(dy)<4)return;
+        dragged=true;
+        const int w=pullStart.right-pullStart.left,h=pullStart.bottom-pullStart.top;
+        const int oldScale=config.widgetScale,oldColumns=config.columns,oldRows=config.rows;
+        config.widgetX=pullStart.left+(pull==Pull::Move?dx:0);
+        config.widgetY=pullStart.top+(pull==Pull::Move?dy:0);
+        if(pull==Pull::Move){
+            SetWindowPos(hud,HWND_BOTTOM,config.widgetX,config.widgetY,0,0,SWP_NOSIZE|SWP_NOACTIVATE);
+            // It may have crossed to another screen; that screen's area holds it now.
+            MONITORINFO mi{sizeof(mi)};
+            if(GetMonitorInfoW(MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST),&mi))workArea=mi.rcWork;
+            return;
+        }
+        if(pull==Pull::Corner && w>0){
+            const double by=std::max(double(w+dx)/w,h>0?double(h+dy)/h:0.);
+            config.widgetScale=std::clamp(int(std::lround(pullScale*by/5))*5,50,300);
+        }else if(pull==Pull::Columns && pullCell>0)config.columns=std::clamp(int(std::lround(double(w+dx)/pullCell)),1,maxGrid);
+        else if(pull==Pull::Rows && pullCell>0)config.rows=std::clamp(int(std::lround(double(h+dy)/pullCell)),1,maxGrid);
+        if(config.widgetScale!=oldScale || config.columns!=oldColumns || config.rows!=oldRows){place();draw();}
+    }
+    void letGo(){
+        if(pull==Pull::None)return;
+        pull=Pull::None;ReleaseCapture();
+        if(!dragged)return;
+        // The next drag and the next start both use the screen it landed on.
+        RECT r{};GetWindowRect(hud,&r);
+        config.widgetX=r.left;config.widgetY=r.top;
+        for(const auto& m:screens())
+            if(MonitorFromRect(&r,MONITOR_DEFAULTTONEAREST)==MonitorFromRect(&m.work,MONITOR_DEFAULTTONEAREST))config.monitor=m.id;
+        saveConfig(path,config);
+        place();draw();
+    }
     void place(){
         if(mode!=SaverCommand::Tray || placing || saver.window)return;
         placing=true;
@@ -213,7 +278,12 @@ struct App {
         for(const auto& m:list)if(m.id==config.monitor)target=m;
         displayId=target.id;
         auto a=target.work;
-        auto grid=fitGrid(target,config);
+        auto sized=config;
+        if(config.widgetScale)sized.scale=config.widgetScale;
+        auto grid=fitGrid(target,sized);
+        const auto style=GetWindowLongPtrW(hud,GWL_EXSTYLE);
+        const auto wanted=config.widgetLocked?style|WS_EX_TRANSPARENT:style&~LONG_PTR(WS_EX_TRANSPARENT);
+        if(wanted!=style)SetWindowLongPtrW(hud,GWL_EXSTYLE,wanted);
         auto previous=screen.pixelCount();
         if(screen.resize(grid)){
             if(screen.pixelCount()!=previous){
@@ -227,7 +297,7 @@ struct App {
             model.arrange(hudView());
             workArea=a;
             edgeMargin=MulDiv(config.margin,target.dpi,96);
-            auto dest=anchor(workArea,grid.width(),grid.height(),config.corner,edgeMargin);
+            auto dest=widgetSpot(grid.width(),grid.height());
             SetWindowPos(hud,HWND_BOTTOM,dest.left,dest.top,grid.width(),grid.height(),SWP_NOACTIVATE);
         }
         BOOL enabled=TRUE;
@@ -240,7 +310,7 @@ struct App {
         POINT start{};
         SIZE size{screen.grid.width(),map?screen.grid.height():screen.grid.visibleHeight()};
         // Crop the reusable backing bitmap, keeping the chosen screen edge fixed.
-        auto dest=anchor(workArea,size.cx,size.cy,config.corner,edgeMargin);
+        auto dest=widgetSpot(size.cx,size.cy);
         POINT position{dest.left,dest.top};
         BLENDFUNCTION alpha{AC_SRC_OVER,0,BYTE(config.brightness*255/100),AC_SRC_ALPHA};
         auto& lights=screen.motion;
@@ -251,7 +321,22 @@ struct App {
         }
         if(!lights.tracks.empty())lights.paint(screen.pixels,size.cx,size.cy,GetTickCount64());
         citation.swapOutline(screen);
+        // Fully clear pixels let clicks fall through. While the widget can be
+        // dragged, the gaps between readings must catch the pointer too.
+        if(!map && !config.widgetLocked)
+            for(size_t i=0,n=size_t(size.cx)*size.cy;i<n;++i)if(!(screen.pixels[i]>>24))screen.pixels[i]=0x01000000u;
+        vector<std::pair<size_t,uint32_t>> under;
+        if((pointed || pull!=Pull::None) && !config.widgetLocked){
+            // A corner grip, only while the pointer is on the widget.
+            const int w=screen.grid.width(),unit=std::max(1,int(size.cx)/320);
+            for(int y=0;y<14*unit;++y)for(int x=0;x<14*unit;++x){
+                if(x+y<14*unit || (x+y)/unit%4>1)continue;
+                const size_t i=size_t(size.cy-15*unit+y)*w+size.cx-15*unit+x;
+                under.push_back({i,screen.pixels[i]});screen.pixels[i]=0xffc8ced8u;
+            }
+        }
         BOOL shown=UpdateLayeredWindow(hud,nullptr,&position,&size,screen.dc,&start,0,&alpha,ULW_ALPHA);
+        for(auto& [i,was]:under)screen.pixels[i]=was;
         citation.swapOutline(screen);
         if(!lights.tracks.empty())lights.restore(screen.pixels,size.cx);
         if(!shown){
@@ -1083,6 +1168,8 @@ struct App {
         if(monitor.window || config.windowed)DestroyMenu(corner);
         else {
             AppendMenuW(m,MF_POPUP,UINT_PTR(corner),config.tr(L"&Corner"));
+            AppendMenuW(m,MF_STRING|(config.widgetLocked?MF_CHECKED:0),LockItem,L"Lock widget (clicks pass through)");
+            if(config.widgetX>-32768 || config.widgetScale)AppendMenuW(m,MF_STRING,HomeItem,L"Put widget back in its corner");
             AppendMenuW(m,MF_SEPARATOR,0,nullptr);
             AppendMenuW(m,MF_STRING,Hold,config.tr(model.layout.held?L"&Resume shuffle":L"&Hold layout"));
             AppendMenuW(m,MF_STRING,Next,config.tr(L"&Next reading"));
@@ -1144,6 +1231,8 @@ struct App {
                 MessageBoxW(host,config.tr(L"Could not open screen saver setup. Extract both programs from the same ZIP and try again."),L"INTMON",MB_OK|MB_ICONWARNING);
         }
         else if(cmd==OddsItem)showOdds(!config.oddsWidget);
+        else if(cmd==LockItem){config.widgetLocked=!config.widgetLocked;change();}
+        else if(cmd==HomeItem){config.widgetX=config.widgetY=-32768;config.widgetScale=0;change();}
         else if(cmd>=10000 && cmd-10000<articles.size())openReport(host,articles[cmd-10000]);
         else if(cmd==Quit)DestroyWindow(host);
         else if(cmd>=AprsFirst && cmd-AprsFirst<stations.size())showPackets(stations[cmd-AprsFirst]);
@@ -1156,7 +1245,7 @@ struct App {
             model.layout.settle(GetTickCount64());draw();
         }else if(cmd==Next)update(false,true);
         else if(cmd>=CornerFirst&&cmd<CornerFirst+4){
-            config.corner=cmd-CornerFirst;
+            config.corner=cmd-CornerFirst;config.widgetX=config.widgetY=-32768;
             change();if(settings.window)settings.build();
         }
     }
@@ -1173,7 +1262,26 @@ static LRESULT CALLBACK hudProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
         break;
     }
     case WM_MOUSEACTIVATE:return MA_NOACTIVATE;
-    case WM_NCHITTEST:return HTTRANSPARENT;
+    case WM_NCHITTEST:return app->config.widgetLocked?HTTRANSPARENT:HTCLIENT;
+    case WM_SETCURSOR:{
+        POINT p{};GetCursorPos(&p);ScreenToClient(w,&p);
+        const auto at=app->pull!=App::Pull::None?app->pull:app->pullAt(p);
+        SetCursor(LoadCursorW(nullptr,at==App::Pull::Corner?IDC_SIZENWSE:at==App::Pull::Columns?IDC_SIZEWE:
+                              at==App::Pull::Rows?IDC_SIZENS:IDC_SIZEALL));
+        return TRUE;
+    }
+    case WM_LBUTTONDOWN:app->grab({short(LOWORD(lp)),short(HIWORD(lp))});return 0;
+    case WM_MOUSEMOVE:
+        if(!app->pointed){
+            TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,w,0};
+            TrackMouseEvent(&track);
+            app->pointed=true;app->present();
+        }
+        app->drag();return 0;
+    case WM_MOUSELEAVE:app->pointed=false;app->present();return 0;
+    case WM_LBUTTONUP:case WM_CAPTURECHANGED:app->letGo();return 0;
+    case WM_LBUTTONDBLCLK:PostMessageW(host,menuEvent,OpenMap,0);return 0;
+    case WM_RBUTTONUP:app->menu();return 0;
     case WM_TIMER:
         if(wp==1 && app->citation.watching && !app->hidden && !app->monitor.window &&
            !app->saver.window && !app->widget.showing){
@@ -1486,7 +1594,7 @@ static int run(HINSTANCE module,const SaverCommand& command,const wchar_t* args,
         a.saver.choose(a.config);
         const auto active=tray?a.hudView():a.saver.view(a.config);
         if(tray){
-            wc.lpszClassName=hudName;wc.lpfnWndProc=hudProc;
+            wc.lpszClassName=hudName;wc.lpfnWndProc=hudProc;wc.style=CS_DBLCLKS;
             if(!RegisterClassW(&wc))return 1;
             if(wcsstr(args,L"--marine") && active.on(Marine))a.model.showMarine(GetTickCount64());
             else if(wcsstr(args,L"--satellites") && active.on(Satellites))a.model.showSatellites(GetTickCount64());

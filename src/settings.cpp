@@ -1083,8 +1083,8 @@ void Settings::action(int id,int code){
             // Let the combo finish handling the selection before destroying it.
             PostMessageW(window,refreshLanguage,0,0);
             break;
-        case Corner:cfg->corner=selected;break;
-        case Scale:display().scale=scales[selected];break;
+        case Corner:cfg->corner=selected;cfg->widgetX=cfg->widgetY=-32768;break;
+        case Scale:if(tab!=SaverPage)cfg->widgetScale=0;display().scale=scales[selected];break;
         case SwitchInterval:display().switchSeconds=switchIntervals[selected];break;
         case Radius:cfg->launchRadius=launchRadii[selected];break;
         case Margin:cfg->margin=selected*5;break;

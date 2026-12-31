@@ -523,6 +523,11 @@ struct Config : DisplayOptions {
     // The Polymarket widget: whether it is out, and where it was left.
     bool oddsWidget=false,oddsOnTop=false;
     int oddsX=-32768,oddsY=-32768,oddsW=0,oddsH=0;
+    // The desktop widget, once dragged: its place (-32768 keeps to the
+    // corner), a tile size of its own (0 follows Settings), and the lock that
+    // lets clicks pass through it.
+    int widgetX=-32768,widgetY=-32768,widgetScale=0;
+    bool widgetLocked=false;
     bool checkUpdates=true; // Look for a newer release when the app opens.
     wstring updateAsked; // The version already offered at launch. Settings still has it.
     wstring panelLayout; // Name of the layout last opened.
