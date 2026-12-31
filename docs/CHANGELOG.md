@@ -4,6 +4,12 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## Unreleased
+
+**Fixed**
+
+- Map: GPS jamming no longer draws green boxes where GPS is working; only interference is shaded
+
 ## 0.8.5 (2026-12-30)
 
 **Fixed**
