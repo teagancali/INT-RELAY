@@ -528,6 +528,7 @@ struct Config : DisplayOptions {
     // lets clicks pass through it.
     int widgetX=-32768,widgetY=-32768,widgetScale=0;
     bool widgetLocked=false;
+    Tick wireSeen=0; // When the Newswire was last looked at.
     bool checkUpdates=true; // Look for a newer release when the app opens.
     wstring updateAsked; // The version already offered at launch. Settings still has it.
     wstring panelLayout; // Name of the layout last opened.

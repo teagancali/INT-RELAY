@@ -1,6 +1,7 @@
 #include "ai.hpp"
 #include "instruments.hpp"
 #include "wire.hpp"
+#include "assist.hpp"
 #include "screensaver.hpp"
 #include <algorithm>
 #include <cmath>
@@ -504,6 +505,8 @@ bool Wire::step(const Config& c,bool visible){
     changed|=translateStep(c,visible);
     changed|=think(c,visible);
     changed|=watchStep(c,visible);
+    changed|=cardStep();
+    if(visible)changed|=away(c);
     return changed;
 }
 int Wire::find(const wstring& link)const{
@@ -521,6 +524,7 @@ vector<int> Wire::choose(int topic)const{
 
 #include "wire-ai.inc"
 #include "wire-watch.inc"
+#include "wire-assist.inc"
 #include "wire-globe.inc"
 // ---------------------------------------------------------------- drawing
 void Wire::fonts(int dpi){
@@ -1002,7 +1006,7 @@ bool Wire::turned() const{
     return view==NewsView && !IsRectEmpty(&featureRect) && featureAt>=0 && clockMillis()/featureTurn!=featureSlot;
 }
 bool Wire::pulse(const Config& c){
-    if(!page || view!=NewsView || IsRectEmpty(&featureRect) || !cardLink.empty())return false;
+    if(!page || card.open || view!=NewsView || IsRectEmpty(&featureRect) || !cardLink.empty())return false;
     for(const auto& o:odds)if(o.link==featureLink){
         drawing=-1;
         oddsCard(featureRect,o,featureAt,featureCount,c);
@@ -1032,13 +1036,15 @@ void Wire::oddsPane(const RECT& all,const Config& c){
     }
     r.top+=tabHeight+px(4);
     // How old these numbers are.
+    button(r.left+px(9),r.top,L"WHY DID IT MOVE?",false,amber,[this]{why(featureLink);});
     if(oddsAt){
         const auto t=c.displayTime(oddsAt);
         const bool stale=utc>oddsAt+360;
         text(small,format(stale?L"NOT UPDATING · LAST %02d:%02d:%02d":L"LAST UPDATED %02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),
              r.left+px(9),r.top,r.right-r.left-px(18),px(14),stale?red:quiet,DT_RIGHT);
-        r.top+=px(16);
+        r.top+=px(2);
     }
+    r.top+=px(24);
     vector<int> list;
     for(int i=0;i<int(odds.size());++i){
         if(oddsGroup && !(odds[i].groups&oddsGroup))continue;
@@ -1276,7 +1282,13 @@ void Wire::header(const RECT& r,const Config& c){
     int x=r.left+px(2);
     fill({x,r.top+px(6),x+px(4),r.bottom-px(6)},amber);
     text(title,L"NEWSWIRE",x+px(12),r.top,px(140),h,bright);
-    x+=px(130);
+    x+=px(150);
+    // Drawn here, and made clickable by the full drawing.
+    askBox={x,r.top+px(6),x+px(52),r.bottom-px(6)};
+    fill(askBox,amber);
+    fill({askBox.left+1,askBox.top+1,askBox.right-1,askBox.bottom-1},PtInRect(&askBox,cursor)?RGB(34,36,40):ground);
+    text(strong,L"ASK",askBox.left,askBox.top,askBox.right-askBox.left,askBox.bottom-askBox.top,amber,DT_CENTER);
+    x+=px(66);
     auto width=[&](const WireClock& clock){
         SIZE a{},b{};
         SelectObject(page,small);GetTextExtentPoint32W(page,clock.city.c_str(),int(clock.city.size()),&a);
@@ -1430,10 +1442,12 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         page=CreateCompatibleDC(like);old=SelectObject(page,bitmap);
         width=w;height=h;
     }
-    hits.clear();addresses.clear();actions.clear();panes.fill({});aiSpots.clear();
+    hits.clear();addresses.clear();actions.clear();panes.fill({});aiSpots.clear();cardBox={};
     fill({0,0,w,h},ground);
     const int gap=px(6);
     header({0,0,w,px(32)},c);
+    actions.push_back([this]{ask=AskQuestion;});
+    hits.push_back({askBox,Act,int(actions.size())-1});
     tape={0,px(34),w,px(58)};crawl={0,h-px(48),w,h-px(20)};
     if(!tapeStrip.width || tapeStrip.links.empty())buildTape(like);
     if(!crawlStrip.width || (settled && !crawlSettled)){buildCrawl(crawlStrip,like,c);crawlNext.release();crawlSettled=settled;}
@@ -1555,6 +1569,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     drawing=-1;
     if(view==NewsView)storyCard(c);else cardLink.clear();
     footer();
+    drawCard();
     aiTag();
     GdiFlush();
 }
@@ -1680,6 +1695,7 @@ bool Wire::press(POINT p,wstring& open){
     return false;
 }
 bool Wire::clear(){
+    if(card.open){closeCard();return true;}
     if(filter<0 && region<0)return false;
     focusPlace(-1);filter=-1;scrolls.fill(0);
     return true;

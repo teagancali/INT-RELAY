@@ -2505,6 +2505,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(asked==Wire::DrawArea)startDrawing(true);
             if(asked==Wire::CloseGlobe)act(MapPage);
             if(asked==Wire::AddSearchPlace)beginNaming(NewTrend,{},L"Country or US state, then press Enter");
+            if(asked==Wire::AskQuestion)beginNaming(NewQuestion,{},L"Ask about the dashboard, then Enter");
+            if(asked==Wire::AskWatch)beginNaming(NewWatch,{},L"e.g. tankers near Taiwan, then Enter");
             if(!address.empty())openReport(window,address);
             return 0;
         }

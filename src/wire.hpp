@@ -163,10 +163,15 @@ struct Wire {
     // Three pages share this surface.
     enum View {NewsView,WatchView,AnalysisView,GlobeView};
     int view=NewsView;
-    void show(int next){if(next!=view){view=next;hovered=-1;scrolls.fill(0);}}
+    void show(int next){if(next!=view){closeCard();view=next;hovered=-1;scrolls.fill(0);}}
     // Left by a click for the window to carry out.
     std::function<void(Config&)> change;
-    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace};
+    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch};
+    // The card over the page, for the helpers that answer back.
+    void question(const wstring& asked);
+    void watchSentence(const wstring& said,const Config& c);
+    bool cardOpen()const{return card.open;}
+    void closeCard();
     int ask=Nothing;             // Something only the map can do.
     vector<wstring> menu;std::function<void(int)> picked; // A list to offer.
     bool signal=false;           // The icon or a pop-up needs attention.
@@ -190,6 +195,25 @@ private:
     std::string storyText(int index)const;
     bool think(const Config& c,bool visible);
     int paragraph(HFONT font,const wstring& s,int x,int y,int w,int bottom,COLORREF color);
+    struct Card {
+        bool open=false,why=false,waiting=false,watching=false;
+        wstring title,said,acceptName;
+        vector<wstring> lines;
+        vector<WatchSpot> spots;
+        std::function<void()> accept;
+    } card;
+    std::future<std::string> cardTask;
+    RECT cardBox{},askBox{};
+    Tick awaySince=Tick(-1),seenDue=0;
+    bool awayShown=false;
+    void openCard(const wstring& heading);
+    void wordCard(const char* rules,std::string prompt,int words);
+    void offerWatch(const WatchRule& rule,bool byAi);
+    void why(const wstring& link);
+    vector<wstring> facts(const wstring& question)const;
+    bool cardStep();
+    bool away(const Config& c);
+    void drawCard();
     int button(int x,int y,const wstring& name,bool on,COLORREF accent,std::function<void()> act);
     void analysisView(const RECT& r,const Config& c);
     struct GlobePixel {float lat=0,lon=0,shade=0;int column=0,row=0,light=0;};
@@ -210,7 +234,7 @@ public:
     // True when the chart was only clicked, so the click still counts.
     bool letGo(){const bool tap=scrubbing && !dragged;held=scrubbing=false;turnedAt=0;return tap;}
     bool holding()const{return held;}
-    bool onChart(POINT p)const{return view==NewsView && cardLink.empty() && pointAt(p)>=0;}
+    bool onChart(POINT p)const{return view==NewsView && !card.open && cardLink.empty() && pointAt(p)>=0;}
     bool reading_chart()const{return scrubbing;}
     RECT chartArea()const{return plot;}
     int pointed()const{return pointAt(cursor);} // Moment under the pointer, or -1.

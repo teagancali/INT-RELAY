@@ -130,7 +130,7 @@ private:
     void undoPanels();
     // Custom build: chips in the title bar. Layouts on the Readings page,
     // saved places on the Map page, with a plus for adding another.
-    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName,NewArea,NewNote,NewCountry,NewTrend};
+    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName,NewArea,NewNote,NewCountry,NewTrend,NewQuestion,NewWatch};
     struct Chip {int id;RECT box;wstring title;const wchar_t* glyph=nullptr;bool active=false,changed=false;};
     vector<Chip> chips;
     HWND nameBox=nullptr;

@@ -142,12 +142,14 @@ void Wire::watchView(const RECT& all,const Config& c){
         }
         text(prose,L"You can change your mind at any time. Watching happens while INTMON is open.",all.left+gap,all.top+px(272),
              all.right-all.left-2*gap,px(22),quiet);
+        button(all.left+gap,all.top+px(304),L"OR JUST SAY WHAT TO WATCH FOR",false,amber,[this]{ask=AskWatch;});
         return;
     }
     const wchar_t* heading=c.watchSetup==1?L"Watch  ·  switches":c.watchSetup==2?L"Watch  ·  sentences":L"Watch  ·  places";
     auto r=frame(Everything,all,heading,L"CHECKED ONCE A MINUTE  ·  TWO IN A ROW RAISE AN ALERT",amber);
     const int left=r.left+px(14),right=r.right-px(14);
     button(right-px(118),r.top+px(8),L"CHANGE SETUP",false,quiet,[this]{change=[](Config& config){config.watchSetup=0;};watchStates.clear();});
+    button(right-px(268),r.top+px(8),L"SAY IT IN WORDS",false,amber,[this]{ask=AskWatch;});
     int y=r.top+px(8);
     const auto places=watch::spots(c);
     auto placeMenu=[this,places](std::function<void(Config&,const WatchSpot&)> apply){

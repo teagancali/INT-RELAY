@@ -398,6 +398,7 @@ void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint
     naming=what;notice.clear();
     int left=view.right+px(24);
     SendMessageW(nameBox,WM_SETFONT,WPARAM(normal),FALSE);
+    SendMessageW(nameBox,EM_SETLIMITTEXT,what==NewQuestion||what==NewWatch?199:40,0);
     SetWindowTextW(nameBox,value.c_str());
     SendMessageW(nameBox,EM_SETCUEBANNER,TRUE,LPARAM(hint));
     SetWindowPos(nameBox,HWND_TOP,left,px(9),std::max(px(60),std::min(px(250),titleRight()-px(32)-left)),top-px(17),SWP_SHOWWINDOW);
@@ -408,8 +409,8 @@ void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint
 void MapWindow::endNaming(bool accept){
     if(naming==NotNaming)return;
     const auto what=std::exchange(naming,NotNaming);
-    wchar_t text[64]{};
-    GetWindowTextW(nameBox,text,64);
+    wchar_t text[200]{};
+    GetWindowTextW(nameBox,text,what==NewQuestion||what==NewWatch?200:64);
     ShowWindow(nameBox,SW_HIDE);
     if(GetFocus()==nameBox)SetFocus(window);
     RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
@@ -435,6 +436,13 @@ void MapWindow::endNaming(bool accept){
     }
     if(!accept || name.empty())return;
     if(what==NewCountry){pickCountry(name);layoutChips();return;}
+    if(what==NewQuestion || what==NewWatch){
+        if(wire){
+            if(what==NewQuestion)wire->question(name);else wire->watchSentence(name,*prefs);
+            if(news)drawWire();
+        }
+        return;
+    }
     if(what==NewTrend){
         const auto code=trendCode(name);
         if(code.empty())notice=L"No country or US state called "+name;
