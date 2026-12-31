@@ -466,10 +466,10 @@ static int testInstruments(){
     CHECK(initial.mode==AllMode && !initial.fullMap && initial.skin==Skin::Default);
     CHECK(initial.mask==((1u<<Count)-1) && initial.launches && initial.graph && initial.meter && initial.nowPlaying);
     CHECK(wstring(modes[AllMode])==L"Default");
-    CHECK(initial.enabled.count()==std::size(channels)-29);
+    CHECK(initial.enabled.count()==std::size(channels)-30);
     for(auto id:{Broadcast,Aprs,PollutionMap,Metar,HamPass,Antipode,Towers,Position,
                  Fires,Lightning,Radar,GpsWeek,Locator,Repeater,HF,Ocean,Plants,Radiation,Water,
-                 Sidereal,TrainsSky,Cables,RadioWx,Stations,Rail,Parks,Road,RoadCameras,Economies})CHECK(!initial.on(id));
+                 Sidereal,TrainsSky,Cables,RadioWx,Stations,Rail,Parks,Road,RoadCameras,Economies,Odds})CHECK(!initial.on(id));
     for(auto id:{Spectrum,Latency,LocalAI,TopApps,Ups,BatteryLife,Roads,Chokepoints,AirEmergency,
                  Disasters,NaturalEvents,WorldNews,LocalNews,ConflictNews,CyberNews,GoogleNews})CHECK(initial.on(id));
     CHECK(!c.on(Radar)&&c.on(Moon)&&c.on(Health));
@@ -494,7 +494,7 @@ static int testInstruments(){
         {Weather,Weekly,Quakes,Fires,Wildfires,Lightning,AirQuality,Radar,Volcano,Ocean,Tides,Alerts,Radiation,Parks,PollutionMap,TotalQuakes,Snow,Pressure,Stations,Metar,Disasters,NaturalEvents},
         {Clock,LocalDate,Uptime,Zulu,Julian,GpsWeek,Sidereal,Locator,Declination,Position,Antipode,WorldTime,EventLog},
         {CpuWatts,GpuWatts,BatteryLife,Ups,PowerGrid,Renewables,PcPower,EnergyUse,
-            GenerationMix,GridCapacity,GridForecast,Plants,SolarPotential,Water,Economies},
+            GenerationMix,GridCapacity,GridForecast,Plants,SolarPotential,Water,Economies,Odds},
         {WorldNews,LocalNews,ConflictNews,CyberNews,GoogleNews}
     };
     CHECK(categories.size()==ModeCount);
