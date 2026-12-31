@@ -11,6 +11,11 @@ struct Source {
     wstring town{};
 };
 const Source outlets[]{
+    {L"FOX 4",L"www.fox4news.com",L"/rss/category/local-news",32.78,-96.80,65,false,false,L", TX"},
+    {L"WFAA",L"www.wfaa.com",L"/feeds/syndication/rss/news/local",32.78,-96.80,65,false,false,L", TX"},
+    {L"NBC 5",L"www.nbcdfw.com",L"/news/local/feed/",32.78,-96.80,65,false,false,L", TX"},
+    {L"CBS News Texas",L"www.cbsnews.com",L"/texas/latest/rss/main",32.78,-96.80,65,false,false,L", TX"},
+    {L"Dallas Express",L"dallasexpress.com",L"/feed/",32.78,-96.80,65,false,false,L", TX"},
     {L"ABC7 NY",L"abc7ny.com",L"/feed/",40.71,-74.01,55,false,true},
     {L"PIX11",L"pix11.com",L"/news/local-news/feed/",40.71,-74.01,55,false,true},
     {L"ABC7",L"abc7.com",L"/feed/",34.05,-118.24,110},
@@ -174,7 +179,7 @@ vector<City> coverage(const Source& source){
     }
     for(auto& label:catalog){
         auto& p=label.place;
-        if(p.name.size()<4 || (!source.japan && !source.ny && source.url.empty() && (p.lat<32.54 || p.lon> -114.6)))continue;
+        if(p.name.size()<4 || (!source.japan && !source.ny && source.url.empty() && source.region.empty() && (p.lat<32.54 || p.lon> -114.6)))continue;
         // A Tokyo neighborhood can share the name of a distant city.
         // National and regional headlines don't reliably disambiguate it.
         if(source.japan && (label.rank<135 || best[p.name]>label.rank))continue;
@@ -243,7 +248,7 @@ vector<Contact> reports(const Source& source,const string& xml,Tick utc){
         if(!place)continue;
         Contact p;p.utc=stamp;p.name=item.title;p.brief=item.description;
         p.lat=place->lat;p.lon=place->lon;p.hasPin=!searched || source.home!=NewsFeed::Wide;
-        p.subtitle=!p.hasPin?source.publisher.substr(0,source.publisher.rfind(L" news")):place->name+(source.japan?L", JP":source.ny?L", US":!source.url.empty()?source.region.c_str():L", CA");
+        p.subtitle=!p.hasPin?source.publisher.substr(0,source.publisher.rfind(L" news")):place->name+(source.japan?L", JP":source.ny?L", US":!source.url.empty() || !source.region.empty()?source.region.c_str():L", CA");
         p.incidentId=item.link;
         p.sources.push_back({source.host==L"news.google.com" && !item.publisher.empty()?item.publisher:source.publisher,item.link});
         putTime(p,L"PUBLISHED",stamp,true);
