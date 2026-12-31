@@ -395,6 +395,20 @@ void MapWindow::endNaming(bool accept){
     }
     if(!accept || name.empty())return;
     if(what==NewCountry){pickCountry(name);layoutChips();return;}
+    if(what==NewTrend){
+        const auto code=trendCode(name);
+        if(code.empty())notice=L"No country or US state called "+name;
+        else if(prefs->trendPlaces.size()>=8)notice=L"Remove a place first. 8 is the most.";
+        else{
+            if(wire){wire->searchCountry=code;wire->searchDue=0;}
+            edit([code](Config& c){
+                if(std::find(c.trendPlaces.begin(),c.trendPlaces.end(),code)==c.trendPlaces.end())c.trendPlaces.push_back(code);
+            },true);
+        }
+        layoutChips();
+        if(news)drawWire();
+        return;
+    }
     const size_t index=size_t(std::max(0,menuChip));
     switch(what){
     case NewLayout:

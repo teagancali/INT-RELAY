@@ -29,8 +29,6 @@ constexpr Feed feeds[]{
     {L"Sky News",L"https://feeds.skynews.com/feeds/rss/world.xml",Wire::World,180},
     {L"NPR World",L"https://feeds.npr.org/1004/rss.xml",Wire::World,240},
     {L"CBS World",L"https://www.cbsnews.com/latest/rss/world",Wire::World,240},
-    {L"JPost",L"https://www.jpost.com/rss/rssfeedsheadlines.aspx",Wire::World,240},
-    {L"Haaretz",L"https://www.haaretz.com/srv/haaretz-latest-headlines",Wire::World,300},
     {L"Yonhap",L"https://en.yna.co.kr/RSS/news.xml",Wire::World,180},
     {L"SCMP",L"https://www.scmp.com/rss/91/feed",Wire::World,240},
     {L"NPR",L"https://feeds.npr.org/1003/rss.xml",Wire::Nation,180},
@@ -72,7 +70,7 @@ constexpr Feed feeds[]{
 struct Region {const wchar_t* name;std::initializer_list<const wchar_t*> keys;};
 const Region regions[]{
     {L"IRAN / HORMUZ",{L"IRAN",L"IRANIAN",L"IRANIANS",L"TEHRAN",L"HORMUZ",L"IRGC"}},
-    {L"ISRAEL / GAZA / LEBANON",{L"ISRAEL",L"ISRAELI",L"GAZA",L"HAMAS",L"WEST BANK",L"NETANYAHU",L"HEZBOLLAH",L"LEBANON",L"BEIRUT"}},
+    {L"GAZA / LEBANON",{L"ISRAEL",L"ISRAELI",L"GAZA",L"HAMAS",L"WEST BANK",L"NETANYAHU",L"HEZBOLLAH",L"LEBANON",L"BEIRUT"}},
     {L"UKRAINE / RUSSIA",{L"UKRAINE",L"UKRAINIAN",L"KYIV",L"RUSSIA",L"RUSSIAN",L"MOSCOW",L"PUTIN",L"KREMLIN",L"ZELENSKY",L"ZELENSKYY"}},
     {L"TAIWAN / CHINA",{L"TAIWAN",L"TAIWANESE",L"TAIPEI",L"SOUTH CHINA SEA",L"CHINA",L"CHINESE",L"BEIJING"}},
     {L"KOREAN PENINSULA",{L"NORTH KOREA",L"NORTH KOREAN",L"N KOREA",L"N KOREAN",L"PYONGYANG",L"KIM JONG UN"}},
@@ -99,9 +97,6 @@ constexpr Foreign foreignFeeds[]{
     {L"El País",L"https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",L"ES"},
     {L"ANSA",L"https://www.ansa.it/sito/ansait_rss.xml",L"IT"},
     {L"NHK",L"https://www3.nhk.or.jp/rss/news/cat0.xml",L"JA"},
-    {L"Ynet",L"https://www.ynet.co.il/Integration/StoryRss2.xml",L"HE"},
-    {L"Walla",L"https://www.walla.co.il/rss/feed/news/israel",L"HE"},
-    {L"Maariv",L"https://www.maariv.co.il/rss/rssfeedsmivzakim",L"HE"},
     {L"BBC Arabic",L"https://feeds.bbci.co.uk/arabic/rss.xml",L"AR"},
     {L"Al Jazeera AR",L"https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9",L"AR"},
     {L"BBC Persian",L"https://feeds.bbci.co.uk/persian/rss.xml",L"FA"},
@@ -1008,20 +1003,31 @@ void Wire::searchPane(const RECT& all,const Config& c){
     const auto country=searchCountry.empty()?trendCountry(c):searchCountry;
     auto r=frame(Searches,all,L"Trending searches",L"GOOGLE TRENDS",bright);
     const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
-    // Home, the United States and Israel, each a click away.
-    vector<wstring> countries{trendCountry(c)};
-    for(const wchar_t* code:{L"US",L"IL"})if(countries.front()!=code)countries.push_back(code);
+    // Home and the United States, then whatever was added with the plus.
+    vector<wstring> places{trendCountry(c)};
+    auto offer=[&](const wstring& code){if(std::find(places.begin(),places.end(),code)==places.end())places.push_back(code);};
+    offer(L"US");
+    const size_t fixed=places.size();
+    for(const auto& code:c.trendPlaces)offer(code);
     int at=x;
-    for(const auto& code:countries){
-        const RECT tab{at,r.top,at+px(34),r.top+row};
-        const bool on=code==country;
-        if(on)fill(tab,bright);
-        else if(PtInRect(&tab,cursor))fill(tab,RGB(34,36,40));
-        text(on?strong:mono,code,tab.left,tab.top,px(34),row,on?ground:normal,DT_CENTER);
-        actions.push_back([this,code]{searchCountry=code;searchDue=0;scrolls[Searches]=0;});
-        hits.push_back({tab,Act,int(actions.size())-1});
-        at+=px(38);
-    }
+    auto tab=[&](const wstring& words,bool on,std::function<void()> act){
+        const int wide=words.size()>2?px(52):px(34);
+        if(at+wide>x+w)return;
+        const RECT box{at,r.top,at+wide,r.top+row};
+        if(on)fill(box,bright);
+        else if(PtInRect(&box,cursor))fill(box,RGB(34,36,40));
+        text(on?strong:mono,words,box.left,box.top,wide,row,on?ground:normal,DT_CENTER);
+        actions.push_back(std::move(act));
+        hits.push_back({box,Act,int(actions.size())-1});
+        at+=wide+px(4);
+    };
+    for(const auto& code:places)tab(code,code==country,[this,code]{searchCountry=code;searchDue=0;scrolls[Searches]=0;});
+    tab(L"+",false,[this]{ask=AddSearchPlace;});
+    // The minus takes away the added place being shown.
+    if(std::find(places.begin()+std::ptrdiff_t(fixed),places.end(),country)!=places.end())tab(L"−",false,[this,country]{
+        searchCountry.clear();searchDue=0;scrolls[Searches]=0;
+        change=[country](Config& next){auto& list=next.trendPlaces;list.erase(std::remove(list.begin(),list.end(),country),list.end());};
+    });
     r.top+=row+px(3);
     vector<const WireSearch*> list;
     if(searchesFor==country)for(const auto& s:searches)if(onPlace(s.term+L" "+s.headline))list.push_back(&s);
@@ -1177,10 +1183,10 @@ void Wire::header(const RECT& r,const Config& c){
 void Wire::buildTape(HDC like){
     static const std::map<wstring,std::pair<const wchar_t*,int>> known{
         {L"^GSPC",{L"S&P 500",2}},{L"^DJI",{L"DOW",0}},{L"^IXIC",{L"NASDAQ",0}},{L"^VIX",{L"VIX",2}},{L"^TNX",{L"US 10Y %",2}},
-        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},{L"ILS=X",{L"USD/ILS",3}},{L"TA35.TA",{L"TEL AVIV 35",0}},
+        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},
         {L"LMT",{L"LOCKHEED",2}},{L"RTX",{L"RTX",2}},{L"NOC",{L"NORTHROP",2}},{L"GD",{L"GEN DYNAMICS",2}},
         {L"BTC",{L"BITCOIN",0}},{L"ETH",{L"ETHEREUM",0}},{L"SOL",{L"SOLANA",2}}};
-    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"ILS=X",L"TA35.TA",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
+    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
     const double at=tapeStrip.at;
     const int h=tape.bottom-tape.top,cell=px(236);
     vector<const WireQuote*> list;

@@ -432,6 +432,11 @@ bool loadConfig(const wstring& path, Config& c){
     flag("checkUpdates",c.checkUpdates);c.updateAsked=str(obj,"updateAsked");
     c.panelLayout=str(obj,"panelLayout");
     c.country=str(obj,"country");
+    if(obj.get("trendPlaces").is<picojson::array>()){
+        c.trendPlaces.clear();
+        for(const auto& item:obj.get("trendPlaces").get<picojson::array>())
+            if(item.is<std::string>() && c.trendPlaces.size()<8)c.trendPlaces.push_back(fromBytes(item.get<std::string>()));
+    }
     if(obj.get("countries").is<picojson::array>()){
         c.countries.clear();
         for(const auto& item:obj.get("countries").get<picojson::array>())
@@ -633,6 +638,9 @@ bool saveConfig(const wstring& path,const Config& c){
     picojson::array places,feeds,countries;
     for(const auto& name:c.countries)countries.push_back(Json(utf8(name)));
     obj["countries"]=Json(countries);obj["country"]=Json(utf8(c.country));
+    picojson::array trends;
+    for(const auto& code:c.trendPlaces)trends.push_back(Json(utf8(code)));
+    obj["trendPlaces"]=Json(trends);
     for(const auto& p:c.places){
         picojson::object item;place(item,p.place);item["miles"]=Json(p.miles);
         places.push_back(Json(item));

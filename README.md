@@ -69,10 +69,9 @@ Fixes for satellite pictures, the one-place Newswire and the map toolbox. [Full 
 
 INT RELAY is now **INTMON**. Your settings carry over when you download the new app.
 
-- 🛰️ Satellite pictures of home, Israel or wherever you look, up to 60 days back
+- 🛰️ Satellite pictures of home or wherever you look, up to 60 days back
 - 📰 Narrow every news box to one place, see trending searches, and read other languages in English (with the optional AI)
 - 🌍 A drawn-map globe you can drag while it spins
-- 🇮🇱 Israeli postcodes, more headlines, the shekel and the Tel Aviv 35
 - 🔍 Search results stay marked, steadier zoom, clearer icons
 
 ## Features
@@ -108,7 +107,7 @@ INT RELAY is now **INTMON**. Your settings carry over when you download the new 
 - **Read without leaving.** Rest on a headline to see all of it. Each box scrolls up and down, and sideways for lines that are cut off (Shift and the wheel with a plain mouse).
 - **One place at a time.** Click a place in Risk watch and every box narrows to it, until you press Esc or the banner.
 - **Other languages.** With the local AI model installed, headlines from French, German, Spanish, Italian, Japanese, Hebrew, Arabic, Persian, Russian and Ukrainian outlets appear in English, marked with their language. Rest on one to read the original.
-- **Trending searches.** What people are searching for on Google right now, for your country, the US or Israel.
+- **Trending searches.** What people are searching for on Google right now, for your country and the US, plus any country or US state you add.
 - **At a glance.** World clocks, market prices, military aircraft, shipping chokepoints, the economic calendar and official notices, now with OFAC sanctions actions and website blocking measured by OONI.
 
 <img src="docs/images/mac-newswire-place.png" width="900" alt="Newswire narrowed to Cuba, with a bar across the page to show everything again">

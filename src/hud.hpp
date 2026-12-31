@@ -525,6 +525,7 @@ struct Config : DisplayOptions {
     vector<SavedPlace> places;
     vector<wstring> countries; // Added to the National button's menu.
     wstring country;           // Its pick. Empty means the United States.
+    vector<wstring> trendPlaces; // Added to Trending searches, as Google codes.
     bool firstRun=false; // No settings file yet. The welcome screen asks for a home base.
     vector<NewsFeed> feeds=NewsFeed::defaults();
     bool keepOld=false; // Copies for the Readings page keep a late feed on screen.

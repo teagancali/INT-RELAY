@@ -175,7 +175,7 @@ vector<WatchSpot> spots(const Config& c){
         s.lat=(s.south+s.north)/2;s.lon=(s.west+s.east)/2;out.push_back(std::move(s));
     }
     add(L"Havana",23.1,-82.4);add(L"Caracas",10.5,-66.9);add(L"Taipei",25.0,121.6);add(L"Seoul",37.6,127.0);
-    add(L"Tehran",35.7,51.4);add(L"Kyiv",50.4,30.5);add(L"Kaliningrad",54.7,20.5);add(L"Tel Aviv",32.1,34.8);
+    add(L"Tehran",35.7,51.4);add(L"Kyiv",50.4,30.5);add(L"Kaliningrad",54.7,20.5);
     add(L"Washington",38.9,-77.0);add(L"Anchorage",61.2,-149.9);
     return out;
 }

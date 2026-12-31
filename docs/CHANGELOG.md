@@ -8,12 +8,13 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 **New**
 
+- Newswire: a plus on Trending searches adds a country or US state
 - Map: the National button has a menu. Add other countries by name and it zooms to the one you pick; the United States is the default
 
 **Fixed**
 
 - Map: GPS jamming no longer draws green boxes where GPS is working; only interference is shaded
-- Map: removed the Israel button from the satellite picture bar
+- Israel is no longer a preset anywhere: the satellite bar and Trending searches buttons, five Israeli news feeds, the shekel and Tel Aviv 35 tickers, the Watch city and the risk panel label
 - Local news: added Dallas outlets (FOX 4, WFAA, NBC 5, CBS News Texas, Dallas Express)
 - Dashboard: Local news no longer disappears when your home base has no local feed; it searches for your town instead
 
