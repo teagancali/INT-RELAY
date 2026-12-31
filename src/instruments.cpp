@@ -394,7 +394,7 @@ bool mapSource(Metric id){
         case Wildfires:case Lightning:case Radar:case Volcano:case Ocean:case Radiation:
         case Outages:case Cables:case Water:case Rail:case Road:case Stations:case Alerts:
         case Metar:case Plants:case FlightRestrictions:case Parks:case PollutionMap:
-        case Roads:case RoadCameras:case Chokepoints:case AirEmergency:case Disasters:case NaturalEvents:case Economies:case WorldNews:case LocalNews:case ConflictNews:case CyberNews:case GoogleNews:
+        case Roads:case RoadCameras:case Chokepoints:case AirEmergency:case Disasters:case NaturalEvents:case Economies:case WorldNews:case LocalNews:case ConflictNews:case CyberNews:case GoogleNews:case Odds:
             return true;
         default:return false;
     }

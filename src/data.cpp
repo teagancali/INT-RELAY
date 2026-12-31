@@ -487,7 +487,7 @@ bool loadConfig(const wstring& path, Config& c){
         // Older profiles may predate these feeds. The new Default preset should
         // only opt users in on first run or when they explicitly select it.
         for(auto id:{Quakes,Road,Lightning,Rail,Outages,Parks,Chokepoints,AirEmergency,
-                     Disasters,NaturalEvents,WorldNews,LocalNews,ConflictNews,CyberNews})c.enabled.reset(id);
+                     Disasters,NaturalEvents,WorldNews,LocalNews,ConflictNews,CyberNews,Odds})c.enabled.reset(id);
         // Older Traffic and Default presets gain the maps. Saved per-reading
         // flags below still take precedence over these initial values.
         bool traffic=c.mode==TrafficMode && (c.mask&(bit(Aircraft)|bit(Marine)));

@@ -58,7 +58,7 @@ struct WireEvent {Tick utc=0;wstring place,name,forecast,before;bool high=false;
 struct WireNotice {Tick utc=0;bool cyber=false;int level=0;wstring name,link,tag{};};
 struct WireAgenda {vector<WireEvent> events;vector<WireNotice> notices;};
 vector<WireOdds> readOdds(const std::string& text,int group);
-vector<WireOdds> fetchOdds();
+vector<WireOdds> fetchOdds(string (*get)(const wchar_t*,const wstring&)=nullptr);
 // The order the big card takes them in: the busiest of each subject in turn.
 vector<int> oddsTurns(const vector<WireOdds>& odds,const vector<int>& list,int each);
 // A week of prices for each token.

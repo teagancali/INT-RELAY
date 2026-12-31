@@ -66,7 +66,8 @@ vector<WireOdds> readOdds(const string& text,int group){
     }
     return out;
 }
-vector<WireOdds> fetchOdds(){
+vector<WireOdds> fetchOdds(string (*get)(const wchar_t*,const wstring&)){
+    if(!get)get=downloadFeed;
     vector<WireOdds> out;
     const std::pair<const wchar_t*,int> tags[]{{L"geopolitics",WireOdds::War},{L"politics",WireOdds::Politics},{L"economy",WireOdds::Economy},
         {L"tech",WireOdds::Tech},{L"crypto",WireOdds::Crypto},{L"science",WireOdds::Science},{L"pop-culture",WireOdds::Culture}};
@@ -74,7 +75,7 @@ vector<WireOdds> fetchOdds(){
         const auto path=wstring(L"/events?limit=20&active=true&closed=false&order=volume24hr&ascending=false&tag_slug=")+tag;
         // One subject failing leaves the others.
         try{
-            for(auto& o:readOdds(downloadFeed(L"gamma-api.polymarket.com",path),group)){
+            for(auto& o:readOdds(get(L"gamma-api.polymarket.com",path),group)){
                 auto same=std::find_if(out.begin(),out.end(),[&](const WireOdds& x){return x.link==o.link;});
                 if(same==out.end())out.push_back(std::move(o));else same->groups|=group;
             }

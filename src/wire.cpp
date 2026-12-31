@@ -480,7 +480,7 @@ bool Wire::step(const Config& c,bool visible){
     }
     if(visible){
         try{
-            if(!oddsTask.valid() && utc>=oddsDue){oddsDue=utc+120;oddsTask=std::async(std::launch::async,fetchOdds);}
+            if(!oddsTask.valid() && utc>=oddsDue){oddsDue=utc+120;oddsTask=std::async(std::launch::async,fetchOdds,nullptr);}
             if(!lineTask.valid() && utc>=lineDue && !odds.empty()){
                 // Every question the big card can turn to has a chart.
                 vector<int> all(odds.size());

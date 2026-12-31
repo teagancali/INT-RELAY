@@ -815,6 +815,23 @@ void probes(Series& out,Load get,Tick utc){
         put(pt,L"RADIAL",digits(rate,1),L"km/s");putTime(pt,L"",utc,true);v.points.push_back(pt);
     }
 }
+// The busiest questions of each subject, each with its week of prices.
+void predictionOdds(Series& out,Load get,Tick utc){
+    const auto all=fetchOdds(get);
+    vector<int> list;for(int i=0;i<int(all.size());++i)list.push_back(i);
+    auto held=std::make_shared<vector<WireOdds>>();
+    for(int i:oddsTurns(all,list,2)){
+        auto o=all[size_t(i)];
+        const auto token=o.best().token;
+        // One chart failing leaves the question without it.
+        if(!token.empty())try{
+            o.line=readOddsLine(get(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
+        }catch(...){}
+        held->push_back(std::move(o));
+    }
+    if(held->empty())return;
+    auto& v=out[Odds];v.kind=Instrument::Bets;v.caption=L"POLYMARKET";v.stamp=utc;v.bets=std::move(held);
+}
 void reentries(Series& out,Load get,Tick utc){
     auto data=json(get(L"sicto.si",L"/api/sis-reentry.php?a=list"));
     for(auto& row:arr(at(data,"satellites"))){
@@ -1370,6 +1387,7 @@ Series getViews(Metric id,const Config& c,Tick utc,Load get){
     case Disasters:reports::disasters(out,get,c,utc);break;
     case Economies:reports::economies(out,get,c);break;
     case GoogleNews:reports::googleNews(out,get,c,utc);break;
+    case Odds:predictionOdds(out,get,utc);break;
     case WorldNews:case LocalNews:case ConflictNews:case CyberNews:reports::stories(out,get,id,c,utc);break;
     case Snow:pressure(out,get,p,utc);break;
     default:break;

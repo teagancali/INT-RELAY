@@ -49,6 +49,92 @@
         label(format(giga?L"%.1f":L"%.0f",giga?total/1000:total),cx-inner,cy-4,2*inner,15,ice,false,L"Consolas",true,true);
         label(giga?L"GW":L"MW",cx-inner,cy+10,2*inner,9.5f,hot,false,L"Bahnschrift",true,true);
     }
+    // One prediction question at a time: its chance, a week of prices in
+    // dashes, green where the chance rose and red where it fell, and a bar
+    // counting down to the next. Point across the chart to read any moment.
+    wstring betting(const vector<WireOdds>& all){
+        static constexpr unsigned long long turnMs=10000;
+        const auto clock=GetTickCount64();
+        const bool moving=accents(),held=surface.scrub>=0;
+        // Held still under the pointer, so it can be read.
+        const size_t at=size_t(clock/turnMs)%all.size();
+        const WireOdds& o=all[held && surface.heldQuestion>=0?size_t(surface.heldQuestion)%all.size():at];
+        if(!held)surface.heldQuestion=int(at);
+        if(moving)surface.slewing=true;
+        const float wide=168+moreX,deep=130+moreY,left=10;
+        const auto& best=o.best();
+        const Color up(255,78,214,132),down(255,255,100,96);
+        // The question on up to two lines.
+        wstring first=o.question,second;
+        const float room=wide-62;
+        if(textWidth(first,9.6f,L"Bahnschrift")>room){
+            size_t cut=first.size();
+            while(cut!=wstring::npos && cut>0 && textWidth(first.substr(0,cut),9.6f,L"Bahnschrift")>room)cut=first.rfind(L' ',cut-1);
+            if(cut!=wstring::npos && cut>0){second=first.substr(cut+1);first.resize(cut);}
+        }
+        label(first,left,31,room,9.6f,ice,false,L"Bahnschrift",true);
+        label(second,left,42,room,9.6f,ice,false,L"Bahnschrift",true);
+        const float top=54,bottom=std::max(top+20,deep-2),chartRight=left+wide-6;
+        const auto& line=o.line.price;
+        double shown=best.chance;
+        wstring under=best.name.empty()?wstring(L"YES"):best.name;
+        CharUpperBuffW(under.data(),DWORD(under.size()));
+        if(line.size()>2){
+            auto [lo,hi]=std::minmax_element(line.begin(),line.end());
+            const double low=std::max(0.,*lo-.03),high=std::min(1.,*hi+.03);
+            vector<PointF> pts;
+            const int n=int(line.size());
+            for(int i=0;i<n;++i)pts.push_back({left+(chartRight-left)*i/(n-1),float(top+(bottom-top)*(high-line[i])/(high-low))});
+            const int reach=std::max(1,n/28);
+            vector<bool> rose(n,line.back()>=line.front());
+            for(int i=0;i<n;++i){
+                const double by=line[std::min(n-1,i+reach)]-line[std::max(0,i-reach)];
+                if(std::abs(by)>=.005)rose[i]=by>0;else if(i)rose[i]=rose[i-1];
+            }
+            for(int from=0;from<n-1;){
+                int to=from+1;
+                while(to<n-1 && rose[to]==rose[from])++to;
+                const Color shade=rose[from]?up:down;
+                const vector<PointF> part(pts.begin()+from,pts.begin()+to+1);
+                dashArea(part,left,top,chartRight-left,bottom-top,shade);
+                Pen pen(shade,1.3f);pen.SetLineJoin(LineJoinRound);
+                g.DrawLines(&pen,part.data(),int(part.size()));
+                from=to;
+            }
+            // The week's high and low, where they happened.
+            for(int which=0;which<2;++which){
+                const int i=int((which?lo:hi)-line.begin());
+                ring(pts[i].X,pts[i].Y,2,ice,.8f);
+                const float x=std::clamp(pts[i].X-20,left,chartRight-40);
+                const float y=which?std::min(bottom-4,pts[i].Y+8):std::max(top-2,pts[i].Y-7);
+                const wstring mark=(which?L"LOW ":L"HIGH ")+format(L"%.0f%%",100*line[i]);
+                const float across=std::min(40.f,textWidth(mark,7.4f,L"Consolas")+2);
+                box(x+(40-across)/2,y-4.5f,across,9,Color(215,0,0,0)); // Legible over the line.
+                label(mark,x,y,40,7.4f,ice,false,L"Consolas",true,true);
+            }
+            if(held){
+                // Panel units across, less where the card starts.
+                const float px=surface.scrub*(188+moreX+(l.sideCount()&&!l.widePlot?132:28))-14;
+                const int i=std::clamp(int(std::lround((px-left)/(chartRight-left)*(n-1))),0,n-1);
+                stroke(pts[i].X,top,pts[i].X,bottom,faded(ice,170),.7f);
+                box(pts[i].X-2,pts[i].Y-2,4,4,Color(255,255,255,255));
+                shown=line[i];
+                if(size_t(i)<o.line.when.size()){
+                    const Tick old=model.viewUtc>o.line.when[i]?model.viewUtc-o.line.when[i]:0;
+                    under=old<36*3600?format(L"%llu H AGO",old/3600):format(L"%llu D AGO",(old+43200)/86400);
+                }
+            }else{
+                box(pts.back().X-2,pts.back().Y-2,4,4,rose.back()?up:down);
+            }
+        }
+        label(format(L"%.0f%%",100*shown),left+wide-60,34,58,21,Color(255,244,248,250),true,L"Consolas",true);
+        label(under,left+wide-60,49,58,7.8f,hot,true,L"Bahnschrift",true);
+        // Which one of how many, and the time until the next.
+        const float foot=deep+5;
+        box(left,foot,wide-6,1.6f,faded(ice,60));
+        if(moving && !held)box(left,foot,(wide-6)*float(clock%turnMs)/turnMs,1.6f,hot);
+        return format(L"%u / %u",unsigned((held?size_t(surface.heldQuestion):at)%all.size()+1),unsigned(all.size()));
+    }
     void graph(const Instrument& v,float x,float y,float width,float height,double fixedHigh=-1){
         if(quasar()){qGraph(v,x,y,width,height,fixedHigh);return;}
         for(int i=0;i<=3;i++)stroke(x,y+height*i/3,x+width,y+height*i/3,faded(ice,72),.65f);
@@ -999,6 +1085,10 @@
             if(l.focus==HF)line2=L"D / N";
             else if(n && line1.empty())line1=channel(l.focus).source;
             if(n && line2.empty())line2=format(L"%02u/%02u",unsigned(focus+1),unsigned(n));
+            break;
+        }
+        case Instrument::Bets:{
+            if(v.bets && !v.bets->empty())line2=betting(*v.bets);
             break;
         }
         case Instrument::Mix:{

@@ -1,6 +1,7 @@
 #include "instruments.hpp"
 #include "reading-sources.hpp"
 #include "screensaver.hpp"
+#include "wire.hpp"
 #include "phosphor.hpp"
 #ifdef __APPLE__
 #include "quartz.hpp"
@@ -1565,7 +1566,7 @@ bool Surface::grows(const Model& m,const Panel& panel){
     auto it=m.instruments.find(panel.focus);
     if(it==m.instruments.end() || it->second.offline)return false;
     const auto& v=it->second;
-    return v.kind!=Instrument::Numeric || !v.fields.empty() || !v.points.empty() || v.session || v.airField;
+    return v.kind!=Instrument::Numeric || !v.fields.empty() || !v.points.empty() || v.session || v.airField || v.bets;
 }
 void Surface::renderPanel(const Model& m,const Config& c,const Panel& panel,bool strip,float detail){
     motion.clear();readingLinks.clear();titles.clear();nextGlides.clear();

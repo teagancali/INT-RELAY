@@ -36,7 +36,7 @@ template<typename... Args> wstring format(const wchar_t* pattern, Args... args) 
 
 enum Metric { Cpu, Ram, Disk, Rx, Tx, Gpu, Battery, Processes, Audio, Idle, Clock, Uptime, Weather, SystemInfo, Weekly, Aircraft, Satellites, LocalDate, Temperatures, Fans, Adapter, Marine, Count,
     Repeater, Broadcast, RadioWx, HF, Aprs, Towers, HamPass, SpaceWx, Quakes, Fires, Wildfires, Lightning, AirQuality, Radar, Volcano, Ocean, Tides, Alerts, Radiation, Iss, Moon, Sun, Planets, Asteroids, Meteors, TrainsSky, Daylight, Reentry, Voyager, Dsn, Juno, CrewStations, StarChart, Vram, GpuWatts, CpuWatts, DiskIO, Health, Latency, Connectivity, TopApps, Spectrum, BatteryLife, LocalAI, Ups, TotalQuakes, TotalPlanes, TotalSats, Outages, Cables, PowerGrid, Renewables, Water, Rail, Road, Snow, Pressure, Stations, Metar, Zulu, Julian, GpsWeek, Sidereal, Locator, Declination, Position, Antipode, WorldTime, EventLog, PcPower, EnergyUse, GenerationMix, GridCapacity, GridForecast, Plants, SolarPotential, FlightRestrictions, Parks, PollutionMap, Orbitals,
-    RoadCameras,Chokepoints,AirEmergency,Disasters,NaturalEvents,Economies,WorldNews,LocalNews,ConflictNews,CyberNews,Roads,GoogleNews, EndMetric,
+    RoadCameras,Chokepoints,AirEmergency,Disasters,NaturalEvents,Economies,WorldNews,LocalNews,ConflictNews,CyberNews,Roads,GoogleNews,Odds, EndMetric,
     // Non-sensor rows in Readings. Keep outside the sampled metric arrays.
     LaunchBar, MusicBar, MeterBar, GraphBar, ReadingEnd };
 constexpr unsigned bit(Metric m) { return m<Count?1u << m:0; }
@@ -182,6 +182,7 @@ inline constexpr Channel channels[]{
     {CyberNews,L"Cyber incidents",CyberNews,NewsGroup,L"Security RSS",900},
     {Roads,L"Roads",Roads,TrafficGroup,L"Natural Earth / OpenFreeMap",86400},
     {GoogleNews,L"Google News",GoogleNews,NewsGroup,L"Google News RSS",600},
+    {Odds,L"Prediction odds",Odds,NewsGroup,L"Polymarket",300},
 };
 static_assert(std::size(channels)==EndMetric-Count-1);
 constexpr const Channel& channel(Metric id){return channels[int(id)-Count-1];}
@@ -1050,7 +1051,9 @@ struct RadarFrame {
 };
 struct Strike {float miles,bearing;Tick utc;}; // Lightning near the viewer.
 struct Instrument {
-    enum Kind {Numeric,Chart,Map,Planetary,Lunar,Solar,World,Table,Equalizer,Precipitation,Dish,Jovian,StationTrack,StarDome,Mix,AirMap} kind=Numeric;
+    enum Kind {Numeric,Chart,Map,Planetary,Lunar,Solar,World,Table,Equalizer,Precipitation,Dish,Jovian,StationTrack,StarDome,Mix,AirMap,Bets} kind=Numeric;
+    // Polymarket questions with a week of prices each, for the odds panel.
+    std::shared_ptr<const vector<struct WireOdds>> bets;
     wstring headline,unit,caption,legend;
     vector<FieldValue> fields;
     vector<Contact> points,mapExtras;
@@ -1404,6 +1407,8 @@ struct Surface {
     float aim=-1;
     Tick aimed=0;
     bool slewing=false;
+    float scrub=-1; // How far across the panel the pointer is, or -1 when away.
+    int heldQuestion=-1; // The odds question kept up while it is pointed at.
     // The last words shown in places that animate when they change.
     struct Reveal {wstring text,from;Tick since=0;bool seen=false;};
     std::map<unsigned,Reveal> reveals;

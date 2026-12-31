@@ -1068,6 +1068,21 @@ struct PanelBoard {
         auto link=linkAt(p);
         bool changed=key!=hover || over!=part || link!=oldLink || link || (t && t->sides);
         hover=key;part=over;
+        // The odds chart is read by where the pointer is across its panel.
+        for(auto& tile:tiles)if(tile.art){
+            const RECT r=bounds(tile);
+            const bool on=&tile==t && r.right>r.left;
+            const float scrub=on?std::clamp(float(p.x-r.left)/(r.right-r.left),0.f,1.f):-1;
+            if(scrub!=tile.art->scrub){
+                const bool odds=tile.panel.focus==Odds;
+                tile.art->scrub=scrub;
+                if(odds){
+                    changed=true;
+                    // With motion off nothing else would redraw it.
+                    if(!tile.art->motion.panels)paint(tile,tile.cell);
+                }
+            }
+        }
         if(changed)compose();
         return changed;
     }
