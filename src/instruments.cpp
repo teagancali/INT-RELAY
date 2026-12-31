@@ -128,7 +128,6 @@ void Config::selectMode(Mode next){
     }
     setAllReadings(true);
     limitToCategory();
-    enabled.reset(Odds); // Betting odds are only ever switched on by hand.
 }
 Config Config::active() const{
     // Switches are the actual selection. The category only seeds a new mode.

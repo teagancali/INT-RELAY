@@ -182,7 +182,7 @@ inline constexpr Channel channels[]{
     {CyberNews,L"Cyber incidents",CyberNews,NewsGroup,L"Security RSS",900},
     {Roads,L"Roads",Roads,TrafficGroup,L"Natural Earth / OpenFreeMap",86400},
     {GoogleNews,L"Google News",GoogleNews,NewsGroup,L"Google News RSS",600},
-    {Odds,L"Prediction odds",Odds,NewsGroup,L"Polymarket",300},
+    {Odds,L"Prediction odds",Odds,InfrastructureGroup,L"Polymarket",300},
 };
 static_assert(std::size(channels)==EndMetric-Count-1);
 constexpr const Channel& channel(Metric id){return channels[int(id)-Count-1];}
