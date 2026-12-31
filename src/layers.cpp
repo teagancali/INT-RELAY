@@ -99,9 +99,10 @@ bool decode(const std::string& body,SkyPicture& out){
 struct Held {
     std::shared_ptr<const SkyPicture> picture;
     std::future<SkyPicture> task;
-    wstring wanted,asked;
+    wstring wanted,asked,wantedDay;
     Tick retry=0;
 };
+wstring failedDay;
 std::shared_ptr<const SkyPicture> follow(Held& held,Tick utc,int back,double west,double south,double east,double north,int width,int height){
     if(held.task.valid() && held.task.wait_for(std::chrono::seconds(0))==std::future_status::ready){
         SkyPicture next;
@@ -109,7 +110,8 @@ std::shared_ptr<const SkyPicture> follow(Held& held,Tick utc,int back,double wes
         static unsigned count=0;
         if(!next.pixels.empty()){
             next.id=++count;held.picture=std::make_shared<const SkyPicture>(std::move(next));held.asked=held.wanted;
-        }else held.retry=utc+900;
+            failedDay.clear();
+        }else{held.retry=utc+120;failedDay=held.wantedDay;}
     }
     const auto date=pictureDay(utc,back);
     const auto path=format(L"/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1"
@@ -117,7 +119,8 @@ std::shared_ptr<const SkyPicture> follow(Held& held,Tick utc,int back,double wes
         L"&BBOX=%.3f,%.3f,%.3f,%.3f&WIDTH=%d&HEIGHT=%d&TIME=%ls",west,south,east,north,width,height,date.c_str());
     // Wait before asking again for the same picture, never for another day or place.
     if(!held.task.valid() && path!=held.asked && (utc>=held.retry || path!=held.wanted)){
-        held.wanted=path;held.retry=utc+20;
+        held.wanted=path;held.wantedDay=date;held.retry=utc+20;
+        if(failedDay==date)failedDay.clear();
         try{
             held.task=std::async(std::launch::async,[=]{
                 unsigned retry=0;
@@ -131,6 +134,7 @@ std::shared_ptr<const SkyPicture> follow(Held& held,Tick utc,int back,double wes
     return held.picture;
 }
 }
+bool pictureFailed(const wstring& day){return !failedDay.empty() && day==failedDay;}
 wstring pictureDay(Tick utc,int back){
     // Yesterday at the latest, because today's passes are still arriving.
     const time_t then=time_t(utc-11644473600ull-86400ull*(1+std::max(back,0)));
@@ -150,7 +154,8 @@ std::shared_ptr<const SkyPicture> nearPicture(Tick utc,double lat,double lon,dou
     static Held local;
     // Sizes step by half again, and the centre snaps to a grid, so that moving
     // the map a little does not ask for a new picture.
-    double half=2;
+    // The smallest is about as fine as the camera sees.
+    double half=.5;
     while(half<miles/69.*1.8 && half<64)half*=1.5;
     const double cosine=std::max(.25,std::cos(lat*3.14159265358979323846/180));
     const double step=half/3,y=std::round(lat/step)*step,x=std::round(lon/step)*step;

@@ -58,6 +58,8 @@ vector<WireOdds> fetchOdds();
 std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens);
 WireAgenda fetchAgenda();
 // Readers for the other official sources, kept apart from the downloads.
+// "Trellix" and "Trellix HX Console" read as one name.
+wstring productName(const wstring& vendor,const wstring& product);
 vector<WireNotice> readAirports(const std::string& xml,Tick utc);
 vector<WireNotice> readStorms(const std::string& json,Tick utc);
 vector<WireNotice> readOutbreaks(const std::string& json,Tick utc);
@@ -167,6 +169,7 @@ private:
     bool aiExplaining=false,aiOn=false,aiHere=false;
     // "Right now": the model's word on the last quarter of an hour.
     wstring brief;Tick briefAt=0,briefRetry=0;bool briefing=false;
+    int briefPlace=-1; // The place the briefing on its way was asked about.
     int briefHeadlines=0,briefNotices=0;
     std::string briefText();
     void nowPane(const RECT& r);

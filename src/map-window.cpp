@@ -1854,7 +1854,7 @@ RECT MapWindow::toolBox()const{
 void MapWindow::openTools(bool open){
     if(open==toolsOpen)return;
     const RECT before=toolBox();
-    toolsOpen=open;
+    toolsOpen=open;toolsClicked=false;
     const RECT after=toolBox();
     InvalidateRect(window,&before,FALSE);InvalidateRect(window,&after,FALSE);
 }
@@ -2437,7 +2437,10 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
     case WM_LBUTTONUP:{
         if(std::exchange(toolDrag,false)){
             ReleaseCapture();
-            if(!toolMoved)openTools(!toolsOpen);
+            if(!toolMoved){
+                const bool close=toolsOpen && toolsClicked;
+                openTools(!close);toolsClicked=!close;
+            }
             else edit([x=toolX,y=toolY](Config& c){c.toolX=x;c.toolY=y;},true);
             return 0;
         }
