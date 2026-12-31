@@ -51,6 +51,7 @@ std::shared_ptr<const SkyPicture> drawnWorld(size_t skin){
 }
 }
 bool Wire::spin(const Config& c){
+    if(card.open)return false; // A card is over the globe; turning would paint across it.
     if(!page || view!=GlobeView || IsRectEmpty(&globeArea))return false;
     if(!held && c.animate && turnedAt && globeColumn>=0){
         const double ahead=middle+std::min<unsigned long long>(GetTickCount64()-turnedAt,1000)*.003;

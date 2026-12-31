@@ -64,12 +64,44 @@ void OddsWidget::render(int w,int h,unsigned long long now){
     if(!pixels)return;
     Bitmap buffer(w,h,w*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(pixels));
     Graphics g(&buffer);
+    // The dashes are thousands of small fills: they are drawn again only when
+    // something they show has changed. The bar and the pulse go on top.
+    const size_t at_=odds.empty()?0:showing%odds.size();
+    const wstring key=format(L"%d %d %u %u %d %d %d %d %llu %llu %d",w,h,unsigned(at_),unsigned(odds.size()),int(inside),
+        int(pointer.x),int(pointer.y),int(paused),(unsigned long long)updated,
+        (unsigned long long)(updated?(utcSeconds()-updated)/60:0),int(fetching.valid()));
+    const float s=std::max(.7f,std::min(w/420.f,h/300.f));
+    const float pad=14*s,W=float(w),H=float(h);
+    auto moving=[&]{
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        if(tipX>=0){
+            const Color tip=tipUp?rise:fall;
+            const float beat=float(now%1600)/1600,wave=(5+9*beat)*s;
+            Pen ring(Color(BYTE(160*(1-beat)),tip.GetR(),tip.GetG(),tip.GetB()),1.2f*s);
+            g.DrawEllipse(&ring,tipX-wave,tipY-wave,2*wave,2*wave);
+            SolidBrush dot(tip);g.FillEllipse(&dot,tipX-3.5f*s,tipY-3.5f*s,7*s,7*s);
+        }
+        // Time until the next question, smooth across the whole width.
+        SolidBrush track(Color(255,30,33,40));g.FillRectangle(&track,pad,H-7*s,W-2*pad,2*s);
+        if(!odds.empty() && !paused && !inside){
+            SolidBrush run(amber);
+            g.FillRectangle(&run,pad,H-7*s,(W-2*pad)*std::min(1.f,float(now-turnedAt)/turnMs),2*s);
+        }
+        if(inside){
+            Pen grip(Color(255,120,126,140),1.2f*s);
+            for(int i=1;i<4;++i)g.DrawLine(&grip,W-4*s*i-2*s,H-3*s,W-3*s,H-4*s*i-2*s);
+        }
+    };
+    if(key==stillOf && still.size()==size_t(w)*h){
+        std::copy(still.begin(),still.end(),pixels);
+        moving();
+        return;
+    }
+    stillOf=key;tipX=-1;
     g.Clear(Color(0,0,0,0));
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAlias);
     // Everything grows with the window.
-    const float s=std::max(.7f,std::min(w/420.f,h/300.f));
-    const float pad=14*s,W=float(w),H=float(h);
     auto rounded=[&](GraphicsPath& path,float x,float y,float bw,float bh,float r){
         path.AddArc(x,y,2*r,2*r,180.f,90.f);path.AddArc(x+bw-2*r,y,2*r,2*r,270.f,90.f);
         path.AddArc(x+bw-2*r,y+bh-2*r,2*r,2*r,0.f,90.f);path.AddArc(x,y+bh-2*r,2*r,2*r,90.f,90.f);
@@ -190,13 +222,7 @@ void OddsWidget::render(int w,int h,unsigned long long now){
                 shown=line[i];
                 const Tick now_=utcSeconds(),old=now_>o.line.when[i]?now_-o.line.when[i]:0;
                 under=old<36*3600?format(L"%llu hours ago",old/3600):format(L"%llu days ago",(old+43200)/86400);
-            }else{
-                const Color tip=rose.back()?rise:fall;
-                const float beat=float(now%1600)/1600,wave=(5+9*beat)*s;
-                Pen ring(Color(BYTE(160*(1-beat)),tip.GetR(),tip.GetG(),tip.GetB()),1.2f*s);
-                g.DrawEllipse(&ring,at.back().X-wave,at.back().Y-wave,2*wave,2*wave);
-                SolidBrush dot(tip);g.FillEllipse(&dot,at.back().X-3.5f*s,at.back().Y-3.5f*s,7*s,7*s);
-            }
+            }else{tipX=at.back().X;tipY=at.back().Y;tipUp=rose.back();}
         }else words(L"No chart for this one",pad,(chartTop+chartBottom)/2,W-2*pad,20*s,12,dim,StringAlignmentCenter);
         words(format(L"%.0f%%",100*shown),W-pad-number,top-8*s,number,40*s,32,white,StringAlignmentFar,true);
         words(under,W-pad-number-40*s,top+31*s,number+40*s,17*s,11,amber,StringAlignmentFar);
@@ -222,19 +248,9 @@ void OddsWidget::render(int w,int h,unsigned long long now){
                   W-pad-130*s,foot+6*s,130*s,17*s,11,stale?fall:dim,StringAlignmentFar);
         }
     }
-    // Time until the next question, smooth across the whole width.
-    {
-        SolidBrush track(Color(255,30,33,40));g.FillRectangle(&track,pad,H-7*s,W-2*pad,2*s);
-        if(!odds.empty() && !paused && !inside){
-            SolidBrush run(amber);
-            const float part=std::min(1.f,float(now-turnedAt)/turnMs);
-            g.FillRectangle(&run,pad,H-7*s,(W-2*pad)*part,2*s);
-        }
-    }
-    if(inside){
-        Pen grip(Color(255,120,126,140),1.2f*s);
-        for(int i=1;i<4;++i)g.DrawLine(&grip,W-4*s*i-2*s,H-3*s,W-3*s,H-4*s*i-2*s);
-    }
+    g.Flush(FlushIntentionSync);
+    still.assign(pixels,pixels+size_t(w)*h);
+    moving();
 }
 void OddsWidget::present(){
     if(!window || !pixels)return;

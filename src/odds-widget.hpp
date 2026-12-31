@@ -23,6 +23,11 @@ struct OddsWidget {
     POINT pointer{-1,-1};
     uint32_t* pixels=nullptr;
 private:
+    // Everything that holds still, kept between frames.
+    vector<uint32_t> still;
+    wstring stillOf;
+    float tipX=-1,tipY=0;
+    bool tipUp=true;
     enum class Grab {None,Move,Size,Chart};
     Grab grab=Grab::None;
     POINT from{};
