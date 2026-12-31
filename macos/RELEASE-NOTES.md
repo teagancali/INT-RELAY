@@ -20,6 +20,12 @@
 - Screen saver: stars streak past behind the Voyager distances
 - Dashboard: a new "Prediction odds" panel. It takes turns through the busiest Polymarket questions, each with its week in green and red dashes, the high and low, and a countdown bar. Point across the chart to read any moment. Add it under Readings, next to National economies
 - The desktop widget can be dragged anywhere and resized: the corner sizes it, the right and bottom edges add columns and rows. Right-click it for the menu, double-click to open the app. "Lock widget" in the tray menu makes clicks pass through again
+- Newswire: "Why did it move?" under the odds chart finds headlines from around its sharpest move, and says so when there are none
+- Newswire: ASK answers a question from what is on the dashboard
+- Watch: say it in words ("tankers near Taiwan") and confirm the watch it fills in
+- Newswire: "While you were away" after an hour or more: new top stories, odds that swung, watches on alert
+- Map: "What is this?" on a plane, satellite or ship
+- All five work without the AI model; with it, the wording is its own and marked "AI, can be wrong". The app supplies the numbers
 - A new Polymarket widget for the desktop: drag it anywhere, pull its corner to any size, point across the chart to read the week, step or pause the questions, keep it on top if you like. Open it from the File menu or the tray
 - Dashboard: history graphs are filled with short upright dashes, the generation mix is a ring of them with the total in the middle, and small air pollution maps are drawn in them
 - A new logo in the same dashes: the dish sways and sends out rings, and the name rises into place when the window opens. It is also on the welcome screen, the About page and the app icon

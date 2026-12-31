@@ -146,6 +146,23 @@
         };
         size_t actions=active?std::min<size_t>(newsReading(id)?2:1,active->item.sources.size()):0;
         for(size_t i=0;i<actions;++i)action(active->item.sources[i]);
+        // Custom build: a plain sentence on what a craft is, asked for.
+        const bool space=id==Satellites || id==CrewStations || id==Iss;
+        if((active && (id==Aircraft || id==AirEmergency || id==Marine || space)) || catalogOnly){
+            if(view.manual.about.empty()){
+                wstring kind;
+                if(active){
+                    for(const auto& f:active->item.extraFields)if(f.title==L"Type code")kind=f.value;
+                    if(id==Marine){
+                        kind=active->item.subtitle;
+                        for(const auto& f:active->item.fields)if(f.title==L"Ship type")kind=f.value;
+                    }
+                }
+                const auto craft=id==AirEmergency?Aircraft:space?Satellites:catalogOnly?Marine:id;
+                action({L"What is this?",L"explain:"+std::to_wstring(int(craft))+L"|"+name+L"|"+kind});
+            }else fields.insert(fields.begin(),{view.manual.aboutByAi?L"What it is (AI, can be wrong)":
+                                                view.manual.aboutPending?L"What it is (asking…)":L"What it is",view.manual.about,L""});
+        }
         if(!active && manual.namedPin.valid())fields=manual.registry;
         if(!active && !air && fields.empty()){
             std::array<unsigned,ReadingEnd> counts{};

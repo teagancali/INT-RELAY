@@ -102,6 +102,11 @@ private:
     unsigned long long aiFlippedAt=0; // When the AI switch was last thrown.
     void tickAi();
     static constexpr UINT_PTR BrandTimer=19;
+    // "What is this?" on a craft's report.
+    static constexpr UINT_PTR ExplainTimer=20;
+    std::future<std::string> explainTask;
+    void explain(const wstring& asked);
+    void tickExplain();
     unsigned long long brandShownAt=0; // The name rises into place once.
     RECT brandBox{};
     void tickBrand();

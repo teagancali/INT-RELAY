@@ -170,6 +170,7 @@ wstring plainKind(Metric what,const wstring& name,const wstring& type){
     if(what==Satellites){
         if(n.find(L" starlink")==0)return L"One of SpaceX's Starlink internet satellites, in low orbit.";
         if(n.find(L" oneweb")==0 || n.find(L" kuiper")==0)return L"A satellite of a low-orbit internet network.";
+        if(n.find(L" tiangong")==0 || n.find(L" css ")==0)return L"China's Tiangong space station, where astronauts live and work.";
         if(n.find(L" iss ")==0)return L"Part of the International Space Station, where astronauts live and work.";
         if(n.find(L" gps ")==0 || n.find(L" navstar")==0 || n.find(L" glonass")==0 || n.find(L" galileo")==0 || n.find(L" beidou")==0)
             return L"A navigation satellite: phones and ships work out where they are from its signal.";

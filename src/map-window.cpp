@@ -1,3 +1,4 @@
+#include "assist.hpp"
 #include "map-window.hpp"
 #include "window-view.hpp"
 #include "panel-board.hpp"
@@ -669,6 +670,7 @@ void MapWindow::act(int id){
     if(id>=ReportLinkItem){
         if(pressedLink.rfind(L"retry:",0)==0)PostMessageW(host,mapEvent,RetryFeed,_wtoi(pressedLink.c_str()+6));
         else if(pressedLink.rfind(L"layer:",0)==0)spotlight(Metric(_wtoi(pressedLink.c_str()+6)));
+        else if(pressedLink.rfind(L"explain:",0)==0)explain(pressedLink.substr(8));
         else if(!pressedLink.empty())openReport(window,pressedLink);
         return;
     }
@@ -1314,6 +1316,45 @@ RECT MapWindow::logRect()const{
     int w=area.right-area.left,h=area.bottom-area.top;
     return {area.left+MulDiv(plot.left+r.left,w,image.width),area.top+MulDiv(plot.top+r.top,h,image.height),
             area.left+MulDiv(plot.left+r.right,w,image.width),area.top+MulDiv(plot.top+r.bottom,h,image.height)};
+}
+// "plane|name|type" from the report's "What is this?" row. The plain answer
+// shows at once; the model, if there is one, then words it more fully.
+void MapWindow::explain(const wstring& asked){
+    const size_t first=asked.find(L'|'),second=asked.find(L'|',first+1);
+    if(first==wstring::npos || second==wstring::npos)return;
+    const auto what=Metric(_wtoi(asked.c_str()));
+    const auto name=asked.substr(first+1,second-first-1),type=asked.substr(second+1);
+    manual.about=assist::plainKind(what,name,type);
+    manual.aboutByAi=manual.aboutPending=false;
+    if(prefs && prefs->aiEnabled && ai::installed() && !explainTask.valid()){
+        auto narrow=[](const wstring& s){
+            std::string out(size_t(s.size())*4+1,0);
+            const int n=WideCharToMultiByte(CP_UTF8,0,s.c_str(),int(s.size()),&out[0],int(out.size()),nullptr,nullptr);
+            out.resize(size_t(std::max(0,n)));return out;
+        };
+        try{
+            explainTask=ai::askLater("You explain an aircraft, satellite or ship shown on a tracking map, to a curious reader. In at "
+                "most two short plain sentences say what this kind of craft is and what it is used for. Do not state any numbers. "
+                "Do not guess where it is going or why. If you do not know it, repeat the plain description.",
+                "Name: "+narrow(name)+"\nType: "+narrow(type)+"\nPlain description: "+narrow(manual.about)+"\n",90);
+            manual.aboutPending=true;
+            SetTimer(window,ExplainTimer,200,nullptr);
+        }catch(...){}
+    }
+    PostMessageW(host,mapEvent,RedrawMap,0);
+}
+void MapWindow::tickExplain(){
+    if(explainTask.valid() && explainTask.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+    KillTimer(window,ExplainTimer);
+    if(!explainTask.valid())return;
+    std::string reply;
+    try{reply=explainTask.get();}catch(...){}
+    // Picking something else since asking drops the answer.
+    if(!manual.aboutPending)return;
+    manual.aboutPending=false;
+    const auto said=tidyReply(reply,0);
+    if(!said.empty()){manual.about=said;manual.aboutByAi=true;}
+    PostMessageW(host,mapEvent,RedrawMap,0);
 }
 void MapWindow::resizeParts(POINT p){
     if(sizing>=LogEdge && sizing<=LogCorner){
@@ -2225,6 +2266,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
         if(wp==GlideTimer){tickGlide();return 0;}
         if(wp==ZoomTimer){tickZoom();return 0;}
         if(wp==WireTimer){tickWire();return 0;}
+        if(wp==ExplainTimer){tickExplain();return 0;}
         if(wp==ClockTimer){tickClock();return 0;}
         if(wp==StripTimer){tickStrips();return 0;}
         if(wp==ReplayTimer){tickReplay();return 0;}

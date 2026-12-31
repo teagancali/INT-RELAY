@@ -141,11 +141,15 @@ struct ManualMap {
     int scroll=0;
     vector<FieldValue> registry{};
     wstring attribution{};
+    // "What is this?": the answer, and whether the model worded it.
+    wstring about{};
+    bool aboutByAi=false,aboutPending=false;
     // A new selection starts at the top. Refreshes of the same report
     // leave the reader's place alone, including when registry data arrives.
     void setSelection(MapKey next={}){
         selected=std::move(next);namedPin={};searchReport.reset();catalogShip.clear();
         scroll=0;registry.clear();attribution.clear();
+        about.clear();aboutByAi=aboutPending=false;
     }
     // Keep the farthest corner short of the antipode on ultrawide screens.
     static double limit(double w,double h){
