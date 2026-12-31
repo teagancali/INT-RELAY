@@ -294,6 +294,12 @@ private:
     wstring reading;     // The link of the story in the reader.
     ULONGLONG readUntil=0;
     POINT cursor{-1,-1};
+    // Text the local model wrote, so pointing at it can say so.
+    struct AiSpot {RECT box;bool translated;};
+    vector<AiSpot> aiSpots;
+    int aiSpotAt(POINT p)const;
+    void aiStarAt(int x,int y,int size)const;
+    void aiTag();
     HDC page=nullptr;HBITMAP bitmap=nullptr;HGDIOBJ old=nullptr;
     int width=0,height=0,scale=0;
     HFONT mono=nullptr,strong=nullptr,prose=nullptr,small=nullptr,title=nullptr,body=nullptr,huge=nullptr;

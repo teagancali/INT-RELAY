@@ -1521,6 +1521,7 @@ struct Settings {
     int px(int x) const {return MulDiv(x,dpi,96);}
     void open(HWND parent,Config& settings,bool show=true,HWND dialogOwner=nullptr);
     void about(HWND parent,Config& settings);
+    void ai(HWND parent,Config& settings); // Opens at the AI section.
     void updateStatus(wstring text);
     void found(Report result,bool worldwide=true);
 };

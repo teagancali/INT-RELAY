@@ -13,6 +13,8 @@
 #include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
+#include "ai-star.hpp"
+#include "dash-logo.hpp"
 
 namespace hud {
 namespace {
@@ -696,6 +698,8 @@ void MapWindow::act(int id){
     if(id==ChipLock){edit([](Config& c){c.panelsLocked=!c.panelsLocked;},true);return;}
     if(id==ChipNight){chipCommand(ToggleNight);return;}
     if(id==ChipAI){
+        if(!ai::installed()){popup(ChipAI);return;} // Offer the way to set it up.
+        aiFlippedAt=GetTickCount64();SetTimer(window,AiTimer,16,nullptr);
         const bool on=!prefs->aiEnabled;
         edit([on](Config& c){c.aiEnabled=on;},true);
         if(!on)ai::unload(); // Give the memory back at once.
@@ -858,6 +862,8 @@ void MapWindow::popup(int id){
         if(t->slot.w!=t->slot.unitW)add(PanelReset,L"Original size");
         if(!t->strip && t->panel.focus!=Count)add(PanelOff,L"Turn off");
         if(items.empty()){openMenu=0;return;}
+    }else if(id==ChipAI){
+        add(MapAiSettings,L"Set up the free AI model…");
     }else if(id==ChipMenu){
         if(readings){
             add(UpdateLayout,L"Update to what's on screen");
@@ -883,13 +889,13 @@ void MapWindow::popup(int id){
     }
     int left=id==ModeButton?mode.left:id==ViewButton?view.left:file.left;
     if(isChip(id))for(const auto& chip:chips)
-        if(chip.id==(readings?ChipFirst+menuChip:int(id==ChipCountries?ViewNational:ViewLocal)))left=chip.box.left;
+        if(chip.id==(id==ChipAI?int(ChipAI):readings?ChipFirst+menuChip:int(id==ChipCountries?ViewNational:ViewLocal)))left=chip.box.left;
     int y=top-px(5);
     if(id==PanelMenu){
         left=std::min<int>(menuAt.x,width-px(220));
         y=std::min<int>(menuAt.y,height-px(20)-int(items.size())*px(29));
     }
-    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces || id==ChipCountries?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
+    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces || id==ChipCountries || id==ChipAI?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
     InvalidateRect(window,nullptr,FALSE);
 }
 void MapWindow::dismiss(){
@@ -2207,6 +2213,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(wp==PanelTimer){animatePanels();return 0;}
+        if(wp==AiTimer){tickAi();return 0;}
+        if(wp==BrandTimer){tickBrand();return 0;}
         if(wp==AccentTimer){
             if(!readings || !board || IsIconic(window) || !board->animated()){KillTimer(window,AccentTimer);return 0;}
             board->tickAccents();showPanels();

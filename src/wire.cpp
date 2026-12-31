@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <objidl.h>
 #include <gdiplus.h>
+#include "ai-star.hpp"
 #include "map-symbols.hpp"
 
 // Custom build: the News page. Everything is drawn with GDI into one bitmap,
@@ -629,7 +630,14 @@ void Wire::stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const
             right-=px(26);
         }
         text(prose,item.story.title,x,line.top,right-x,row,isNew||hover?bright:age<7200?RGB(222,224,227):age<28800?normal:RGB(150,153,158));
-        if(under)text(small,L"AI  "+*summary,line.left+px(51),line.top+row,line.right-line.left-px(59),row-px(2),RGB(201,164,110));
+        // Only what shows inside the list can be pointed at.
+        auto spot=[&](RECT box,bool translated){if(IntersectRect(&box,&box,&r))aiSpots.push_back({box,translated});};
+        if(!item.story.original.empty())spot({x,line.top,right,line.top+row},true);
+        if(under){
+            aiStarAt(line.left+px(51),line.top+row+(row-px(2)-px(11))/2,px(11));
+            text(small,*summary,line.left+px(66),line.top+row,line.right-line.left-px(74),row-px(2),RGB(201,164,110));
+            spot({line.left+px(51),line.top+row,line.right-px(8),line.top+2*row-px(2)},false);
+        }
         hits.push_back({line,Story,i});
     }
     if(depth[id]>0){
@@ -1422,7 +1430,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         page=CreateCompatibleDC(like);old=SelectObject(page,bitmap);
         width=w;height=h;
     }
-    hits.clear();addresses.clear();actions.clear();panes.fill({});
+    hits.clear();addresses.clear();actions.clear();panes.fill({});aiSpots.clear();
     fill({0,0,w,h},ground);
     const int gap=px(6);
     header({0,0,w,px(32)},c);
@@ -1547,6 +1555,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     drawing=-1;
     if(view==NewsView)storyCard(c);else cardLink.clear();
     footer();
+    aiTag();
     GdiFlush();
 }
 void Wire::present(HDC to,const RECT& area,bool moves){
@@ -1581,10 +1590,38 @@ void Wire::present(HDC to,const RECT& area,bool moves){
     slide(tapeStrip,tape,38);
     slide(crawlStrip,crawl,62);
 }
+int Wire::aiSpotAt(POINT p)const{
+    for(size_t i=0;i<aiSpots.size();++i)if(PtInRect(&aiSpots[i].box,p))return int(i);
+    return -1;
+}
+void Wire::aiStarAt(int x,int y,int size)const{
+    GdiFlush();
+    Gdiplus::Graphics g(page);
+    // The list may be clipped; keep the star inside it too.
+    RECT clip{};
+    if(GetClipBox(page,&clip))g.SetClip(Gdiplus::RectF(float(clip.left),float(clip.top),float(clip.right-clip.left),float(clip.bottom-clip.top)));
+    aiStar(g,float(x),float(y),float(size),true);
+}
+// A little note beside whatever the model wrote, while it is pointed at.
+void Wire::aiTag(){
+    const int at=aiSpotAt(cursor);
+    if(at<0)return;
+    const RECT spot=aiSpots[size_t(at)].box;
+    const wchar_t* said=aiSpots[size_t(at)].translated?L"Translated by AI. Can be wrong.":L"Written by AI. Can be wrong.";
+    SelectObject(page,small);
+    SIZE size{};GetTextExtentPoint32W(page,said,int(wcslen(said)),&size);
+    const int w=size.cx+px(32),h=px(20);
+    const int x=std::clamp(int(cursor.x)-w/2,px(4),std::max(px(4),width-w-px(4)));
+    const int y=spot.top-h-px(2)>0?spot.top-h-px(2):spot.bottom+px(2);
+    fill({x,y,x+w,y+h},RGB(132,96,230));
+    fill({x+1,y+1,x+w-1,y+h-1},RGB(26,24,32));
+    aiStarAt(x+px(6),y+(h-px(13))/2,px(13));
+    text(small,said,x+px(24),y,w-px(28),h,RGB(228,212,255));
+}
 bool Wire::point(POINT p){
-    const int before=pointAt(cursor);
+    const int before=pointAt(cursor),spot=aiSpotAt(cursor);
     cursor=p;
-    const bool read=pointAt(cursor)!=before; // Another moment on the chart.
+    const bool read=pointAt(cursor)!=before || aiSpotAt(cursor)!=spot; // Another moment on the chart, or AI text.
     int next=-1;
     for(size_t i=0;i<hits.size();++i)if(PtInRect(&hits[i].box,p)){next=int(i);break;}
     if(PtInRect(&crawl,p) && crawlStrip.width)next=int(hits.size());

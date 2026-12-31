@@ -10,7 +10,7 @@
 namespace hud {
 struct Country;
 constexpr UINT mapEvent=WM_APP+31;
-enum MapAction { RefreshMap, CloseMap, MapSettings, MapWidget, MapSaver, MapQuit, ChangeReading, ChangeMode, RedrawMap, ChangeDensity, ChangeAge, SaveWindow, ToggleGroup, TogglePriority, ToggleSounds, ToggleAll, ToggleAlerts, ToggleTopography, ToggleWaterways, ResetPanels, UndoPanels, EditConfig, RetryFeed, MapAbout, MapTour,
+enum MapAction { RefreshMap, CloseMap, MapSettings, MapWidget, MapSaver, MapQuit, ChangeReading, ChangeMode, RedrawMap, ChangeDensity, ChangeAge, SaveWindow, ToggleGroup, TogglePriority, ToggleSounds, ToggleAll, ToggleAlerts, ToggleTopography, ToggleWaterways, ResetPanels, UndoPanels, EditConfig, RetryFeed, MapAbout, MapTour, MapAiSettings,
     // Handled inside the window.
     LocalActions=60, SaveLayout=LocalActions, UpdateLayout, RenameLayout, DeleteLayout, SaveView, FindCity, UpdatePlace, RenamePlace, DeletePlace,
     ToggleLock, ToggleBlack, ToggleTidy, StartReplay, ToggleNight, ToggleNightAuto, ToggleNightRed, ToggleFull, ToggleLog, ToggleInfo, ToggleClocks, ToggleWorldStrip, CompactAll, ExpandAll, TidyPanels, PanelCompact, PanelReset, PanelOff, ToggleMeasure, WatchSignal, ToggleDraw, ToggleNote, ClearDrawings, ToggleSatellite, ShowGlobe, ToggleCircle, AddCountry, RemoveCountry };
@@ -97,6 +97,14 @@ private:
     static constexpr UINT_PTR PanelTimer=9;
     static constexpr UINT_PTR AccentTimer=12;
     static constexpr UINT_PTR ClockTimer=17;
+    static constexpr UINT_PTR AiTimer=18;
+    static constexpr unsigned aiFlipTime=600;
+    unsigned long long aiFlippedAt=0; // When the AI switch was last thrown.
+    void tickAi();
+    static constexpr UINT_PTR BrandTimer=19;
+    unsigned long long brandShownAt=0; // The name rises into place once.
+    RECT brandBox{};
+    void tickBrand();
     void animatePanels();
     // Night mode paints into this buffer, warms it, then shows it.
     bool night=false,nightRed=false;

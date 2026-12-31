@@ -1270,6 +1270,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         case MapSaver:a.startSaver();break;
         case MapSettings:a.settings.open(hwnd,a.config);break;
         case MapAbout:a.settings.about(hwnd,a.config);break;
+        case MapAiSettings:a.settings.ai(hwnd,a.config);break;
         case MapTour:showWelcome(a.monitor.window,a.config,false);break;
         case SaveWindow:a.rememberMapSize();break;
         case RetryFeed:

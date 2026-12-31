@@ -18,6 +18,10 @@
 - Dashboard: network latency is a heartbeat, one beat for each reply; a lost reply is a flat line
 - Dashboard: a turning globe while a panel loads for the first time
 - Screen saver: stars streak past behind the Voyager distances
+- Dashboard: history graphs are filled with short upright dashes, the generation mix is a ring of them with the total in the middle, and small air pollution maps are drawn in them
+- A new logo in the same dashes: the dish sways and sends out rings, and the name rises into place when the window opens. It is also on the welcome screen, the About page and the app icon
+- A new AI switch at the top, with a pixel star and a track of dashes that fills as it turns on. It is there with or without the model: greyed out without it, and a click leads to Settings, AI
+- Newswire: a small purple star marks what the model wrote, and pointing at it says it can be wrong
 
 The new motion holds still with "Fade between readings" off, and in skins.
 
