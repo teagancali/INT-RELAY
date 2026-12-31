@@ -1,71 +1,71 @@
 <div align="center">
 
-<img src="docs/images/logo.png" width="128" alt="INTMON icon">
+<img src="docs/images/logo.png" width="112" alt="INTMON logo">
 
 # INTMON
 
-**A situation monitoring dashboard for Windows and Mac. The world's live public data on one screen.**
+### The whole world on one screen
 
-Aircraft, ships, satellites, storms, earthquakes, rocket launches, markets and breaking news, on a live map, a dashboard you arrange yourself, and a newsroom-style wire.
+Live aircraft, ships, satellites, weather, earthquakes, markets and breaking news,<br>
+for Mac and Windows. **Free, open source, no account and no API key.**
 
 [![Latest release](https://img.shields.io/github/v/release/teagancali/INTMON?label=release&color=2ea3c7)](https://github.com/teagancali/INTMON/releases/latest)
+![macOS 13 or later on Apple silicon](https://img.shields.io/badge/macOS-13%2B%20Apple%20silicon-2ea3c7)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2ea3c7)
-![macOS 13 or later, Apple silicon](https://img.shields.io/badge/macOS-13%2B%20Apple%20silicon-2ea3c7)
 [![MIT License](https://img.shields.io/badge/license-MIT-2ea3c7)](LICENSE)
 
-### ⬇ Download
+## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)
 
-**[Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)** &nbsp;·&nbsp; **[Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip)**
-
-**New in 0.8.4:** INT RELAY is now called **INTMON**, with satellite pictures you can step through, trending searches and more for Israel. [See what's new](#whats-new)
-
-[Install](#install) · [Features](#features) · [Guides](#guides) · [Build it](#build-it-yourself) · [Credits](#sources-and-credits) · [What changed](docs/CHANGELOG.md)
+[Features](#features) · [Install](#install) · [Guides](#guides) · [What changed](docs/CHANGELOG.md) · [Credits](#sources-and-credits)
 
 </div>
 
-![Dashboard on a Mac with news, Deep Space Network, space stations, satellites, air traffic, day and night, orbits and flight restrictions](docs/images/mac-dashboard.png)
+![INTMON dashboard with news, Deep Space Network, space stations, satellites, air traffic, day and night and flight restrictions](docs/images/mac-dashboard.png)
 
-INTMON is a free, open source program built for optimal passive situation monitoring. Leave it running on a spare monitor or as your screen saver, and see what is happening with a glance. It gathers information that is already public, from flight trackers and weather services to space agencies and news feeds, and keeps it updating in one place. You don't need an account or an API key.
+## At a glance
 
-## What's new
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="#-live-map"><img src="docs/images/mac-world.png" alt="World map with live aircraft, ships, satellites and news"></a>
+<br><b>🌍 Live map</b><br>Planes, ships, satellites, quakes, fires and headlines. Click anything for the details.
+</td>
+<td width="50%" valign="top">
+<a href="#-newswire"><img src="docs/images/mac-newswire.png" alt="Newswire with headlines, risk watch and markets"></a>
+<br><b>📰 Newswire</b><br>50+ news feeds, top stories, regions heating up and trending searches.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="#-dashboard"><img src="docs/images/windows-dashboard.png" alt="Dashboard filled with instrument panels"></a>
+<br><b>🎛️ Dashboard</b><br>Drag and resize 100+ readings and layers into your own layout.
+</td>
+<td width="50%" valign="top">
+<a href="#-map-tools-gps-jamming-and-satellite-pictures"><img src="docs/images/mac-map-tools.png" alt="Map toolbox with a drawn area around a city"></a>
+<br><b>🧭 Map tools</b><br>Measure, circle, draw and note. GPS jamming and dated satellite pictures.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="#-watch-and-alerts"><img src="docs/images/mac-watch.png" alt="Watch alerts setup"></a>
+<br><b>👁️ Watch and alerts</b><br>Be told when something changes near a place you care about.
+</td>
+<td width="50%" valign="top">
+<a href="#-screen-saver-widget-and-night-mode"><img src="docs/images/mac-screensaver.png" alt="Screen saver with world clocks and panels"></a>
+<br><b>🖥️ Screen saver</b><br>Put a spare monitor to work, with night mode and eight skins.
+</td>
+</tr>
+</table>
 
-New in 0.8.4, for Mac and Windows. INT RELAY is now called **INTMON**, If you have INT RELAY, download INTMON from the links above; your settings carry over.
+## New in 0.8.4
 
-| | |
-| --- | --- |
-| 🛰️ **Satellite pictures** | Home, Israel or wherever you look, dated, up to 60 days back |
-| 📰 [**Newswire**](#-newswire) | Narrow every box to one place, trending searches, translated sources with the optional AI |
-| 🌍 **Globe** | A drawn-map globe, and you can drag it while it spins |
-| 🇮🇱 **Israel** | Postcodes, more headlines, the shekel and Tel Aviv 35, more town names |
-| 🔍 **Fixes** | Search results stay marked, steadier zoom, both space stations, clearer globe icons |
+INT RELAY is now **INTMON**. Your settings carry over when you download the new app.
 
-## Install
-
-### Mac
-
-For Macs with Apple silicon (M1 or later) and macOS 13 or later.
-
-1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip)** and open the ZIP.
-2. Drag **INTMON** into your **Applications** folder and open it.
-3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-
-### Windows
-
-For Windows 10 and 11.
-
-1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)**, right-click the ZIP and choose **Extract All**.
-2. Open **INTMON.exe** in the new folder.
-3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
-
-### Then
-
-<img src="docs/images/mac-welcome.png" width="435" alt="Welcome window asking for your home base, with suggestions for New York">
-
-Type your city or postal code, anywhere in the world, and pick it from the list. A short tour shows you every part of the app while the first data arrives.
-
-**To update,** open Settings and choose the update button. INTMON looks for a newer version when it opens, checks that the download is intact, and keeps your settings and layouts. You can turn the check off under **Settings → About**.
-
-Windows versions before 0.6.0 have no Update button. Quit the app, then replace `INTMON.exe` and `INTMON.scr` with the new ones, and leave your other files in place.
+- 🛰️ Satellite pictures of home, Israel or wherever you look, up to 60 days back
+- 📰 Narrow every news box to one place, see trending searches, and read other languages in English (with the optional AI)
+- 🌍 A drawn-map globe you can drag while it spins
+- 🇮🇱 Israeli postcodes, more headlines, the shekel and the Tel Aviv 35
+- 🔍 Search results stay marked, steadier zoom, clearer icons
 
 ## Features
 
@@ -148,6 +148,34 @@ The [Mac guide](macos/README.md) lists the few things that differ between Mac an
 - **Summaries as you read,** a **Right now** box covering the last 15 minutes, and an **Analysis** page that shows the reports behind each explanation.
 - **It can be wrong,** so check the reports. It uses about 4–6 GB of memory while working. The AI switch at the top pauses it and frees that memory.
 
+## Install
+
+### Mac
+
+For Macs with Apple silicon (M1 or later) and macOS 13 or later.
+
+1. **[Download INTMON for Mac](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4-mac.zip)** and open the ZIP.
+2. Drag **INTMON** into your **Applications** folder and open it.
+3. The first time only, macOS says it can't check the app, because it has no paid Apple signature. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+### Windows
+
+For Windows 10 and 11.
+
+1. **[Download INTMON for Windows](https://github.com/teagancali/INTMON/releases/download/v0.8.4/INTMON-0.8.4.zip)**, right-click the ZIP and choose **Extract All**.
+2. Open **INTMON.exe** in the new folder.
+3. The first time only, Windows may show a blue warning, because the app isn't code signed. Click **More info**, then **Run anyway**.
+
+### Then
+
+<img src="docs/images/mac-welcome.png" width="435" alt="Welcome window asking for your home base, with suggestions for New York">
+
+Type your city or postal code, anywhere in the world, and pick it from the list. A short tour shows you every part of the app while the first data arrives.
+
+**To update,** open Settings and choose the update button. INTMON looks for a newer version when it opens, checks that the download is intact, and keeps your settings and layouts. You can turn the check off under **Settings → About**.
+
+Windows versions before 0.6.0 have no Update button. Quit the app, then replace `INTMON.exe` and `INTMON.scr` with the new ones, and leave your other files in place.
+
 ## Your privacy
 
 Your settings are saved on your computer. To get nearby results, the app sends your chosen location or map area to the data services it uses. The [instrument guide](docs/instruments.md#privacy-and-optional-inputs) explains what is sent and when. The update check asks GitHub for the latest version number and sends nothing about you or your settings.
@@ -171,6 +199,10 @@ Found a bug or have an idea? [Open an issue](https://github.com/teagancali/INTMO
 
 ## Build it yourself
 
+<details>
+<summary><b>Show the build steps for Windows and Mac</b></summary>
+
+
 **Windows:** INTMON is written in C++17. Put the `bin` folder of a 64-bit MinGW-w64 POSIX toolchain on PATH, then run:
 
 ```powershell
@@ -186,6 +218,8 @@ bash macos/build.sh --test
 ```
 
 The app is written to `build/mac/INTMON.app`. GitHub also [builds and tests both versions](https://github.com/teagancali/INTMON/actions) after every change.
+
+</details>
 
 ## Where it came from
 
