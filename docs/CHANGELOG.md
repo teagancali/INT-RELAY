@@ -4,6 +4,12 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.8.8 (2026-12-30)
+
+**Fixed**
+
+- Newswire: the yellow countdown bar under the featured odds no longer flickers, and the next question shows as soon as it fills
+
 ## 0.8.7 (2026-12-30)
 
 **New**

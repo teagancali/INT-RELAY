@@ -146,6 +146,7 @@ struct Wire {
     bool wheel(int delta,bool sideways=false);
     // One frame of the featured odds. False when there is nothing to move.
     bool pulse(const Config& c);
+    bool turned() const; // The featured odds are due to change.
     bool press(POINT p,wstring& open); // True to redraw. Fills open with an address.
     bool clear();
     // Risk watch narrows every box to one place; -1 shows everything.
@@ -265,6 +266,7 @@ private:
     int pointAt(POINT p)const; // Which of its points, or -1.
     // The featured question, redrawn on its own many times a second.
     wstring featureLink;int featureAt=0,featureCount=0;
+    Tick featureSlot=0;          // The turn now on screen.
     unsigned long long featureSince=0;
     void calendarPane(const RECT& r,const Config& c);
     void noticePane(const RECT& r,const Config& c);

@@ -861,6 +861,14 @@ void Wire::chart(const RECT& r,const OddsLine& week,COLORREF color,double grow,d
     text(strong,percent(line[over]),left+px(7),top+px(3),wide-px(10),px(15),bright);
     text(small,ago(utc>week.when[over]?utc-week.when[over]:0),left+px(7),top+px(18),wide-px(10),px(13),quiet);
 }
+// The featured question changes every ten seconds. The turn and the bar that
+// counts it down read this one clock, so neither runs ahead of the other.
+static constexpr Tick featureTurn=10000;
+static Tick clockMillis(){
+    FILETIME ft{};
+    GetSystemTimeAsFileTime(&ft);
+    return Tick(((unsigned long long)ft.dwHighDateTime<<32|ft.dwLowDateTime)/10000);
+}
 // One question in full: its chance, a week of prices and every date or name.
 void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c){
     const auto& best=o.best();
@@ -924,8 +932,15 @@ void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Confi
     }
     // How long before the next question takes its turn.
     fill({r.left,r.bottom-px(2),r.right,r.bottom},RGB(34,36,40));
-    const int turn=int((utcSeconds()%10*1000+now%1000)*(r.right-r.left)/10000);
+    if(at<0)return; // Held on a question picked from the list.
+    // Stay full, not start over, until the next question is on screen.
+    const Tick clock=clockMillis();
+    const Tick spent=clock/featureTurn==featureSlot?clock%featureTurn:featureTurn;
+    const int turn=int(spent*(r.right-r.left)/featureTurn);
     if(!PtInRect(&r,cursor))fill({r.left,r.bottom-px(2),r.left+turn,r.bottom},amber);
+}
+bool Wire::turned() const{
+    return view==NewsView && !IsRectEmpty(&featureRect) && featureAt>=0 && clockMillis()/featureTurn!=featureSlot;
 }
 bool Wire::pulse(const Config& c){
     if(!page || view!=NewsView || IsRectEmpty(&featureRect) || !cardLink.empty())return false;
@@ -970,7 +985,8 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         for(int i:list)if(lively.size()<8 && odds[i].best().chance>=.03 && odds[i].best().chance<=.97)lively.push_back(i);
         if(lively.empty())lively.assign(list.begin(),list.begin()+std::min<int>(8,int(list.size())));
         const int count=int(lively.size());
-        int at=int(utc/10%Tick(count));
+        featureSlot=clockMillis()/featureTurn;
+        int at=int(featureSlot%Tick(count));
         int show=lively[at];
         if(!market.empty() && marketUntil>utc)for(size_t i=0;i<list.size();++i)if(odds[list[i]].link==market){show=list[i];at=-1;}
         RECT card{r.left+px(4),r.top,r.right-px(4),r.top+std::clamp<int>((r.bottom-r.top)*58/100,px(182),px(320))};

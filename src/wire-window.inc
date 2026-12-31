@@ -78,7 +78,7 @@ void MapWindow::tickWire(){
 }
 void MapWindow::tickStrips(){
     if(!news || IsIconic(window)){KillTimer(window,StripTimer);return;}
-    if(wireDirty){drawWire();return;}
+    if(wireDirty || (prefs->animate && wire->turned())){drawWire();return;}
     // The globe is looked at sixty times a second and drawn when it has moved.
     static ULONGLONG turned=0;
     if(wire->view==Wire::GlobeView && GetTickCount64()-turned>=15){
