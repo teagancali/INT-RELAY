@@ -41,7 +41,8 @@ static int updater(bool restart){
     };
     auto good=parseRelease(answer("v1.10.12"));
     EXPECT(good.version>parseRelease(answer("v1.9.99")).version && good.size==123 && good.digest==digest);
-    for(auto tag:{"","v","v1","v1.2.","v1.2.3-beta","v01.2.3","v1.2.65536","v1.2.3/..","v0.0.0"})EXPECT(refused([&]{parseRelease(answer(tag));}));
+    for(auto tag:{"","v","v1","v1.2.","v1.2.3-beta","v01.2.3","v1.2.65536","v1.2.3/..","v0.0.0","v1.2.3.0","v1.2.3.4.5","v1.2.3."})EXPECT(refused([&]{parseRelease(answer(tag));}));
+    EXPECT(parseRelease(answer("v1.2.3.1")).version>parseRelease(answer("v1.2.3")).version);
     auto change=[&](const char* from,const char* to){auto s=answer("v2.0.1");s.replace(s.find(from),strlen(from),to);return s;};
     for(auto& s:{change("aaaa","aaaX"),change("false","true"),change(":123,",":999999999,"),change("-mac.zip",".zip"),std::string("{}"),std::string("[")})
         EXPECT(refused([&]{parseRelease(s);}));

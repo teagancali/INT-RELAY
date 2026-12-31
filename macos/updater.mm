@@ -32,14 +32,18 @@ struct Progress {
 constexpr auto missing=L"The latest release has no Mac download yet. Try again later.";
 void require(bool ok,const wchar_t* error){if(!ok)throw error;}
 NSString* ns(const wstring& s){return @(mac::utf8(s).c_str());}
-wstring label(const Version& v){return format(L"v%u.%u.%u",v[0],v[1],v[2]);}
+wstring label(const Version& v){ // The fourth number is only written when there is one.
+    const auto text=format(L"v%u.%u.%u",v[0],v[1],v[2]);
+    return v[3]?text+format(L".%u",v[3]):text;
+}
 string digits(const Version& v){return mac::utf8(label(v)).substr(1);}
 
-// Only whole numbers without leading zeros: 1.2.3
+// Only whole numbers without leading zeros: 1.2.3 or 1.2.3.4
 bool parseVersion(const string& text,Version& out){
     size_t pos=0;
     out={};
-    for(size_t i=0;i<3;++i){
+    for(size_t i=0;i<out.size();++i){
+        if(i==3 && pos==text.size())break;
         if(i && (pos>=text.size() || text[pos++]!='.'))return false;
         const auto start=pos;
         while(pos<text.size() && text[pos]>='0' && text[pos]<='9'){
@@ -47,6 +51,7 @@ bool parseVersion(const string& text,Version& out){
             if(out[i]>65535)return false;
         }
         if(pos==start || (pos>start+1 && text[start]=='0'))return false;
+        if(i==3 && !out[i])return false; // 1.2.3, never 1.2.3.0
     }
     return pos==text.size() && out!=Version{};
 }
