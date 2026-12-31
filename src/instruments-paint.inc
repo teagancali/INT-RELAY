@@ -2,6 +2,53 @@
     void ring(float x,float y,float radius,Color tint,float width=1){
         Pen pen(tint,width);g.DrawEllipse(&pen,x-radius,y-radius,2*radius,2*radius);
     }
+    // The fill under a graph line: rows of short upright dashes, fading down.
+    void dashArea(const vector<PointF>& line,float x,float y,float width,float height,Color color){
+        GraphicsPath dashes,bright;
+        size_t k=0;int column=0;
+        for(float at=line.front().X;at<=line.back().X;at+=3.2f,++column){
+            while(k+2<line.size() && line[k+1].X<at)++k;
+            const float span=line[k+1].X-line[k].X;
+            const float part=span>0?std::clamp((at-line[k].X)/span,0.f,1.f):0;
+            const float top=line[k].Y+(line[k+1].Y-line[k].Y)*part+1;
+            int row=0;
+            for(float low=y+height;low>top+1.5f;low-=5.2f,++row){
+                const float from=std::max(low-5.2f,top),tall=std::min(3.8f,low-from);
+                unsigned v=unsigned(column)*2654435761u^unsigned(row)*2246822519u;v^=v>>13;v*=0x2c1b3c6du;
+                ((v>>24)<14?bright:dashes).AddRectangle(RectF(at,from,1.5f,tall));
+            }
+        }
+        LinearGradientBrush shade(PointF(x,y),PointF(x,y+height+1),faded(color,205),faded(color,28));
+        g.FillPath(&shade,&dashes);
+        SolidBrush spark(faded(color,190));g.FillPath(&spark,&bright);
+    }
+    // Where the power comes from, as a ring of dashes with the total inside.
+    void mixRing(const Instrument& v,double total,const wchar_t* const* names,const Color* palette){
+        const float wide=168+moreX,deep=92+moreY; // Ends above the footer rule.
+        const float radius=std::min(wide*.23f,deep*.47f),inner=radius*.62f,cx=12+radius,cy=34+deep*.5f;
+        double from=0;
+        for(int i=0;i<6;++i){
+            const double share=v.trace[i]/total,to=from+share;
+            GraphicsPath dashes;
+            for(float x=cx-radius;x<=cx+radius;x+=2.6f)for(float y=cy-radius;y<=cy+radius;y+=4.1f){
+                const float dx=x+.6f-cx,dy=y+1.5f-cy,out=std::sqrt(dx*dx+dy*dy);
+                if(out<inner || out>radius-1)continue;
+                // Clockwise from the top, as a share of the whole turn.
+                double turn=std::atan2(dx,-dy)/6.283185307179586;if(turn<0)turn+=1;
+                if(turn>=from+.004 && turn<to-.004)dashes.AddRectangle(RectF(x,y,1.3f,3.f));
+            }
+            SolidBrush ink(palette[i]);g.FillPath(&ink,&dashes);
+            if(share>.008){Pen rim(palette[i],1);g.DrawArc(&rim,cx-radius,cy-radius,2*radius,2*radius,float(from*360-89),float(share*360-2));}
+            from=to;
+            const float left=cx+radius+9,row=deep/6,y=34+row*(i+.5f);
+            box(left,y-3.5f,4,7,palette[i]);
+            label(config.tr(names[i]),left+6,y,10+wide-left-30,9.8f,hot,false,L"Bahnschrift",true);
+            label(format(L"%.0f%%",100*share),10+wide-24,y,24,10,ice,true,L"Consolas",true);
+        }
+        const bool giga=total>=1000;
+        label(format(giga?L"%.1f":L"%.0f",giga?total/1000:total),cx-inner,cy-4,2*inner,15,ice,false,L"Consolas",true,true);
+        label(giga?L"GW":L"MW",cx-inner,cy+10,2*inner,9.5f,hot,false,L"Bahnschrift",true,true);
+    }
     void graph(const Instrument& v,float x,float y,float width,float height,double fixedHigh=-1){
         if(quasar()){qGraph(v,x,y,width,height,fixedHigh);return;}
         for(int i=0;i<=3;i++)stroke(x,y+height*i/3,x+width,y+height*i/3,faded(ice,72),.65f);
@@ -45,7 +92,7 @@
                 GraphicsPath area;area.AddLines(path.data(),int(path.size()));
                 area.AddLine(path.back(),PointF(path.back().X,y+height));
                 area.AddLine(PointF(path.back().X,y+height),PointF(path.front().X,y+height));area.CloseFigure();
-                fillPath(area,faded(color,88),faded(color,5),{x,y},{x,y+height});
+                dashArea(path,x,y,width,height,color);
                 if(&values==&v.trace)ripple(path.back().X,path.back().Y,2,2.2f,faded(color,210),1,3,7870);
             }
             if(skin && !terminal())for(auto pt:path)stroke(pt.X,pt.Y,pt.X,y+height,faded(color,90),.85f);
@@ -873,6 +920,7 @@
             return;
         }
         if(v.session){eventTerminal(*v.session);return;}
+        if(!skin && v.offline && v.headline==config.tr(L"Updating…")){loadingGlobe(v.headline);return;}
         if(moreY>40 && newsReading(l.focus) && !v.points.empty()){if(skin)storyList(v,focus);else newsList(v,focus);return;}
         recordLink(l.focus,focus<v.points.size()?&v.points[focus]:nullptr,0,0,188+moreX,165+moreY);
         if(newsReading(l.focus)){if(skin || v.points.empty())headlines(v,focus);else newsStory(v,focus);return;}
@@ -887,6 +935,12 @@
         if(v.showZone)line2=config.zoneLabel();
         auto row=[&](wstring a,wstring b,float y,bool active){
             if(active)polygon({{9,y-4},{14,y},{9,y+4}},mint);
+            // The pass list turns over like a departure board.
+            if(l.focus==Iss && !skin){
+                flapLabel(unsigned(Iss)*1000+unsigned(y),a,17,y,84+moreX,11.8f,active?mint:hot);
+                flapCells(unsigned(Iss)*1000+500+unsigned(y),b,102+moreX,y,76,11.6f,active?mint:ice,true);
+                return;
+            }
             label(a,17,y,84+moreX,11.8f,active?mint:hot,false,L"Bahnschrift",true);
             label(b,102+moreX,y,76,11.6f,active?mint:ice,true,mono,true);
         };
@@ -927,6 +981,7 @@
         case Instrument::Lunar:if(quasar())qLunar(v.phase);else diskOfMoon(v.phase);break;
         case Instrument::Solar:case Instrument::Map:region(v,focus);break;
         case Instrument::Table:{
+            if(l.focus==Voyager && !skin)starStreaks();
             auto n=v.points.size();
             bool count=v.deadline>model.viewUtc;
             if(count)center(L"T−"+remaining(v.deadline,model.viewUtc),48,22,hot);
@@ -952,6 +1007,7 @@
             double total=0;for(auto mw:v.trace)total+=mw;
             if(v.trace.size()!=6 || !(total>0))break;
             if(quasar()){qMix(v,total);break;}
+            if(!skin){mixRing(v,total,names,palette);break;}
             float x=10;
             for(int i=0;i<6;++i){
                 double share=v.trace[i]/total;
@@ -978,7 +1034,8 @@
             if(l.focus==Vram && !v.trace.empty()){
                 for(int i=0;i<28;i++)box(10+i*(6+moreX/28),70,4.6f+moreX/28,13,i<v.trace.back()*.28?hot:faded(hot,49));
                 graph(v,10,88,168+moreX,34+moreY);
-            }else graph(v,10,70,168+moreX,52+moreY);
+            }else if(l.focus==Latency && !skin && !v.probes.empty())heartbeat(v,10,70,168+moreX,52+moreY);
+            else graph(v,10,70,168+moreX,52+moreY);
             break;
         }
         default:{

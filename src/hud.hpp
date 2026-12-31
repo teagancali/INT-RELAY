@@ -1069,6 +1069,7 @@ struct Instrument {
     std::shared_ptr<const SessionLog> session;
     bool showZone=false;
     vector<double> trace,second;
+    vector<double> probes; // Latency, one for each ping; a negative one was lost.
     vector<RadarFrame> frames;
     // The loop rests on the newest picture before it starts over.
     bool still()const{return std::all_of(frames.begin(),frames.end(),[](const RadarFrame& f){return f.blank;});}
@@ -1403,6 +1404,10 @@ struct Surface {
     float aim=-1;
     Tick aimed=0;
     bool slewing=false;
+    // The last words shown in places that animate when they change.
+    struct Reveal {wstring text,from;Tick since=0;bool seen=false;};
+    std::map<unsigned,Reveal> reveals;
+    bool idle=false; // Drawn for the screen saver.
     MapLayer airMap,satMap,seaMap;
     std::map<Metric,MapLayer> regionalMaps;
     std::shared_ptr<FullMapView> orbitalPanel;

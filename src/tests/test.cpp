@@ -1914,6 +1914,15 @@ static int testOddsHover(){
     CHECK(wire.point(along) && !wire.point(along)); // Only a new moment redraws.
     wire.render(screen,1900,1000,96,c);
     CHECK(wire.featureRect.top==card.top);
+    // The chart runs the width of the card.
+    const RECT area=wire.chartArea();
+    CHECK(area.right-area.left>(card.right-card.left)*4/5);
+    // A drag along it reads each moment and opens nothing; a click still does.
+    const POINT start{area.left+10,area.top+10},beyond{area.right+400,area.top+10};
+    CHECK(wire.onChart(start) && wire.grab(start) && wire.holding() && wire.drag(beyond));
+    CHECK(wire.pointed()==wire.moments()-1); // Past the end reads the end.
+    CHECK(!wire.letGo() && !wire.holding());
+    CHECK(wire.grab(start) && wire.letGo());
     ReleaseDC(nullptr,screen);
     return 0;
 }

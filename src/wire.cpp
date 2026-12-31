@@ -447,7 +447,7 @@ bool Wire::step(const Config& c,bool visible){
         quoteDue=utc+180;changed=true;
     }
     if(ready(oddsTask)){
-        try{auto next=oddsTask.get();if(!next.empty())mergeOdds(std::move(next));}catch(...){}
+        try{auto next=oddsTask.get();if(!next.empty()){mergeOdds(std::move(next));oddsAt=utc;}}catch(...){}
         oddsDue=utc+120;changed=true;
     }
     if(ready(lineTask)){
@@ -481,14 +481,11 @@ bool Wire::step(const Config& c,bool visible){
         try{
             if(!oddsTask.valid() && utc>=oddsDue){oddsDue=utc+120;oddsTask=std::async(std::launch::async,fetchOdds);}
             if(!lineTask.valid() && utc>=lineDue && !odds.empty()){
-                // The busiest questions of every group have a chart.
+                // Every question the big card can turn to has a chart.
+                vector<int> all(odds.size());
+                for(size_t i=0;i<all.size();++i)all[i]=int(i);
                 vector<wstring> want;
-                int each[3]{};
-                for(const auto& o:odds){
-                    bool take=false;
-                    for(int g=0;g<3;++g)if(o.groups&(1<<g))take|=each[g]++<14;
-                    if(take && !o.best().token.empty())want.push_back(o.best().token);
-                }
+                for(int i:oddsTurns(odds,all,6))if(!odds[i].best().token.empty())want.push_back(odds[i].best().token);
                 lineDue=utc+600;lineTask=std::async(std::launch::async,fetchOddsLines,std::move(want));
             }
             if(!agendaTask.valid() && utc>=agendaDue){agendaDue=utc+3600;agendaTask=std::async(std::launch::async,fetchAgenda);}
@@ -777,6 +774,38 @@ wstring ago(Tick seconds){
     return format(halves%2?L"%d½ DAYS AGO":L"%d DAYS AGO",halves/2);
 }
 }
+// The fill under a line: rows of short upright dashes, fading downward.
+// Written straight into the page, as thousands of small fills would be slow.
+void Wire::dashes(const RECT& r,const vector<std::pair<float,float>>& at,const vector<COLORREF>& shades){
+    if(!bits || at.size()<2)return;
+    GdiFlush();
+    const int step=std::max(2,px(4)),wide=std::max(1,px(2)),row=std::max(3,px(7)),tall=std::max(2,px(5));
+    const float deep=std::max(1.f,float(r.bottom-r.top)*.6f);
+    size_t k=0;
+    for(int x=r.left,column=0;x<=int(at.back().first);x+=step,++column){
+        while(k+2<at.size() && at[k+1].first<x)++k;
+        const float span=at[k+1].first-at[k].first;
+        const float part=span>0?std::clamp((x-at[k].first)/span,0.f,1.f):0;
+        const int top=int(at[k].second+(at[k+1].second-at[k].second)*part)+1;
+        const COLORREF c=shades[std::min(shades.size()-1,k+(part>.5f?1:0))];
+        for(int y=r.bottom-row,line=0;y+tall>top;y-=row,++line){
+            const int from=std::max(y,top);
+            float strength=std::max(.13f,.85f-(from-top)/deep);
+            // A few dashes stand out, always the same ones.
+            unsigned v=unsigned(column)*2654435761u^unsigned(line)*2246822519u;v^=v>>13;v*=0x2c1b3c6du;
+            if((v>>24)<14)strength=std::min(1.f,strength*1.7f);
+            const unsigned a=unsigned(strength*256);
+            for(int py=std::max(0,from);py<std::min({y+tall,int(r.bottom),height});++py)
+                for(int px_=std::max(0,x);px_<std::min({x+wide,int(r.right),width});++px_){
+                    uint32_t& p=bits[size_t(py)*width+px_];
+                    const unsigned R=(((p>>16)&255)*(256-a)+GetRValue(c)*a)>>8;
+                    const unsigned G=(((p>>8)&255)*(256-a)+GetGValue(c)*a)>>8;
+                    const unsigned B=((p&255)*(256-a)+GetBValue(c)*a)>>8;
+                    p=(p&0xff000000u)|R<<16|G<<8|B;
+                }
+        }
+    }
+}
 // A filled line with its own scale, for the last seven days.
 int Wire::pointAt(POINT p)const{
     if(plotPoints<2 || !PtInRect(&plot,p))return -1;
@@ -802,18 +831,30 @@ void Wire::chart(const RECT& r,const OddsLine& week,COLORREF color,double grow,d
     const int upTo=std::clamp(int(std::ceil(grow*(n-1)))+1,2,n);
     at.resize(size_t(upTo));
     Gdiplus::Graphics g(page);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    const auto R=GetRValue(color),G=GetGValue(color),B=GetBValue(color);
-    Gdiplus::GraphicsPath area;
-    area.AddLines(at.data(),upTo);
-    area.AddLine(at.back().X,float(r.bottom),at.front().X,float(r.bottom));area.CloseFigure();
-    Gdiplus::LinearGradientBrush shade(Gdiplus::PointF(0,float(r.top-1)),Gdiplus::PointF(0,float(r.bottom+1)),Gdiplus::Color(96,R,G,B),Gdiplus::Color(4,R,G,B));
-    g.FillPath(&shade,&area);
-    Gdiplus::Pen pen(Gdiplus::Color(R,G,B),float(px(2)));pen.SetLineJoin(Gdiplus::LineJoinRound);
-    g.DrawLines(&pen,at.data(),upTo);
-    Gdiplus::SolidBrush halo(Gdiplus::Color(70,R,G,B)),dot(Gdiplus::Color(R,G,B));
+    // Green where it rose over the half day around a moment, red where it
+    // fell. A flat stretch keeps the colour it had.
+    const int reach=std::max(1,n/28);
+    vector<COLORREF> shades(size_t(n),color);
+    for(int i=0;i<n;++i){
+        const double by=line[std::min(n-1,i+reach)]-line[std::max(0,i-reach)];
+        if(std::abs(by)>=.005)shades[i]=by>0?green:red;
+        else if(i)shades[i]=shades[i-1];
+    }
+    vector<std::pair<float,float>> under;for(const auto& v:at)under.emplace_back(v.X,v.Y);
+    dashes(r,under,shades);
+    auto ink=[](COLORREF c,BYTE alpha=255){return Gdiplus::Color(alpha,GetRValue(c),GetGValue(c),GetBValue(c));};
+    for(int from=0;from<upTo-1;){
+        int to=from+1;
+        while(to<upTo-1 && shades[to]==shades[from])++to;
+        Gdiplus::Pen part(ink(shades[from]),float(px(2)));part.SetLineJoin(Gdiplus::LineJoinRound);
+        g.DrawLines(&part,at.data()+from,to-from+1);
+        from=to;
+    }
+    const COLORREF tip=shades[size_t(upTo-1)];
+    Gdiplus::SolidBrush halo(ink(tip,70)),dot(ink(tip));
     const float a=float(px(6)),b=float(px(3));
     const float wave=a+float(beat)*px(9);
-    Gdiplus::Pen ring(Gdiplus::Color(BYTE(150*(1-beat)),R,G,B),float(px(1)));
+    Gdiplus::Pen ring(ink(tip,BYTE(150*(1-beat))),float(px(1)));
     if(beat>0)g.DrawEllipse(&ring,at.back().X-wave,at.back().Y-wave,2*wave,2*wave);
     g.FillEllipse(&halo,at.back().X-a,at.back().Y-a,2*a,2*a);g.FillEllipse(&dot,at.back().X-b,at.back().Y-b,2*b,2*b);
     if(grow<1)return;
@@ -837,7 +878,10 @@ void Wire::chart(const RECT& r,const OddsLine& week,COLORREF color,double grow,d
             g.FillEllipse(&hole,at[i].X-dot,at[i].Y-dot,float(2*dot),float(2*dot));
             g.DrawEllipse(&edge,at[i].X-dot,at[i].Y-dot,float(2*dot),float(2*dot));
             g.Flush();
-            if(!avoid || !IntersectRect(&both,&box,avoid))text(small,label,left,top,wide,tall,bright,DT_CENTER);
+            if(!avoid || !IntersectRect(&both,&box,avoid)){
+                fill(box,RGB(11,12,14)); // Legible over the dashes.
+                text(small,label,left,top,wide,tall,bright,DT_CENTER);
+            }
             return box;
         };
         const RECT high=mark(L"HIGH ",int(ends.second-line.begin()),true,nullptr);
@@ -850,6 +894,7 @@ void Wire::chart(const RECT& r,const OddsLine& week,COLORREF color,double grow,d
     fill({x,r.top,x+px(1),r.bottom},quiet);
     Gdiplus::SolidBrush mid(Gdiplus::Color(236,238,240));
     g.FillEllipse(&mid,at[over].X-b,at[over].Y-b,2*b,2*b);
+    Gdiplus::Pen pen(ink(shades[size_t(over)]),float(px(2)));
     g.DrawEllipse(&pen,at[over].X-b,at[over].Y-b,2*b,2*b);
     g.Flush();
     const int wide=px(96),tall=px(34);
@@ -880,37 +925,45 @@ void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Confi
     SelectObject(page,title);SetTextColor(page,bright);SetBkMode(page,TRANSPARENT);
     RECT box{x,r.top+px(8),x+w-number-px(10),r.top+px(62)};
     DrawTextW(page,o.question.c_str(),int(o.question.size()),&box,DT_WORDBREAK|DT_NOPREFIX|DT_END_ELLIPSIS|DT_EDITCONTROL);
-    text(huge,percent(best.chance),x+w-number,r.top+px(4),number,px(46),bright,DT_RIGHT);
-    text(strong,best.name.empty()?wstring(L"CHANCE OF YES"):upperCase(best.name),x+w-number-px(40),r.top+px(50),number+px(40),px(16),amber,DT_RIGHT);
     const int top=r.top+px(74),foot=r.bottom-px(24);
+    // Every date or name sits under the chart, two across where there is room.
+    // The chart keeps the full width, and gets the height first.
     const bool several=o.choices.size()>1;
-    const int left=several?w*54/100:w;
+    const int step=px(17),across=w>=px(360)?2:1,choices=int(o.choices.size());
+    const int rows=several?std::clamp(int(foot-top-px(96))/step,0,std::min(across==2?3:4,(choices+across-1)/across)):0;
+    const int bottom=foot-rows*step-(rows?px(4):0);
     const auto now=GetTickCount64();
     const double grow=c.animate?std::min(1.,double(now-featureSince)/900):1,eased=1-(1-grow)*(1-grow);
     if(o.line.price.size()>2){
         auto line=o.line;line.price.push_back(best.chance);line.when.push_back(utcSeconds());
-        chart({x,top,x+left,foot-px(14)},line,color,eased,c.animate && grow>=1?double(now%1600)/1600:0);
+        chart({x,top,x+w,bottom-px(14)},line,color,eased,c.animate && grow>=1?double(now%1600)/1600:0);
         // A new question has less than a week behind it.
         const auto utc=utcSeconds(),first=o.line.when.empty()?utc:o.line.when.front();
-        text(small,utc-first>=13*86400/2 || utc<=first?wstring(L"7 DAYS AGO"):ago(utc-first),x,foot-px(13),px(90),px(12),faint);
-        text(small,L"NOW",x+left-px(80),foot-px(13),px(46),px(12),faint,DT_RIGHT);
+        text(small,utc-first>=13*86400/2 || utc<=first?wstring(L"7 DAYS AGO"):ago(utc-first),x,bottom-px(13),px(90),px(12),faint);
+        text(small,L"NOW",x+w-px(80),bottom-px(13),px(46),px(12),faint,DT_RIGHT);
     }
-    else text(mono,lineTask.valid() || !lineDue?L"LOADING THE CHART…":L"NO CHART FOR THIS ONE",x,top,left,foot-top,faint,DT_CENTER);
-    if(several){
-        const int step=px(19),room=std::max(1,(foot-top)/step),n=int(o.choices.size());
-        const int first=std::clamp(int(o.lead)-room/2,0,std::max(0,n-room));
-        const int lx=x+left+px(12),lw=w-left-px(12),bar=lw>=px(230)?px(60):0; // Narrow: names over bars.
-        for(int i=first,y=top-px(2);i<n && i<first+room;++i,y+=step){
-            const auto& choice=o.choices[i];
-            const bool lead=i==int(o.lead);
-            const int name=lw-bar-px(bar?82:76);
+    else text(mono,lineTask.valid() || !lineDue?L"LOADING THE CHART…":L"NO CHART FOR THIS ONE",x,top,w,bottom-top,faint,DT_CENTER);
+    // The big number. While the pointer is on the chart, it reads that moment.
+    const int over=o.line.price.size()>2?pointAt(cursor):-1;
+    const bool past=over>=0 && size_t(over)<o.line.price.size() && size_t(over)<o.line.when.size();
+    text(huge,percent(past?o.line.price[over]:best.chance),x+w-number,r.top+px(4),number,px(46),bright,DT_RIGHT);
+    const auto utcNow=utcSeconds();
+    const wstring under=past?ago(utcNow>o.line.when[over]?utcNow-o.line.when[over]:0)
+                       :best.name.empty()?wstring(L"CHANCE OF YES"):upperCase(best.name);
+    text(strong,under,x+w-number-px(40),r.top+px(50),number+px(40),px(16),past?quiet:amber,DT_RIGHT);
+    if(rows){
+        // Around the leading choice when they cannot all be shown.
+        const int shown=rows*across;
+        const int first=std::clamp(int(o.lead)-shown/2,0,std::max(0,choices-shown));
+        const int gap=px(16),col=(w-gap*(across-1))/across;
+        for(int i=0;i<shown && first+i<choices;++i){
+            const auto& choice=o.choices[size_t(first+i)];
+            const bool lead=first+i==int(o.lead);
+            const int lx=x+(i/rows)*(col+gap),y=bottom+px(4)+(i%rows)*step;
+            const int name=col-px(80);
             text(prose,choice.name,lx,y,name-px(6),step,lead?bright:normal);
-            if(bar){
-                fill({lx+name,y+px(7),lx+name+bar,y+px(12)},RGB(34,36,40));
-                fill({lx+name,y+px(7),lx+name+std::max<int>(1,int(bar*choice.chance)),y+px(12)},lead?amber:RGB(150,112,58));
-            }
-            text(strong,percent(choice.chance),lx+name+bar,y,px(42),step,lead?bright:normal,DT_RIGHT);
-            text(mono,points(choice.move),lx+name+bar+px(42),y,px(38),step,moved(choice.move),DT_RIGHT);
+            text(strong,percent(choice.chance),lx+name,y,px(42),step,lead?bright:normal,DT_RIGHT);
+            text(mono,points(choice.move),lx+name+px(42),y,px(38),step,moved(choice.move),DT_RIGHT);
         }
     }
     int fx=x;
@@ -926,10 +979,8 @@ void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Confi
     stat(L"7 DAYS",points(trend),moved(trend));
     stat(L"BET TODAY",dollars(o.volume),bright);
     if(o.closes){auto t=c.displayTime(o.closes);stat(L"CLOSES",format(L"%02d/%02d/%d",t.wMonth,t.wDay,t.wYear),bright);}
-    for(int i=0;i<count;++i){
-        const int dx=x+w-(count-i)*px(9);
-        fill({dx,foot+px(8),dx+px(5),foot+px(12)},i==at?amber:RGB(50,52,56));
-    }
+    // Which one of how many this is.
+    if(at>=0)text(small,format(L"%d / %d",at+1,count),x+w-px(64),foot,px(64),px(20),quiet,DT_RIGHT);
     // How long before the next question takes its turn.
     fill({r.left,r.bottom-px(2),r.right,r.bottom},RGB(34,36,40));
     if(at<0)return; // Held on a question picked from the list.
@@ -956,12 +1007,14 @@ void Wire::oddsPane(const RECT& all,const Config& c){
     auto r=frame(Odds,all,L"Prediction odds",L"WHAT PEOPLE BET ON POLYMARKET. NOT FACTS.",amber);
     if(odds.empty()){text(mono,settled?L"NO ANSWER FROM POLYMARKET YET":L"WAITING FOR POLYMARKET…",r.left+px(9),r.top,r.right-r.left-px(18),px(24),faint);return;}
     const auto utc=utcSeconds();
-    // One tab for each subject.
-    constexpr std::pair<const wchar_t*,int> tabs[]{{L"ALL",0},{L"CONFLICT",WireOdds::War},{L"POLITICS",WireOdds::Politics},{L"ECONOMY",WireOdds::Economy}};
+    // One tab for each subject, on as many lines as they need.
+    constexpr std::pair<const wchar_t*,int> tabs[]{{L"ALL",0},{L"CONFLICT",WireOdds::War},{L"POLITICS",WireOdds::Politics},{L"ECONOMY",WireOdds::Economy},
+        {L"TECH",WireOdds::Tech},{L"CRYPTO",WireOdds::Crypto},{L"SCIENCE",WireOdds::Science},{L"CULTURE",WireOdds::Culture}};
     int x=r.left+px(6);
     const int tabHeight=px(20);
     for(auto [name,group]:tabs){
         SIZE size{};SelectObject(page,strong);GetTextExtentPoint32W(page,name,lstrlenW(name),&size);
+        if(x>r.left+px(6) && x+size.cx+px(16)>r.right){x=r.left+px(6);r.top+=tabHeight+px(2);}
         RECT tab{x,r.top,x+size.cx+px(16),r.top+tabHeight};
         const bool on=oddsGroup==group;
         if(on)fill(tab,amber);else if(PtInRect(&tab,cursor))fill(tab,RGB(34,36,40));
@@ -970,6 +1023,14 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         x=tab.right+px(4);
     }
     r.top+=tabHeight+px(4);
+    // How old these numbers are.
+    if(oddsAt){
+        const auto t=c.displayTime(oddsAt);
+        const bool stale=utc>oddsAt+360;
+        text(small,format(stale?L"NOT UPDATING · LAST %02d:%02d:%02d":L"LAST UPDATED %02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),
+             r.left+px(9),r.top,r.right-r.left-px(18),px(14),stale?red:quiet,DT_RIGHT);
+        r.top+=px(16);
+    }
     vector<int> list;
     for(int i=0;i<int(odds.size());++i){
         if(oddsGroup && !(odds[i].groups&oddsGroup))continue;
@@ -981,15 +1042,14 @@ void Wire::oddsPane(const RECT& all,const Config& c){
     // The big card takes turns through the busiest questions, or shows the
     // one under the pointer.
     if(r.bottom-r.top>=px(230)){
-        vector<int> lively;
-        for(int i:list)if(lively.size()<8 && odds[i].best().chance>=.03 && odds[i].best().chance<=.97)lively.push_back(i);
+        vector<int> lively=oddsTurns(odds,list,6);
         if(lively.empty())lively.assign(list.begin(),list.begin()+std::min<int>(8,int(list.size())));
         const int count=int(lively.size());
         featureSlot=clockMillis()/featureTurn;
         int at=int(featureSlot%Tick(count));
         int show=lively[at];
         if(!market.empty() && marketUntil>utc)for(size_t i=0;i<list.size();++i)if(odds[list[i]].link==market){show=list[i];at=-1;}
-        RECT card{r.left+px(4),r.top,r.right-px(4),r.top+std::clamp<int>((r.bottom-r.top)*58/100,px(182),px(320))};
+        RECT card{r.left+px(4),r.top,r.right-px(4),r.top+std::clamp<int>((r.bottom-r.top)*62/100,px(200),px(340))};
         // It holds still under the pointer.
         if(PtInRect(&card,cursor))for(int i:list)if(odds[i].link==featureLink){
             show=i;

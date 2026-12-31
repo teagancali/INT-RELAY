@@ -4,6 +4,24 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.9.0 (2026-12-31)
+
+**New**
+
+- Newswire: far more prediction odds. Seven subjects instead of three (conflict, politics, economy, tech, crypto, science, culture), each with its own tab, and the big card takes turns through up to six of the busiest from each
+- Newswire: the odds say when they were last updated, and say so in red when they stop arriving
+- Newswire: the big odds chart runs the width of the card, with a fill of short dashes, green where the chance rose and red where it fell. Drag along it to read any moment
+- Dashboard: new headlines decode into place, and the launch strip and space station passes turn over like a departure board
+- Dashboard: network latency is a heartbeat, one beat for each reply; a lost reply is a flat line
+- Dashboard: a turning globe while a panel loads for the first time
+- Screen saver: stars streak past behind the Voyager distances
+
+The new motion holds still with "Fade between readings" off, and in skins.
+
+**Fixed**
+
+- Mac: the countdown bar under the featured odds moves smoothly instead of once a second
+
 ## 0.8.8 (2026-12-30)
 
 **Fixed**

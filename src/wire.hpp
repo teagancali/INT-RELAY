@@ -41,7 +41,8 @@ struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,ord
 // A week of prices for one answer, and when each was struck.
 struct OddsLine {vector<double> price;vector<Tick> when;};
 struct WireOdds {
-    enum Group {War=1,Politics=2,Economy=4};
+    enum Group {War=1,Politics=2,Economy=4,Tech=8,Crypto=16,Science=32,Culture=64};
+    static constexpr int groupCount=7;
     wstring question,link;
     vector<WireChoice> choices; // By date for "by…?" questions, or the likeliest first.
     size_t lead=0;              // The one shown when there is room for one.
@@ -58,6 +59,8 @@ struct WireNotice {Tick utc=0;bool cyber=false;int level=0;wstring name,link,tag
 struct WireAgenda {vector<WireEvent> events;vector<WireNotice> notices;};
 vector<WireOdds> readOdds(const std::string& text,int group);
 vector<WireOdds> fetchOdds();
+// The order the big card takes them in: the busiest of each subject in turn.
+vector<int> oddsTurns(const vector<WireOdds>& odds,const vector<int>& list,int each);
 // A week of prices for each token.
 OddsLine readOddsLine(const std::string& text);
 std::map<wstring,OddsLine> fetchOddsLines(vector<wstring> tokens);
@@ -199,17 +202,23 @@ private:
 public:
     // Turn the globe one frame without laying the rest of the page out again.
     bool spin(const Config& c); // False when nothing moved.
-    // Dragging the globe. grab() is false away from the globe.
+    // Dragging the globe, or along the odds chart. grab() is false elsewhere.
     bool grab(POINT p);
     bool drag(POINT p);
-    void letGo(){held=false;turnedAt=0;}
+    // True when the chart was only clicked, so the click still counts.
+    bool letGo(){const bool tap=scrubbing && !dragged;held=scrubbing=false;turnedAt=0;return tap;}
     bool holding()const{return held;}
+    bool onChart(POINT p)const{return view==NewsView && cardLink.empty() && pointAt(p)>=0;}
+    bool reading_chart()const{return scrubbing;}
+    RECT chartArea()const{return plot;}
+    int pointed()const{return pointAt(cursor);} // Moment under the pointer, or -1.
+    int moments()const{return plotPoints;}
     double longitude()const{return middle;}
     double tiltDegrees()const{return tilt;}
 private:
     double middle=-40,tilt=22;   // What faces the screen.
     unsigned long long turnedAt=0; // When the spin last moved. Zero after a drag.
-    bool held=false;POINT grabbed{};
+    bool held=false,scrubbing=false,dragged=false;POINT grabbed{};
     double globeTiltBuilt=-100;
 public:
 private:
@@ -250,6 +259,7 @@ private:
     std::future<WireAgenda> agendaTask;
     std::future<std::map<wstring,OddsLine>> lineTask;
     std::map<wstring,OddsLine> lines;
+    Tick oddsAt=0;               // When the odds on screen arrived.
     Tick oddsDue=0,agendaDue=0,lineDue=0;
     int oddsGroup=0;             // 0 for all.
     wstring market;Tick marketUntil=0; // The question under the pointer.
@@ -261,6 +271,7 @@ private:
     void oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c);
     void mergeOdds(vector<WireOdds> next);
     void chart(const RECT& r,const OddsLine& line,COLORREF color,double grow=1,double beat=0);
+    void dashes(const RECT& r,const vector<std::pair<float,float>>& at,const vector<COLORREF>& shades);
     // Where the featured line was last drawn, to read it under the pointer.
     RECT plot{};int plotPoints=0;
     int pointAt(POINT p)const; // Which of its points, or -1.

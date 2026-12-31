@@ -3,14 +3,26 @@
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.8.8-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.9.0-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INTMON-0.8.8.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
+**Windows** (10 and 11): download `INTMON-0.9.0.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
 
-## Fixed in 0.8.8
+## New in 0.9.0
 
-- Newswire: the yellow countdown bar under the featured odds no longer flickers, and the next question shows as soon as it fills
+- Newswire: far more prediction odds. Seven subjects instead of three (conflict, politics, economy, tech, crypto, science, culture), each with its own tab, and the big card takes turns through up to six of the busiest from each
+- Newswire: the odds say when they were last updated, and say so in red when they stop arriving
+- Newswire: the big odds chart runs the width of the card, with a fill of short dashes, green where the chance rose and red where it fell. Drag along it to read any moment
+- Dashboard: new headlines decode into place, and the launch strip and space station passes turn over like a departure board
+- Dashboard: network latency is a heartbeat, one beat for each reply; a lost reply is a flat line
+- Dashboard: a turning globe while a panel loads for the first time
+- Screen saver: stars streak past behind the Voyager distances
+
+The new motion holds still with "Fade between readings" off, and in skins.
+
+## Fixed in 0.9.0
+
+- Mac: the countdown bar under the featured odds moves smoothly instead of once a second
 
 By Teagan Cali. Built on [NORAD@home](https://github.com/ChrisToumanian/norad-at-home) 1.30.0 by Chris Toumanian. Free and open source under the MIT License.

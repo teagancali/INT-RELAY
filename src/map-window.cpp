@@ -2359,9 +2359,10 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(caption){RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);}
         }
         if(news && wire->holding()){
-            // The strip timer repaints while it spins; a still globe needs a draw.
-            if(wire->drag({pt.x-area.left,pt.y-area.top}) && !prefs->animate)drawSoon();
-            SetCursor(LoadCursorW(nullptr,IDC_SIZEALL));
+            // A still globe needs a draw, and so does another moment on a chart.
+            const bool chart=wire->reading_chart();
+            if(wire->drag({pt.x-area.left,pt.y-area.top}) && (chart || !prefs->animate))drawSoon();
+            SetCursor(LoadCursorW(nullptr,chart?IDC_HAND:IDC_SIZEALL));
             return 0;
         }
         if(news){
@@ -2430,7 +2431,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(naming!=NotNaming)endNaming(false);
             pressed=-1;
             // A press on the globe, away from its buttons, takes hold of it.
-            if(!wire->hot() && wire->grab({pt.x-area.left,pt.y-area.top}))SetCapture(window);
+            const POINT local{pt.x-area.left,pt.y-area.top};
+            if((wire->onChart(local) || !wire->hot()) && wire->grab(local))SetCapture(window);
             return 0;
         }
         pressed=hit(pt);
@@ -2480,7 +2482,10 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(std::exchange(wirePressed,false)){
-            if(wire->holding()){wire->letGo();ReleaseCapture();return 0;}
+            if(wire->holding()){
+                const bool tap=wire->letGo();ReleaseCapture();
+                if(!tap)return 0;
+            }
             if(!news || !PtInRect(&area,pt))return 0;
             wstring address;
             const bool redraw=wire->press({pt.x-area.left,pt.y-area.top},address);

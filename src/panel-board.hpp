@@ -338,6 +338,7 @@ struct PanelBoard {
         double began=now();
         if(!t.art)t.art=std::make_unique<Surface>();
         t.art->motion.live=false;t.art->motion.panels=config.animate && !config.theme();
+        t.art->idle=locked; // Only the screen saver locks its board.
         const bool blend=t.art->motion.panels && active<0 && t.art->pixels && t.art->size==size && !t.art->slewing &&
                          // A panel out of view or on the move changes at once.
                          settled() && inView(t) &&
@@ -559,7 +560,7 @@ struct PanelBoard {
         for(auto* s:{&v.headline,&v.unit,&v.caption,&v.legend,&v.event})d.add(*s);
         d.add(v.fields);d.add(v.phase);d.add(v.angle);d.add(v.range);d.word(uint64_t(v.aqi+1));
         d.word(v.points.size());for(const auto& point:v.points)d.add(point);
-        for(auto* list:{&v.trace,&v.second}){d.word(list->size());for(double x:*list)d.add(x);}
+        for(auto* list:{&v.trace,&v.second,&v.probes}){d.word(list->size());for(double x:*list)d.add(x);}
         if(!v.frames.empty()){
             d.word(v.frames.back().id);d.word(v.frameAt(now));
             d.word(v.strikes.size());d.word(v.strikesKnown);

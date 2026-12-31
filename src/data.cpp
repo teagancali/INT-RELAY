@@ -980,7 +980,9 @@ string downloadFeed(const wchar_t* host,const wstring& path){
     if(path==L"/feed/" || path==L"/news/local-news/feed/" || path==L"/local/rss2.0.xml" ||
        path==L"/news/local-news.rss")return download(host,path,false,nullptr,768*1024,true);
     const bool fire=!wcscmp(host,L"firms.modaps.eosdis.nasa.gov");
-    return download(host,path,false,nullptr,((fire || !wcscmp(host,L"api.weather.gov"))?16u:4u)*1024*1024);
+    // A page of Polymarket events with every date and name runs to megabytes.
+    const bool odds=!wcscmp(host,L"gamma-api.polymarket.com");
+    return download(host,path,false,nullptr,(odds?8u:(fire || !wcscmp(host,L"api.weather.gov"))?16u:4u)*1024*1024);
 }
 wstring fetchAddress(bool ipv6){
     return parseAddress(download(ipv6?L"api6.ipify.org":L"api.ipify.org",L"/"),ipv6);
