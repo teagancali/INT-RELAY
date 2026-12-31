@@ -1815,6 +1815,36 @@ static int testZoomAnchor(){
     }
     return 0;
 }
+struct hud::MapWindowProbe {
+    static void wheel(MapWindow& w,const Config& c,POINT p,double steps){
+        w.prefs=&c;w.area={0,0,800,500};
+        w.zoomAt(p,steps);
+    }
+    static Place at(const MapWindow& w){return w.location;}
+    static bool previewing(const MapWindow& w){return !w.pan.center.empty();}
+};
+// The wheel over the flat world map: out stays put, in goes where it points.
+static int testWorldWheel(){
+    Config c;c.animate=false;
+    MapWindow w;
+    auto& image=w.map.image;
+    image.width=800;image.height=500;image.pixels.assign(800*500,0);
+    image.picks.plot={0,0,800,500};image.picks.miles=4000;
+    image.picks.lat=WorldMap::lat;image.picks.lon=WorldMap::lon;
+    w.manual.miles=4000;
+    MapWindowProbe::wheel(w,c,{400,250},-1);
+    CHECK(w.manual.miles==4000 && !MapWindowProbe::at(w).valid());
+    MapWindowProbe::wheel(w,c,{600,200},1);
+    const auto to=MapWindowProbe::at(w);
+    CHECK(w.manual.miles<=WorldMap::widest && to.valid() && !MapWindowProbe::previewing(w));
+    CHECK(to.lat>WorldMap::lat && to.lon>30 && to.lon<90); // Up and to the right.
+    // Before the new picture arrives, more scrolling keeps the same place.
+    const double miles=w.manual.miles;
+    MapWindowProbe::wheel(w,c,{400,250},1);
+    CHECK(w.manual.miles<miles && !MapWindowProbe::previewing(w));
+    CHECK(std::abs(MapWindowProbe::at(w).lat-to.lat)<.01 && std::abs(MapWindowProbe::at(w).lon-to.lon)<.01);
+    return 0;
+}
 // A narrow Newswire keeps the home clock in preference to UTC.
 static int testClocks(){
     const auto width=[](const WireClock& c){return int(c.city.size()+c.time.size())*10;};
@@ -1862,6 +1892,29 @@ static int testTrends(){
     CHECK(readTrends("").empty() && readTrends("<item><title>cut off").empty());
     Config c;c.place={L"Tel Aviv",32.08,34.78,L", Tel Aviv, IL"};CHECK(trendCountry(c)==L"IL");
     c.place.region.clear();CHECK(trendCountry(c)==L"US");
+    return 0;
+}
+// The featured odds can be read under the pointer.
+static int testOddsHover(){
+    const auto read=readOddsLine("{\"data\":[{\"timestamp\":1798351200,\"price\":0.5},{\"price\":0.6},{\"timestamp\":1798358400,\"price\":2}]}");
+    CHECK(read.price.size()==1 && read.when.size()==1 && read.when[0]==11644473600ull+1798351200ull);
+    CHECK(readOddsLine("not json").price.empty());
+    Config c;c.animate=false;
+    Wire wire;
+    WireOdds o;o.question=L"Falls by...?";o.link=L"https://polymarket.com/event/falls-by";
+    o.choices.push_back({L"Yes",L"1",.6});
+    for(int i=0;i<48;++i){o.line.price.push_back(.3+i%7*.05);o.line.when.push_back(utcSeconds()-Tick(48-i)*7200);}
+    wire.odds.push_back(o);
+    HDC screen=GetDC(nullptr);
+    wire.render(screen,1900,1000,96,c);
+    const RECT card=wire.featureRect;
+    CHECK(!IsRectEmpty(&card));
+    const POINT on{card.left+40,card.top+100},along{card.left+120,card.top+100};
+    wire.point(on);
+    CHECK(wire.point(along) && !wire.point(along)); // Only a new moment redraws.
+    wire.render(screen,1900,1000,96,c);
+    CHECK(wire.featureRect.top==card.top);
+    ReleaseDC(nullptr,screen);
     return 0;
 }
 // Satellite pictures are of yesterday at the latest, and can step back.
@@ -4952,10 +5005,12 @@ int main(int argc,char** argv){
     CHECK(testRegionalFeeds()==0);
     CHECK(testMapSearch()==0);
     CHECK(testZoomAnchor()==0);
+    CHECK(testWorldWheel()==0);
     CHECK(testClocks()==0);
     CHECK(testPlaceFocus()==0);
     CHECK(testTrends()==0);
     CHECK(testPictureDay()==0);
+    CHECK(testOddsHover()==0);
     CHECK(testTranslations()==0);
     CHECK(testPostcode()==0);
     CHECK(testIsraelTowns()==0);

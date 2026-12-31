@@ -34,8 +34,12 @@ vector<WireSearch> readTrends(const std::string& xml);
 vector<WireSearch> fetchTrends(wstring country);
 // The country Google's trends are asked for, taken from the home base.
 wstring trendCountry(const Config& c);
+// The Google Trends code for a typed country or US state, or empty.
+wstring trendCode(const wstring& typed);
 struct WireQuote {wstring symbol;double price=0,change=0;vector<double> line;};
 struct WireChoice {wstring name,token;double chance=0,move=0,week=0,volume=0,order=0;};
+// A week of prices for one answer, and when each was struck.
+struct OddsLine {vector<double> price;vector<Tick> when;};
 struct WireOdds {
     enum Group {War=1,Politics=2,Economy=4};
     wstring question,link;
@@ -45,7 +49,7 @@ struct WireOdds {
     Tick closes=0;
     int groups=0;
     // Filled in by the page.
-    vector<double> line;Tick changed=0;int direction=0;
+    OddsLine line;Tick changed=0;int direction=0;
     const WireChoice& best()const{return choices[lead];}
 };
 struct WireEvent {Tick utc=0;wstring place,name,forecast,before;bool high=false;};
@@ -55,7 +59,8 @@ struct WireAgenda {vector<WireEvent> events;vector<WireNotice> notices;};
 vector<WireOdds> readOdds(const std::string& text,int group);
 vector<WireOdds> fetchOdds();
 // A week of prices for each token.
-std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens);
+OddsLine readOddsLine(const std::string& text);
+std::map<wstring,OddsLine> fetchOddsLines(vector<wstring> tokens);
 WireAgenda fetchAgenda();
 // Readers for the other official sources, kept apart from the downloads.
 // "Trellix" and "Trellix HX Console" read as one name.
@@ -156,7 +161,7 @@ struct Wire {
     void show(int next){if(next!=view){view=next;hovered=-1;scrolls.fill(0);}}
     // Left by a click for the window to carry out.
     std::function<void(Config&)> change;
-    enum Ask {Nothing,DrawArea,CloseGlobe};
+    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace};
     int ask=Nothing;             // Something only the map can do.
     vector<wstring> menu;std::function<void(int)> picked; // A list to offer.
     bool signal=false;           // The icon or a pop-up needs attention.
@@ -243,8 +248,8 @@ private:
     std::future<vector<WireQuote>> quoteTask;
     std::future<vector<WireOdds>> oddsTask;
     std::future<WireAgenda> agendaTask;
-    std::future<std::map<wstring,vector<double>>> lineTask;
-    std::map<wstring,vector<double>> lines;
+    std::future<std::map<wstring,OddsLine>> lineTask;
+    std::map<wstring,OddsLine> lines;
     Tick oddsDue=0,agendaDue=0,lineDue=0;
     int oddsGroup=0;             // 0 for all.
     wstring market;Tick marketUntil=0; // The question under the pointer.
@@ -255,7 +260,10 @@ private:
     void oddsPane(const RECT& r,const Config& c);
     void oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c);
     void mergeOdds(vector<WireOdds> next);
-    void chart(const RECT& r,const vector<double>& line,COLORREF color,double grow=1,double beat=0)const;
+    void chart(const RECT& r,const OddsLine& line,COLORREF color,double grow=1,double beat=0);
+    // Where the featured line was last drawn, to read it under the pointer.
+    RECT plot{};int plotPoints=0;
+    int pointAt(POINT p)const; // Which of its points, or -1.
     // The featured question, redrawn on its own many times a second.
     wstring featureLink;int featureAt=0,featureCount=0;
     Tick featureSlot=0;          // The turn now on screen.

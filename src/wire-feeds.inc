@@ -79,26 +79,34 @@ vector<WireOdds> fetchOdds(){
     std::stable_sort(out.begin(),out.end(),[](const WireOdds& a,const WireOdds& b){return a.volume>b.volume;});
     return out;
 }
-std::map<wstring,vector<double>> fetchOddsLines(vector<wstring> tokens){
+OddsLine readOddsLine(const string& text){
     using namespace reports;
-    std::map<wstring,vector<double>> out;
-    for(const auto& token:tokens){
-        auto root=json(downloadFeed(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
-        vector<double> line;
-        for(auto& p:arr(at(root,"data"))){
-            const double v=num(p,"price",-1);
-            if(v>=0 && v<=1)line.push_back(v);
+    OddsLine out;
+    auto root=json(text);
+    for(auto& p:arr(at(root,"data"))){
+        const double v=num(p,"price",-1),t=num(p,"timestamp",0);
+        if(v>=0 && v<=1 && t>0){out.price.push_back(v);out.when.push_back(Tick(t)+11644473600ull);}
+    }
+    // Should the service send finer steps than asked for, thin them out.
+    if(out.price.size()>200){
+        OddsLine few;
+        for(int i=0;i<168;++i){
+            const size_t from=size_t(i)*(out.price.size()-1)/167;
+            few.price.push_back(out.price[from]);few.when.push_back(out.when[from]);
         }
-        // Should the service send finer steps than asked for, thin them out.
-        if(line.size()>200){
-            vector<double> few;
-            for(int i=0;i<168;++i)few.push_back(line[size_t(i)*(line.size()-1)/167]);
-            line=std::move(few);
-        }
-        if(line.size()>2)out[token]=std::move(line);
+        out=std::move(few);
     }
     return out;
 }
+std::map<wstring,OddsLine> fetchOddsLines(vector<wstring> tokens){
+    std::map<wstring,OddsLine> out;
+    for(const auto& token:tokens){
+        auto line=readOddsLine(downloadFeed(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
+        if(line.price.size()>2)out[token]=std::move(line);
+    }
+    return out;
+}
+#include "trend-places.inc"
 wstring trendCountry(const Config& c){
     // Searched places carry their country as the last two letters: ", Tel Aviv, IL".
     const auto& r=c.place.region;
@@ -415,7 +423,7 @@ vector<WireQuote> fetchQuotes(){
     using namespace reports;
     vector<WireQuote> out;
     auto root=json(downloadFeed(L"query1.finance.yahoo.com",
-        L"/v7/finance/spark?symbols=%5EGSPC,%5EDJI,%5EIXIC,%5EVIX,%5ETNX,CL%3DF,BZ%3DF,NG%3DF,GC%3DF,DX-Y.NYB,ILS%3DX,TA35.TA,LMT,RTX,NOC,GD&range=1d&interval=30m"));
+        L"/v7/finance/spark?symbols=%5EGSPC,%5EDJI,%5EIXIC,%5EVIX,%5ETNX,CL%3DF,BZ%3DF,NG%3DF,GC%3DF,DX-Y.NYB,LMT,RTX,NOC,GD&range=1d&interval=30m"));
     for(auto& row:arr(at(at(root,"spark"),"result"))){
         auto& reply=nth(at(row,"response"),0);
         auto& meta=at(reply,"meta");

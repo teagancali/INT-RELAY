@@ -29,8 +29,6 @@ constexpr Feed feeds[]{
     {L"Sky News",L"https://feeds.skynews.com/feeds/rss/world.xml",Wire::World,180},
     {L"NPR World",L"https://feeds.npr.org/1004/rss.xml",Wire::World,240},
     {L"CBS World",L"https://www.cbsnews.com/latest/rss/world",Wire::World,240},
-    {L"JPost",L"https://www.jpost.com/rss/rssfeedsheadlines.aspx",Wire::World,240},
-    {L"Haaretz",L"https://www.haaretz.com/srv/haaretz-latest-headlines",Wire::World,300},
     {L"Yonhap",L"https://en.yna.co.kr/RSS/news.xml",Wire::World,180},
     {L"SCMP",L"https://www.scmp.com/rss/91/feed",Wire::World,240},
     {L"NPR",L"https://feeds.npr.org/1003/rss.xml",Wire::Nation,180},
@@ -72,7 +70,7 @@ constexpr Feed feeds[]{
 struct Region {const wchar_t* name;std::initializer_list<const wchar_t*> keys;};
 const Region regions[]{
     {L"IRAN / HORMUZ",{L"IRAN",L"IRANIAN",L"IRANIANS",L"TEHRAN",L"HORMUZ",L"IRGC"}},
-    {L"ISRAEL / GAZA / LEBANON",{L"ISRAEL",L"ISRAELI",L"GAZA",L"HAMAS",L"WEST BANK",L"NETANYAHU",L"HEZBOLLAH",L"LEBANON",L"BEIRUT"}},
+    {L"GAZA / LEBANON",{L"ISRAEL",L"ISRAELI",L"GAZA",L"HAMAS",L"WEST BANK",L"NETANYAHU",L"HEZBOLLAH",L"LEBANON",L"BEIRUT"}},
     {L"UKRAINE / RUSSIA",{L"UKRAINE",L"UKRAINIAN",L"KYIV",L"RUSSIA",L"RUSSIAN",L"MOSCOW",L"PUTIN",L"KREMLIN",L"ZELENSKY",L"ZELENSKYY"}},
     {L"TAIWAN / CHINA",{L"TAIWAN",L"TAIWANESE",L"TAIPEI",L"SOUTH CHINA SEA",L"CHINA",L"CHINESE",L"BEIJING"}},
     {L"KOREAN PENINSULA",{L"NORTH KOREA",L"NORTH KOREAN",L"N KOREA",L"N KOREAN",L"PYONGYANG",L"KIM JONG UN"}},
@@ -99,9 +97,6 @@ constexpr Foreign foreignFeeds[]{
     {L"El País",L"https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",L"ES"},
     {L"ANSA",L"https://www.ansa.it/sito/ansait_rss.xml",L"IT"},
     {L"NHK",L"https://www3.nhk.or.jp/rss/news/cat0.xml",L"JA"},
-    {L"Ynet",L"https://www.ynet.co.il/Integration/StoryRss2.xml",L"HE"},
-    {L"Walla",L"https://www.walla.co.il/rss/feed/news/israel",L"HE"},
-    {L"Maariv",L"https://www.maariv.co.il/rss/rssfeedsmivzakim",L"HE"},
     {L"BBC Arabic",L"https://feeds.bbci.co.uk/arabic/rss.xml",L"AR"},
     {L"Al Jazeera AR",L"https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9",L"AR"},
     {L"BBC Persian",L"https://feeds.bbci.co.uk/persian/rss.xml",L"FA"},
@@ -774,9 +769,22 @@ wstring percent(double v){return v<.01?wstring(L"<1%"):v>.99?wstring(L">99%"):fo
 wstring points(double v){const int n=int(std::round(v*100));return n?format(n>0?L"▲%d":L"▼%d",std::abs(n)):wstring(L"·");}
 COLORREF moved(double v){const int n=int(std::round(v*100));return n>0?green:n<0?red:faint;}
 wstring dollars(double v){return v>=1e6?format(L"$%.1fM",v/1e6):v>=1e3?format(L"$%.0fK",v/1e3):format(L"$%.0f",v);}
+wstring ago(Tick seconds){
+    if(seconds<3600)return L"NOW";
+    const int hours=int((seconds+1800)/3600);
+    if(hours<48)return format(L"%d H AGO",hours);
+    const int halves=int(std::round(hours/12.));
+    return format(halves%2?L"%d½ DAYS AGO":L"%d DAYS AGO",halves/2);
+}
 }
 // A filled line with its own scale, for the last seven days.
-void Wire::chart(const RECT& r,const vector<double>& line,COLORREF color,double grow,double beat)const{
+int Wire::pointAt(POINT p)const{
+    if(plotPoints<2 || !PtInRect(&plot,p))return -1;
+    const int w=plot.right-plot.left-px(4);
+    return std::clamp(int(std::round(double(p.x-plot.left)*(plotPoints-1)/w)),0,plotPoints-1);
+}
+void Wire::chart(const RECT& r,const OddsLine& week,COLORREF color,double grow,double beat){
+    const auto& line=week.price;
     auto [lo,hi]=std::minmax_element(line.begin(),line.end());
     double low=std::max(0.,std::floor((*lo-.01)*20)/20),high=std::min(1.,std::ceil((*hi+.01)*20)/20);
     const int side=px(34),w=r.right-r.left-side,h=r.bottom-r.top,n=int(line.size());
@@ -786,6 +794,7 @@ void Wire::chart(const RECT& r,const vector<double>& line,COLORREF color,double 
         fill({r.left,y,r.left+w,y+1},RGB(28,30,33));
         text(small,format(L"%.0f%%",100*(high-(high-low)*i/2)),r.left+w,std::clamp<int>(y-px(7),r.top-px(2),r.bottom-px(12)),side,px(14),faint,DT_RIGHT);
     }
+    plot={r.left,r.top,r.left+w,r.bottom};plotPoints=n;
     for(int i=1;i<7;++i)fill({r.left+w*i/7,r.top,r.left+w*i/7+1,r.bottom},RGB(18,20,22));
     vector<Gdiplus::PointF> at;
     for(int i=0;i<n;++i)at.push_back({float(r.left+double(w-px(4))*i/(n-1)),float(r.top+(h-1)*(high-line[i])/(high-low))});
@@ -807,6 +816,50 @@ void Wire::chart(const RECT& r,const vector<double>& line,COLORREF color,double 
     Gdiplus::Pen ring(Gdiplus::Color(BYTE(150*(1-beat)),R,G,B),float(px(1)));
     if(beat>0)g.DrawEllipse(&ring,at.back().X-wave,at.back().Y-wave,2*wave,2*wave);
     g.FillEllipse(&halo,at.back().X-a,at.back().Y-a,2*a,2*a);g.FillEllipse(&dot,at.back().X-b,at.back().Y-b,2*b,2*b);
+    if(grow<1)return;
+    // The highest and lowest of the week, named where they happened.
+    const auto ends=std::minmax_element(line.begin(),line.end());
+    if(*ends.second>*ends.first && w>=px(150) && h>=px(60)){
+        auto mark=[&](const wchar_t* name,int i,bool above,const RECT* avoid){
+            const int x=int(at[i].X),y=int(at[i].Y),dot=px(3);
+            const wstring label=name+percent(line[i]);
+            SIZE size{};SelectObject(page,small);GetTextExtentPoint32W(page,label.c_str(),int(label.size()),&size);
+            const int wide=size.cx+px(2),tall=px(13);
+            int left=std::clamp<int>(x-wide/2,r.left,r.left+w-wide),top=y-tall-px(4);
+            if(!above){
+                top=y+px(4);
+                // No room underneath: beside the point instead.
+                if(top+tall>r.bottom){top=y-tall/2;left=x+px(8)+wide>r.left+w?x-px(8)-wide:x+px(8);}
+            }
+            RECT box{left,top,left+wide,top+tall},both{};
+            Gdiplus::Pen edge(Gdiplus::Color(236,238,240),float(px(1)));
+            Gdiplus::SolidBrush hole(Gdiplus::Color(11,12,14));
+            g.FillEllipse(&hole,at[i].X-dot,at[i].Y-dot,float(2*dot),float(2*dot));
+            g.DrawEllipse(&edge,at[i].X-dot,at[i].Y-dot,float(2*dot),float(2*dot));
+            g.Flush();
+            if(!avoid || !IntersectRect(&both,&box,avoid))text(small,label,left,top,wide,tall,bright,DT_CENTER);
+            return box;
+        };
+        const RECT high=mark(L"HIGH ",int(ends.second-line.begin()),true,nullptr);
+        mark(L"LOW ",int(ends.first-line.begin()),false,&high);
+    }
+    // And whichever moment the pointer is on.
+    const int over=pointAt(cursor);
+    if(over<0 || week.when.size()!=line.size())return;
+    const int x=int(at[over].X),y=int(at[over].Y);
+    fill({x,r.top,x+px(1),r.bottom},quiet);
+    Gdiplus::SolidBrush mid(Gdiplus::Color(236,238,240));
+    g.FillEllipse(&mid,at[over].X-b,at[over].Y-b,2*b,2*b);
+    g.DrawEllipse(&pen,at[over].X-b,at[over].Y-b,2*b,2*b);
+    g.Flush();
+    const int wide=px(96),tall=px(34);
+    const int left=x+px(10)+wide>r.left+w?x-px(10)-wide:x+px(10);
+    const int top=std::clamp<int>(y+px(8),r.top,std::max<int>(r.top,r.bottom-tall));
+    fill({left,top,left+wide,top+tall},faint);
+    fill({left+px(1),top+px(1),left+wide-px(1),top+tall-px(1)},RGB(22,23,26));
+    const auto utc=utcSeconds();
+    text(strong,percent(line[over]),left+px(7),top+px(3),wide-px(10),px(15),bright);
+    text(small,ago(utc>week.when[over]?utc-week.when[over]:0),left+px(7),top+px(18),wide-px(10),px(13),quiet);
 }
 // The featured question changes every ten seconds. The turn and the bar that
 // counts it down read this one clock, so neither runs ahead of the other.
@@ -820,7 +873,7 @@ static Tick clockMillis(){
 void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Config& c){
     const auto& best=o.best();
     const int x=r.left+px(12),w=r.right-r.left-px(24);
-    const double trend=o.line.size()>2?best.chance-o.line.front():best.week;
+    const double trend=o.line.price.size()>2?best.chance-o.line.price.front():best.week;
     const COLORREF color=std::abs(trend)<.005?amber:trend>0?green:red;
     fill(r,RGB(11,12,14));
     const int number=px(132);
@@ -834,10 +887,12 @@ void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Confi
     const int left=several?w*54/100:w;
     const auto now=GetTickCount64();
     const double grow=c.animate?std::min(1.,double(now-featureSince)/900):1,eased=1-(1-grow)*(1-grow);
-    if(o.line.size()>2){
-        auto line=o.line;line.push_back(best.chance);
+    if(o.line.price.size()>2){
+        auto line=o.line;line.price.push_back(best.chance);line.when.push_back(utcSeconds());
         chart({x,top,x+left,foot-px(14)},line,color,eased,c.animate && grow>=1?double(now%1600)/1600:0);
-        text(small,L"7 DAYS AGO",x,foot-px(13),px(80),px(12),faint);
+        // A new question has less than a week behind it.
+        const auto utc=utcSeconds(),first=o.line.when.empty()?utc:o.line.when.front();
+        text(small,utc-first>=13*86400/2 || utc<=first?wstring(L"7 DAYS AGO"):ago(utc-first),x,foot-px(13),px(90),px(12),faint);
         text(small,L"NOW",x+left-px(80),foot-px(13),px(46),px(12),faint,DT_RIGHT);
     }
     else text(mono,lineTask.valid() || !lineDue?L"LOADING THE CHART…":L"NO CHART FOR THIS ONE",x,top,left,foot-top,faint,DT_CENTER);
@@ -882,7 +937,7 @@ void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Confi
     const Tick clock=clockMillis();
     const Tick spent=clock/featureTurn==featureSlot?clock%featureTurn:featureTurn;
     const int turn=int(spent*(r.right-r.left)/featureTurn);
-    fill({r.left,r.bottom-px(2),r.left+turn,r.bottom},amber);
+    if(!PtInRect(&r,cursor))fill({r.left,r.bottom-px(2),r.left+turn,r.bottom},amber);
 }
 bool Wire::turned() const{
     return view==NewsView && !IsRectEmpty(&featureRect) && featureAt>=0 && clockMillis()/featureTurn!=featureSlot;
@@ -935,6 +990,12 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         int show=lively[at];
         if(!market.empty() && marketUntil>utc)for(size_t i=0;i<list.size();++i)if(odds[list[i]].link==market){show=list[i];at=-1;}
         RECT card{r.left+px(4),r.top,r.right-px(4),r.top+std::clamp<int>((r.bottom-r.top)*58/100,px(182),px(320))};
+        // It holds still under the pointer.
+        if(PtInRect(&card,cursor))for(int i:list)if(odds[i].link==featureLink){
+            show=i;
+            const auto in=std::find(lively.begin(),lively.end(),i);
+            at=in==lively.end()?-1:int(in-lively.begin());
+        }
         if(featureLink!=odds[show].link){featureLink=odds[show].link;featureSince=GetTickCount64();}
         featureRect=card;featureAt=at;featureCount=count;
         oddsCard(card,odds[show],at,count,c);
@@ -958,8 +1019,8 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         if(flash)fill({box.left,box.top,box.left+px(3),box.bottom},o.direction>0?green:red);
         text(prose,best.name.empty()?o.question:o.question+L"  "+best.name,x,y,right-x-px(10),row,over||flash?bright:normal);
         int at=right;
-        const double trend=o.line.size()>2?best.chance-o.line.front():0;
-        if(o.line.size()>2)spark({at,y+px(4),at+line,y+row-px(4)},o.line,std::abs(trend)<.005?quiet:trend>0?green:red,false);
+        const double trend=o.line.price.size()>2?best.chance-o.line.price.front():0;
+        if(o.line.price.size()>2)spark({at,y+px(4),at+line,y+row-px(4)},o.line.price,std::abs(trend)<.005?quiet:trend>0?green:red,false);
         at+=line+px(12);
         if(bar){
             fill({at,y+px(10),at+bar,y+px(15)},RGB(34,36,40));
@@ -1024,20 +1085,31 @@ void Wire::searchPane(const RECT& all,const Config& c){
     const auto country=searchCountry.empty()?trendCountry(c):searchCountry;
     auto r=frame(Searches,all,L"Trending searches",L"GOOGLE TRENDS",bright);
     const int x=r.left+px(9),w=r.right-r.left-px(18),row=px(18);
-    // Home, the United States and Israel, each a click away.
-    vector<wstring> countries{trendCountry(c)};
-    for(const wchar_t* code:{L"US",L"IL"})if(countries.front()!=code)countries.push_back(code);
+    // Home and the United States, then whatever was added with the plus.
+    vector<wstring> places{trendCountry(c)};
+    auto offer=[&](const wstring& code){if(std::find(places.begin(),places.end(),code)==places.end())places.push_back(code);};
+    offer(L"US");
+    const size_t fixed=places.size();
+    for(const auto& code:c.trendPlaces)offer(code);
     int at=x;
-    for(const auto& code:countries){
-        const RECT tab{at,r.top,at+px(34),r.top+row};
-        const bool on=code==country;
-        if(on)fill(tab,bright);
-        else if(PtInRect(&tab,cursor))fill(tab,RGB(34,36,40));
-        text(on?strong:mono,code,tab.left,tab.top,px(34),row,on?ground:normal,DT_CENTER);
-        actions.push_back([this,code]{searchCountry=code;searchDue=0;scrolls[Searches]=0;});
-        hits.push_back({tab,Act,int(actions.size())-1});
-        at+=px(38);
-    }
+    auto tab=[&](const wstring& words,bool on,std::function<void()> act){
+        const int wide=words.size()>2?px(52):px(34);
+        if(at+wide>x+w)return;
+        const RECT box{at,r.top,at+wide,r.top+row};
+        if(on)fill(box,bright);
+        else if(PtInRect(&box,cursor))fill(box,RGB(34,36,40));
+        text(on?strong:mono,words,box.left,box.top,wide,row,on?ground:normal,DT_CENTER);
+        actions.push_back(std::move(act));
+        hits.push_back({box,Act,int(actions.size())-1});
+        at+=wide+px(4);
+    };
+    for(const auto& code:places)tab(code,code==country,[this,code]{searchCountry=code;searchDue=0;scrolls[Searches]=0;});
+    tab(L"+",false,[this]{ask=AddSearchPlace;});
+    // The minus takes away the added place being shown.
+    if(std::find(places.begin()+std::ptrdiff_t(fixed),places.end(),country)!=places.end())tab(L"−",false,[this,country]{
+        searchCountry.clear();searchDue=0;scrolls[Searches]=0;
+        change=[country](Config& next){auto& list=next.trendPlaces;list.erase(std::remove(list.begin(),list.end(),country),list.end());};
+    });
     r.top+=row+px(3);
     vector<const WireSearch*> list;
     if(searchesFor==country)for(const auto& s:searches)if(onPlace(s.term+L" "+s.headline))list.push_back(&s);
@@ -1193,10 +1265,10 @@ void Wire::header(const RECT& r,const Config& c){
 void Wire::buildTape(HDC like){
     static const std::map<wstring,std::pair<const wchar_t*,int>> known{
         {L"^GSPC",{L"S&P 500",2}},{L"^DJI",{L"DOW",0}},{L"^IXIC",{L"NASDAQ",0}},{L"^VIX",{L"VIX",2}},{L"^TNX",{L"US 10Y %",2}},
-        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},{L"ILS=X",{L"USD/ILS",3}},{L"TA35.TA",{L"TEL AVIV 35",0}},
+        {L"CL=F",{L"WTI CRUDE",2}},{L"BZ=F",{L"BRENT",2}},{L"NG=F",{L"NAT GAS",2}},{L"GC=F",{L"GOLD",0}},{L"DX-Y.NYB",{L"US DOLLAR",2}},
         {L"LMT",{L"LOCKHEED",2}},{L"RTX",{L"RTX",2}},{L"NOC",{L"NORTHROP",2}},{L"GD",{L"GEN DYNAMICS",2}},
         {L"BTC",{L"BITCOIN",0}},{L"ETH",{L"ETHEREUM",0}},{L"SOL",{L"SOLANA",2}}};
-    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"ILS=X",L"TA35.TA",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
+    static const wchar_t* order[]{L"^GSPC",L"^DJI",L"^IXIC",L"^VIX",L"^TNX",L"CL=F",L"BZ=F",L"NG=F",L"GC=F",L"DX-Y.NYB",L"BTC",L"ETH",L"SOL",L"LMT",L"RTX",L"NOC",L"GD"};
     const double at=tapeStrip.at;
     const int h=tape.bottom-tape.top,cell=px(236);
     vector<const WireQuote*> list;
@@ -1379,7 +1451,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     auto trends=[&](const RECT& r){searchPane(r,c);};
     auto now=[&](const RECT& r){nowPane(r);};
     const int wide=MulDiv(w,96,scale);
-    featureRect={};
+    featureRect={};plot={};plotPoints=0;
     if(view==GlobeView)globeView({0,y0,w,y1},c);
     else if(view==WatchView)watchView({0,y0,w,y1},c);
     else if(view==AnalysisView)analysisView({0,y0,w,y1},c);
@@ -1450,11 +1522,13 @@ void Wire::present(HDC to,const RECT& area,bool moves){
     slide(crawlStrip,crawl,62);
 }
 bool Wire::point(POINT p){
+    const int before=pointAt(cursor);
     cursor=p;
+    const bool read=pointAt(cursor)!=before; // Another moment on the chart.
     int next=-1;
     for(size_t i=0;i<hits.size();++i)if(PtInRect(&hits[i].box,p)){next=int(i);break;}
     if(PtInRect(&crawl,p) && crawlStrip.width)next=int(hits.size());
-    if(next==hovered)return false;
+    if(next==hovered)return read;
     hovered=next;
     if(next>=0 && next<int(hits.size()) && hits[next].kind==Story && hits[next].value<int(items.size()))
         reading=items[hits[next].value].story.link;

@@ -22,9 +22,10 @@ constexpr COLORREF canvas=RGB(0,0,0),rail=RGB(0,0,0),ink=RGB(239,238,240),
 constexpr int modeActions=4; // Quick controls above the preset divider.
 enum { ReportLinkItem=700,MenuItem=1000,PanelButton=1,FileButton,ModeButton,Minimize,Maximize,Close,WidgetButton,SaverButton,SettingsButton,
        MapPage,ReadingsPage,ScrollThumb,WatchPage,AnalysisPage,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,JammingButton,InfoEdge,InfoBottom,InfoCorner,LogEdge,LogBottom,LogCorner,RailEdge,AllButton,WorldButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
-       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyIsrael,SkyClose,SkyDate,ChipEnd=699 };
+       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyClose,SkyDate,ChipCountries,ChipEnd=699};
 static_assert(SwitchButton+ReadingEnd<=ChipFirst && WorldButton<GroupButton);
 constexpr int OpenPlace=200; // Menu commands for the saved places.
+constexpr int OpenCountry=400; // Zero is the United States, then the added ones.
 constexpr int WireRow=3000; // Feeds in the rail of the News page.
 constexpr UINT openPlaceMessage=WM_APP+40;
 constexpr UINT_PTR CityTimer=10,ReplayTimer=11;
@@ -569,7 +570,7 @@ int MapWindow::hit(POINT p) const {
             if(PtInRect(&track,p))return Density;
             if(PtInRect(&homeButton,p))return ReturnHome;
         }
-        for(const auto& chip:chips)if(PtInRect(&chip.box,p))return chip.id==ViewLocal && p.x>=chip.box.right-px(26)?int(ChipPlaces):chip.id;
+        for(const auto& chip:chips)if(PtInRect(&chip.box,p))return p.x<chip.box.right-px(26)?chip.id:chip.id==ViewLocal?int(ChipPlaces):chip.id==ViewNational?int(ChipCountries):chip.id;
 #ifndef __APPLE__
         if(p.x>=width-px(46))return Close;
         if(p.x>=width-px(92))return Maximize;
@@ -588,7 +589,7 @@ int MapWindow::hit(POINT p) const {
     if(auto bar=satelliteBar();!openMenu && PtInRect(&bar,p)){
         const int x=p.x-bar.left,w=bar.right-bar.left;
         // The date between the arrows does nothing when clicked.
-        return x<px(40)?SkyEarlier:x>=w-px(34)?SkyClose:x>=w-px(106)?SkyIsrael:x>=w-px(172)?SkyHome:x>=w-px(212)?SkyLater:int(SkyDate);
+        return x<px(40)?SkyEarlier:x>=w-px(34)?SkyClose:x>=w-px(106)?SkyHome:x>=w-px(146)?SkyLater:int(SkyDate);
     }
     if(auto box=toolBox();!openMenu && PtInRect(&box,p)){
         auto button=toolButton();
@@ -687,10 +688,9 @@ void MapWindow::act(int id){
         manual.skyBack=back;
         InvalidateRect(window,nullptr,FALSE);PostMessageW(host,mapEvent,RedrawMap,0);return;
     }
-    if(id==SkyHome || id==SkyIsrael){
+    if(id==SkyHome){
         pan={};pointer={-1,-1};
-        if(id==SkyHome)fly(prefs->place,150);
-        else fly({L"Israel",31.4,35.0},170);
+        fly(prefs->place,150);
         InvalidateRect(window,nullptr,FALSE);return;
     }
     if(id==ChipLock){edit([](Config& c){c.panelsLocked=!c.panelsLocked;},true);return;}
@@ -713,6 +713,7 @@ void MapWindow::act(int id){
         return;
     }
     if(id==ChipPlaces || (id==ViewLocal && showing(ViewLocal))){popup(ChipPlaces);return;}
+    if(id==ChipCountries || (id==ViewNational && showing(ViewNational))){popup(ChipCountries);return;}
     if(id>=ViewLocal && id<=ViewWorld){if(!readings)openView(id);return;}
     if(id==ChipAdd){
         if(readings)chipCommand(SaveLayout);
@@ -844,6 +845,12 @@ void MapWindow::popup(int id){
         }
         add(SaveView,L"Save this view…");
         add(FindCity,L"Add a city…");
+    }else if(id==ChipCountries){
+        add(OpenCountry,L"United States",L"",prefs->country.empty());
+        for(size_t i=0;i<prefs->countries.size();++i)
+            add(OpenCountry+1+int(i),prefs->countries[i].c_str(),L"",prefs->countries[i]==prefs->country);
+        add(AddCountry,L"Add a country…");
+        if(!prefs->country.empty())add(RemoveCountry,(L"Remove "+prefs->country).c_str());
     }else if(id==PanelMenu){
         auto t=board?board->tile(panelKey):nullptr;
         if(!t){openMenu=0;return;}
@@ -876,13 +883,13 @@ void MapWindow::popup(int id){
     }
     int left=id==ModeButton?mode.left:id==ViewButton?view.left:file.left;
     if(isChip(id))for(const auto& chip:chips)
-        if(chip.id==(readings?ChipFirst+menuChip:int(ViewLocal)))left=chip.box.left;
+        if(chip.id==(readings?ChipFirst+menuChip:int(id==ChipCountries?ViewNational:ViewLocal)))left=chip.box.left;
     int y=top-px(5);
     if(id==PanelMenu){
         left=std::min<int>(menuAt.x,width-px(220));
         y=std::min<int>(menuAt.y,height-px(20)-int(items.size())*px(29));
     }
-    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
+    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces || id==ChipCountries?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
     InvalidateRect(window,nullptr,FALSE);
 }
 void MapWindow::dismiss(){
@@ -892,12 +899,19 @@ void MapWindow::dismiss(){
 }
 // How many entries come before the line in the open menu, if it has one.
 int MapWindow::divider() const{
-    return openMenu==ModeButton?modeActions:openMenu==ChipPlaces?int(prefs->places.size()):0;
+    return openMenu==ModeButton?modeActions:openMenu==ChipPlaces?int(prefs->places.size()):
+           openMenu==ChipCountries?1+int(prefs->countries.size()):0;
 }
 void MapWindow::choose(int index){
     if(index<0 || index>=int(items.size()))return;
     int cmd=items[index].command;
     dismiss();
+    if(cmd>=OpenCountry){
+        const size_t i=size_t(cmd-OpenCountry);
+        if(!i)pickCountry(L"United States");
+        else if(i<=prefs->countries.size())pickCountry(prefs->countries[i-1]);
+        return;
+    }
     if(cmd>=OpenPlace){openPlace(size_t(cmd-OpenPlace));return;}
     if(cmd>=LocalActions && cmd<100){chipCommand(cmd);return;}
     if(cmd==ResetPanels){
@@ -947,7 +961,7 @@ void MapWindow::drawMenu(HDC dc){
         RECT item{r.left+px(5),y,r.right-px(5),y+px(28)};
         if(choice==i)pill(dc,item,px(6),RGB(50,50,50));
         if(e.checked)label(dc,icons,L"\ue73e",{r.left+px(10),y,r.left+px(29),item.bottom},ink,DT_CENTER);
-        item.left+=px(openMenu==ModeButton || openMenu==ViewButton || openMenu==ChipPlaces?28:10);item.right-=px(10);
+        item.left+=px(openMenu==ModeButton || openMenu==ViewButton || openMenu==ChipPlaces || openMenu==ChipCountries?28:10);item.right-=px(10);
         label(dc,normal,e.shortcut.c_str(),item,muted,DT_RIGHT);
         if(!e.shortcut.empty())item.right-=px(60);
         label(dc,normal,e.title.c_str(),item,ink);
@@ -1452,7 +1466,9 @@ void MapWindow::Pan::begin(const SaverImage& image){
     const auto& p=image.picks;
     const auto& plot=p.plot;
     w=plot.right-plot.left;h=plot.bottom-plot.top;
-    if(w<4 || h<4 || image.pixels.empty())return;
+    // The preview bends the picture around a globe. The flat world map is not
+    // one, so it stays as it is until the worker has drawn the next view.
+    if(w<4 || h<4 || image.pixels.empty() || p.miles>WorldMap::widest)return;
     origin={L"Map",p.lat,p.lon};
     streets=p.streets;contours=p.contours;shore=p.shore;
     milesPerPixel=2*p.miles/h;
@@ -1584,7 +1600,10 @@ void MapWindow::zoomMap(){
         pan.shown=0;pan.begin(map.image);
         pan.destination=location.valid()?location:prefs->place;
     }
-    if(pan.center.empty())return;
+    if(pan.center.empty()){ // No preview to stretch. Still ask for the picture.
+        if(!redrawSoon){redrawSoon=true;SetTimer(window,2,22,nullptr);}
+        return;
+    }
     pan.goal=manual.miles;
     pan.anchored=false;pan.aim=pan.destination;
     if(!pan.zooming){pan.zooming=true;pan.tick=GetTickCount64();SetTimer(window,ZoomTimer,10,nullptr);}
@@ -1597,12 +1616,28 @@ void MapWindow::zoomAt(POINT pt,double steps){
     // The place under the pointer, read from what is on screen now.
     const bool moving=!pan.center.empty() && pan.destination.valid();
     const Place from=moving?pan.destination:location.valid()?location:prefs->place;
-    const double radius=moving && pan.shown>0?pan.shown:map.image.picks.miles;
+    const auto& picks=map.image.picks;
+    // Until the worker catches up with a jump, the picture is of somewhere
+    // else. Measure from the camera that was asked for, not from the picture.
+    const bool stale=!moving && (picks.lat!=from.lat || picks.lon!=from.lon);
+    const double radius=moving && pan.shown>0?pan.shown:stale?manual.miles:picks.miles;
+    const double limit=ManualMap::limit(r.right-r.left,r.bottom-r.top);
+    if(worldView()){
+        // Nothing is further out than the world. Scrolling in leaves it, for
+        // the place under the pointer on the flat map.
+        if(steps<=0 || picks.miles<=WorldMap::widest)return;
+        const double miles=2*picks.miles/high;
+        const double lon=WorldMap::lon+(pt.x-(plot.left+plot.right)*.5)*miles/(WorldMap::degree*WorldMap::squeeze);
+        const double lat=WorldMap::lat+((plot.top+plot.bottom)*.5-pt.y)*miles/WorldMap::degree;
+        Place target{L"Map",std::clamp(lat,-80.,80.),std::remainder(lon,360.)};
+        fly(target,limit);
+        return;
+    }
     const double east=(pt.x-(plot.left+plot.right)*.5)*2/high,north=((plot.top+plot.bottom)*.5-pt.y)*2/high;
     const Place anchor=moving && pan.anchored && std::abs(east-pan.anchorEast)<1e-9 && std::abs(north-pan.anchorNorth)<1e-9
         ?pan.anchor:offsetPlace(from,east*radius,north*radius);
     const double before=manual.miles;
-    manual.zoom(steps,ManualMap::limit(r.right-r.left,r.bottom-r.top));
+    manual.zoom(steps,limit);
     if(manual.miles==before)return;
     zoomMap();
     if(pan.center.empty() || radius<=0)return;
@@ -2455,6 +2490,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             const int asked=std::exchange(wire->ask,int(Wire::Nothing));
             if(asked==Wire::DrawArea)startDrawing(true);
             if(asked==Wire::CloseGlobe)act(MapPage);
+            if(asked==Wire::AddSearchPlace)beginNaming(NewTrend,{},L"Country or US state, then press Enter");
             if(!address.empty())openReport(window,address);
             return 0;
         }

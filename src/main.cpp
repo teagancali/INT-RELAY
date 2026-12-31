@@ -791,6 +791,7 @@ struct App {
         if(completed)update();
     }
     bool openMap(){
+        lookAgain();
         endSaver();
         bool opening=!monitor.window;
         if(!monitor.open(host,config,workArea))return false;
@@ -954,19 +955,28 @@ struct App {
         SendDlgItemMessageW(packetWindow,101,EM_SETSEL,0,0);
         pollPackets();
     }
-    // Look once after launch and then daily. The offer waits until the window
-    // is in front of someone, and each version is offered only once.
-    std::future<wstring> updateTask;
-    Tick updateCheck=GetTickCount64()+8000;
+    // Look after launch, when the window is opened again, and daily. Closing
+    // the window leaves the program running, so launch alone is not enough.
+    // Wall clock time, so a computer's sleep counts towards the day. The offer
+    // waits until the window is in front of someone, and each version is
+    // offered only once.
+    std::future<std::optional<wstring>> updateTask;
+    Tick updateCheck=utcSeconds()+8,updateAnswered=0;
+    void lookAgain(){
+        const auto now=utcSeconds();
+        if(updateAnswered && now>=updateAnswered+15*60)updateCheck=std::min(updateCheck,now);
+    }
     void pollUpdate(){
-        const auto now=GetTickCount64();
+        const auto now=utcSeconds();
         if(ready(updateTask)){
-            settings.newVersion=updateTask.get();
-            if(settings.window && !settings.newVersion.empty() &&
-               (settings.tab==Settings::GeneralPage || settings.tab==Settings::AboutPage))settings.build();
+            if(const auto found=updateTask.get()){
+                updateAnswered=now;settings.newVersion=*found;
+                if(settings.window && !settings.newVersion.empty() &&
+                   (settings.tab==Settings::GeneralPage || settings.tab==Settings::AboutPage))settings.build();
+            }else updateCheck=now+5*60; // GitHub was out of reach. Soon again.
         }
         if(config.checkUpdates && now>=updateCheck && !updateTask.valid()){
-            updateCheck=now+24*3600*1000;
+            updateCheck=now+24*3600;
             updateTask=std::async(std::launch::async,update::newer);
         }
         const auto front=GetForegroundWindow();
@@ -1016,7 +1026,9 @@ struct App {
         credits+=config.tr(L"Weather by Open-Meteo.com");
         credits+=L"  ·  CC BY 4.0\n";
         credits+=L"Power plants · WRI et al. 2021 · reduced Global Power Plant Database · CC BY 4.0\n";
-        credits+=L"Israeli postcodes · data.gov.il company registry\n";
+        // Only someone who set a home base there meets these.
+        if(const auto& region=config.place.region;region.size()>=4 && region.compare(region.size()-4,4,L", IL")==0)
+            credits+=L"Israeli postcodes · data.gov.il company registry\n";
         credits+=config.tr(L"City data by GeoNames");
         credits+=L"  ·  geonames.org  ·  selected, ranked and tiled\n";
         credits+=L"CC BY 4.0  ·  creativecommons.org/licenses/by/4.0/\n";

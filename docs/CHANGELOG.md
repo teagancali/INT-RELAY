@@ -4,6 +4,35 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.8.7 (2026-12-30)
+
+**New**
+
+- Newswire: point at the big prediction odds chart to read the chance at that moment and how long ago it was. The card holds still while you do
+- Newswire: the odds chart names the week's high and low
+
+**Fixed**
+
+- Newswire: the odds chart of a question less than a week old no longer says it starts 7 days ago
+- Map: in World view, scrolling out no longer jumps inwards, and scrolling in goes to the place under the pointer
+- Map: the zoom preview no longer bends the flat world map into a globe
+- Map: the animation between Local, National and World uses more of the processor's cores
+- Updates: opening the window of an app that was already running now looks for a new version, and a check that could not reach GitHub is tried again in five minutes instead of a day
+
+## 0.8.6 (2026-12-30)
+
+**New**
+
+- Newswire: a plus on Trending searches adds a country or US state
+- Map: the National button has a menu. Add other countries by name and it zooms to the one you pick; the United States is the default
+
+**Fixed**
+
+- Map: GPS jamming no longer draws green boxes where GPS is working; only interference is shaded
+- Israel is no longer a preset anywhere: the satellite bar and Trending searches buttons, five Israeli news feeds, the shekel and Tel Aviv 35 tickers, the Watch city and the risk panel label
+- Local news: added Dallas outlets (FOX 4, WFAA, NBC 5, CBS News Texas, Dallas Express)
+- Dashboard: Local news no longer disappears when your home base has no local feed; it searches for your town instead
+
 ## 0.8.5 (2026-12-30)
 
 **Fixed**

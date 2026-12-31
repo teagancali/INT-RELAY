@@ -17,7 +17,7 @@ void MapWindow::layoutChips(){
     auto add=[&](int id,const wstring& title,const wchar_t* glyph=nullptr,bool active=false,bool changed=false){
         SIZE size{};
         GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
-        int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph || id==ViewLocal?38:22);
+        int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph || id==ViewLocal || id==ViewNational?38:22);
         if(id==ChipAI)w+=px(32); // Its switch.
         if(x+w>end)return false;
         next.push_back({id,{x,px(5),x+w,top-px(5)},title,glyph,active,changed});
@@ -159,7 +159,8 @@ void MapWindow::drawChips(HDC dc){
     int right=0;
     for(const auto& chip:chips){
         bool hot=hover==chip.id || (openMenu==ChipMenu && chip.id==(readings?ChipFirst+menuChip:int(ViewLocal))) ||
-            (chip.id==ViewLocal && (hover==ChipPlaces || openMenu==ChipPlaces));
+            (chip.id==ViewLocal && (hover==ChipPlaces || openMenu==ChipPlaces)) ||
+            (chip.id==ViewNational && (hover==ChipCountries || openMenu==ChipCountries));
         if(chip.active || hot)pill(dc,chip.box,px(7),pressed==chip.id?selected:chip.active?RGB(56,53,57):over);
         RECT r=chip.box;
         auto color=chip.active || hot?ink:muted;
@@ -171,7 +172,7 @@ void MapWindow::drawChips(HDC dc){
             label(dc,normal,chip.title.c_str(),r,color);
         }else{
             InflateRect(&r,-px(8),0);
-            if(chip.id==ViewLocal){
+            if(chip.id==ViewLocal || chip.id==ViewNational){
                 label(dc,icons,L"\ue70d",{chip.box.right-px(24),chip.box.top,chip.box.right-px(4),chip.box.bottom},color,DT_CENTER);
                 r.right-=px(16);
             }
@@ -208,13 +209,12 @@ void MapWindow::drawSatellite(HDC dc){
     const auto wanted=pictureDay(utcSeconds(),manual.skyBack),shown=map.image.picks.skyDay;
     const bool narrow=bar.right-bar.left<px(480);
     cell(bar.left,bar.left+px(40),L"◀",manual.skyBack<60?ink:muted);
-    cell(bar.left+px(40),bar.right-px(212),
+    cell(bar.left+px(40),bar.right-px(146),
          shown==wanted?(narrow?shown:L"Satellite picture taken "+shown+L" · not live")
          :pictureFailed(wanted)?(narrow?L"No "+wanted:L"No picture of "+wanted+L" yet · will try again")
                       :(narrow?L"Loading "+wanted:L"Loading the picture of "+wanted+L"…"),ink);
-    cell(bar.right-px(212),bar.right-px(172),L"▶",manual.skyBack>0?ink:muted);
-    cell(bar.right-px(172),bar.right-px(106),L"Home",ink);
-    cell(bar.right-px(106),bar.right-px(34),L"Israel",ink);
+    cell(bar.right-px(146),bar.right-px(106),L"▶",manual.skyBack>0?ink:muted);
+    cell(bar.right-px(106),bar.right-px(34),L"Home",ink);
     cell(bar.right-px(34),bar.right,L"✕",ink);
 }
 void MapWindow::startReplay(bool on){
@@ -394,6 +394,21 @@ void MapWindow::endNaming(bool accept){
         return;
     }
     if(!accept || name.empty())return;
+    if(what==NewCountry){pickCountry(name);layoutChips();return;}
+    if(what==NewTrend){
+        const auto code=trendCode(name);
+        if(code.empty())notice=L"No country or US state called "+name;
+        else if(prefs->trendPlaces.size()>=8)notice=L"Remove a place first. 8 is the most.";
+        else{
+            if(wire){wire->searchCountry=code;wire->searchDue=0;}
+            edit([code](Config& c){
+                if(std::find(c.trendPlaces.begin(),c.trendPlaces.end(),code)==c.trendPlaces.end())c.trendPlaces.push_back(code);
+            },true);
+        }
+        layoutChips();
+        if(news)drawWire();
+        return;
+    }
     const size_t index=size_t(std::max(0,menuChip));
     switch(what){
     case NewLayout:
@@ -527,6 +542,8 @@ void MapWindow::chipCommand(int command){
         break;
     case SaveView:beginNaming(NewView,(location.valid()?location:prefs->place).name,L"Name this view, then press Enter");return;
     case FindCity:beginNaming(NewCity,{},L"City name, then press Enter");return;
+    case AddCountry:beginNaming(NewCountry,{},L"Country name, then press Enter");return;
+    case RemoveCountry:pickCountry(prefs->country,true);return;
     case UpdatePlace:{
         SavedPlace item{location.valid()?location:prefs->place,manual.miles};
         edit([item,index](Config& c){
