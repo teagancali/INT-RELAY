@@ -1815,6 +1815,36 @@ static int testZoomAnchor(){
     }
     return 0;
 }
+struct hud::MapWindowProbe {
+    static void wheel(MapWindow& w,const Config& c,POINT p,double steps){
+        w.prefs=&c;w.area={0,0,800,500};
+        w.zoomAt(p,steps);
+    }
+    static Place at(const MapWindow& w){return w.location;}
+    static bool previewing(const MapWindow& w){return !w.pan.center.empty();}
+};
+// The wheel over the flat world map: out stays put, in goes where it points.
+static int testWorldWheel(){
+    Config c;c.animate=false;
+    MapWindow w;
+    auto& image=w.map.image;
+    image.width=800;image.height=500;image.pixels.assign(800*500,0);
+    image.picks.plot={0,0,800,500};image.picks.miles=4000;
+    image.picks.lat=WorldMap::lat;image.picks.lon=WorldMap::lon;
+    w.manual.miles=4000;
+    MapWindowProbe::wheel(w,c,{400,250},-1);
+    CHECK(w.manual.miles==4000 && !MapWindowProbe::at(w).valid());
+    MapWindowProbe::wheel(w,c,{600,200},1);
+    const auto to=MapWindowProbe::at(w);
+    CHECK(w.manual.miles<=WorldMap::widest && to.valid() && !MapWindowProbe::previewing(w));
+    CHECK(to.lat>WorldMap::lat && to.lon>30 && to.lon<90); // Up and to the right.
+    // Before the new picture arrives, more scrolling keeps the same place.
+    const double miles=w.manual.miles;
+    MapWindowProbe::wheel(w,c,{400,250},1);
+    CHECK(w.manual.miles<miles && !MapWindowProbe::previewing(w));
+    CHECK(std::abs(MapWindowProbe::at(w).lat-to.lat)<.01 && std::abs(MapWindowProbe::at(w).lon-to.lon)<.01);
+    return 0;
+}
 // A narrow Newswire keeps the home clock in preference to UTC.
 static int testClocks(){
     const auto width=[](const WireClock& c){return int(c.city.size()+c.time.size())*10;};
@@ -4975,6 +5005,7 @@ int main(int argc,char** argv){
     CHECK(testRegionalFeeds()==0);
     CHECK(testMapSearch()==0);
     CHECK(testZoomAnchor()==0);
+    CHECK(testWorldWheel()==0);
     CHECK(testClocks()==0);
     CHECK(testPlaceFocus()==0);
     CHECK(testTrends()==0);
