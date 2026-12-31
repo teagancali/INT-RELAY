@@ -263,7 +263,17 @@ void append(Instrument& v,Load get,const Config& c,int miles,Tick utc,std::set<w
     static std::map<wstring,Cache> caches;
     static std::mutex gate;
     vector<Source> sources(std::begin(outlets),std::end(outlets));
-    for(const auto& f:c.feeds)if(f.on && f.topic==NewsFeed::Local && f.area.valid() && reportUrl(f.url)){
+    auto feeds=c.feeds;
+    // A home base with no local feed or built-in outlet would leave the box
+    // empty, and so hidden. Search for the town. A switched-off feed counts.
+    if(!c.browsingMap && c.place.valid()){
+        auto near=[&](double lat,double lon,double miles){return distanceMiles(c.place.lat,c.place.lon,lat,lon)<=miles;};
+        if(std::none_of(sources.begin(),sources.end(),[&](const Source& s){return near(s.lat,s.lon,s.coverage);}) &&
+           std::none_of(feeds.begin(),feeds.end(),[&](const NewsFeed& f){
+               return f.topic==NewsFeed::Local && f.area.valid() && near(f.area.lat,f.area.lon,60);}))
+            feeds.push_back(cityFeed(c.place));
+    }
+    for(const auto& f:feeds)if(f.on && f.topic==NewsFeed::Local && f.area.valid() && reportUrl(f.url)){
         Source s{f.name,feedHost(f.url),feedPath(f.url),f.area.lat,f.area.lon,60};
         s.region=f.area.region;s.url=f.url;s.home=f.home;s.town=f.area.name;
         sources.push_back(std::move(s));

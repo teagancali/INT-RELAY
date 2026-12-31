@@ -9,6 +9,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 **Fixed**
 
 - Map: GPS jamming no longer draws green boxes where GPS is working; only interference is shaded
+- Dashboard: Local news no longer disappears when your home base has no local feed; it searches for your town instead
 
 ## 0.8.5 (2026-12-30)
 
