@@ -6,7 +6,7 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 ## 0.8.4 (2026-12-30)
 
-**INT RELAY is now INTMON.** Same logo, same program, new name. Copies from 0.6.0 on can still update from inside the app, and settings, layouts, saved places and notes carry over. An updated copy keeps its old file or app name, which you can leave as it is. The project page moved to github.com/teagancali/INTMON.
+**INT RELAY is now INTMON.** Same logo, same program, new name. Settings, layouts, saved places and notes carry over. Download INTMON to move to it; the Update button in INT RELAY cannot install this release. The project page moved to github.com/teagancali/INTMON.
 
 **New**
 

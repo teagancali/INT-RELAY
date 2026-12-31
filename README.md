@@ -29,7 +29,7 @@ INTMON is a free, open source program built for optimal passive situation monito
 
 ## What's new
 
-New in 0.8.4, for Mac and Windows. INT RELAY is now called **INTMON**, and copies from 0.6.0 on can update from inside the app.
+New in 0.8.4, for Mac and Windows. INT RELAY is now called **INTMON**, If you have INT RELAY, download INTMON from the links above; your settings carry over.
 
 | | |
 | --- | --- |

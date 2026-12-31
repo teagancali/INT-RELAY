@@ -7,11 +7,11 @@
 
 **Windows** (10 and 11): download `INTMON-0.8.4.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
-**Already on 0.6.0 or later?** Open Settings and press Update. Your settings and layouts are kept. The two `INT-RELAY` files below are for that button; you do not need to download them.
+**Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
 
 ## What changed
 
-**INT RELAY is now INTMON.** Same logo, same program, new name. Copies from 0.6.0 on can still update from inside the app, and settings, layouts, saved places and notes carry over. An updated copy keeps its old file or app name, which you can leave as it is. The project page moved to github.com/teagancali/INTMON.
+**INT RELAY is now INTMON.** Same logo, same program, new name. Settings, layouts, saved places and notes carry over. Download INTMON to move to it; the Update button in INT RELAY cannot install this release. The project page moved to github.com/teagancali/INTMON.
 
 **New**
 
