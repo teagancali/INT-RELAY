@@ -1,6 +1,15 @@
 // Custom build: Local, National and World views, and the glide between them.
 // Included by map-window.cpp.
-constexpr double nationalLat=39.5,nationalLon=-98.35;
+#include "countries.inc"
+// The country behind the National button. The United States unless picked.
+const Country& chosenCountry(const Config* c){
+    const auto* found=c?findCountry(c->country):nullptr;
+    return found?*found:countries[0];
+}
+double countryMiles(const Country& c,double aspect){
+    if(&c==countries)return std::max(850.,1480/aspect);
+    return std::clamp(c.miles*std::max(1.,1.6/aspect),150.,WorldMap::widest);
+}
 double MapWindow::plotAspect() const{
     const auto r=plotRect();
     return r.bottom>r.top && r.right>r.left?double(r.right-r.left)/(r.bottom-r.top):1.6;
@@ -9,7 +18,11 @@ bool MapWindow::showing(int id) const{
     if(id==ViewWorld)return worldView();
     const auto& here=location.valid()?location:prefs->place;
     const auto scope=mapScope(here.lat,here.lon,manual.miles);
-    if(id==ViewNational)return scope==MapScope::National;
+    if(id==ViewNational){
+        const auto& picked=chosenCountry(prefs);
+        if(&picked==countries)return scope==MapScope::National;
+        return distanceMiles(here.lat,here.lon,picked.lat,picked.lon)<50 && manual.miles<=countryMiles(picked,plotAspect())*1.5;
+    }
     return scope==MapScope::Local && distanceMiles(here.lat,here.lon,prefs->place.lat,prefs->place.lon)<100;
 }
 void MapWindow::spotlight(Metric id){
@@ -21,8 +34,27 @@ void MapWindow::spotlight(Metric id){
 }
 void MapWindow::openView(int id){
     if(id==ViewWorld)fly({L"World",WorldMap::lat,WorldMap::lon},WorldMap::height(plotAspect()));
-    else if(id==ViewNational)fly({L"United States",nationalLat,nationalLon},std::max(850.,1480/plotAspect()));
+    else if(id==ViewNational)flyCountry(chosenCountry(prefs));
     else fly({},ManualMap::homeRadius);
+}
+void MapWindow::flyCountry(const Country& c){
+    fly({c.name,c.lat,c.lon},countryMiles(c,plotAspect()));
+}
+void MapWindow::pickCountry(const wstring& name,bool remove){
+    const auto* found=findCountry(name);
+    if(!found){notice=L"No country called "+name;return;}
+    const wstring picked=found==countries?wstring():wstring(found->name);
+    edit([picked,remove](Config& c){
+        auto& list=c.countries;
+        const auto at=std::find(list.begin(),list.end(),picked);
+        if(remove){
+            if(at!=list.end())list.erase(at);
+            c.country.clear();return;
+        }
+        if(!picked.empty() && at==list.end() && list.size()<20)list.push_back(picked);
+        c.country=picked;
+    },true);
+    flyCountry(remove?countries[0]:*found);
 }
 // An empty place means home.
 void MapWindow::fly(Place target,double miles,Place town){

@@ -59,7 +59,7 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 
 ## New in 0.8.6
 
-Dallas local news, and GPS jamming only shades trouble spots. [Full list](docs/CHANGELOG.md)
+A country menu on the National button, Dallas local news, and GPS jamming only shades trouble spots. [Full list](docs/CHANGELOG.md)
 
 ## New in 0.8.5
 

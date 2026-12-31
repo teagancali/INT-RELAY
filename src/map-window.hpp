@@ -8,11 +8,12 @@
 #include <utility>
 
 namespace hud {
+struct Country;
 constexpr UINT mapEvent=WM_APP+31;
 enum MapAction { RefreshMap, CloseMap, MapSettings, MapWidget, MapSaver, MapQuit, ChangeReading, ChangeMode, RedrawMap, ChangeDensity, ChangeAge, SaveWindow, ToggleGroup, TogglePriority, ToggleSounds, ToggleAll, ToggleAlerts, ToggleTopography, ToggleWaterways, ResetPanels, UndoPanels, EditConfig, RetryFeed, MapAbout, MapTour,
     // Handled inside the window.
     LocalActions=60, SaveLayout=LocalActions, UpdateLayout, RenameLayout, DeleteLayout, SaveView, FindCity, UpdatePlace, RenamePlace, DeletePlace,
-    ToggleLock, ToggleBlack, ToggleTidy, StartReplay, ToggleNight, ToggleNightAuto, ToggleNightRed, ToggleFull, ToggleLog, ToggleInfo, ToggleClocks, ToggleWorldStrip, CompactAll, ExpandAll, TidyPanels, PanelCompact, PanelReset, PanelOff, ToggleMeasure, WatchSignal, ToggleDraw, ToggleNote, ClearDrawings, ToggleSatellite, ShowGlobe, ToggleCircle };
+    ToggleLock, ToggleBlack, ToggleTidy, StartReplay, ToggleNight, ToggleNightAuto, ToggleNightRed, ToggleFull, ToggleLog, ToggleInfo, ToggleClocks, ToggleWorldStrip, CompactAll, ExpandAll, TidyPanels, PanelCompact, PanelReset, PanelOff, ToggleMeasure, WatchSignal, ToggleDraw, ToggleNote, ClearDrawings, ToggleSatellite, ShowGlobe, ToggleCircle, AddCountry, RemoveCountry };
 
 // The tray owns the configuration and feeds. This window owns only its
 // navigation, transient focus and the renderer for the current view.
@@ -119,7 +120,7 @@ private:
     void undoPanels();
     // Custom build: chips in the title bar. Layouts on the Readings page,
     // saved places on the Map page, with a plus for adding another.
-    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName,NewArea,NewNote};
+    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName,NewArea,NewNote,NewCountry};
     struct Chip {int id;RECT box;wstring title;const wchar_t* glyph=nullptr;bool active=false,changed=false;};
     vector<Chip> chips;
     HWND nameBox=nullptr;
@@ -136,6 +137,8 @@ public:
     void editSaver();
 private:
     void openPlace(size_t index);
+    void flyCountry(const Country& country);
+    void pickCountry(const wstring& name,bool remove=false);
     static LRESULT CALLBACK nameControl(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
     void beginNaming(Naming what,const wstring& text,const wchar_t* hint);
     void endNaming(bool accept);

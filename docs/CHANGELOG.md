@@ -6,6 +6,10 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 ## 0.8.6 (2026-12-30)
 
+**New**
+
+- Map: the National button has a menu. Add other countries by name and it zooms to the one you pick; the United States is the default
+
 **Fixed**
 
 - Map: GPS jamming no longer draws green boxes where GPS is working; only interference is shaded

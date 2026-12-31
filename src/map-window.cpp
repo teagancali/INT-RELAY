@@ -22,9 +22,10 @@ constexpr COLORREF canvas=RGB(0,0,0),rail=RGB(0,0,0),ink=RGB(239,238,240),
 constexpr int modeActions=4; // Quick controls above the preset divider.
 enum { ReportLinkItem=700,MenuItem=1000,PanelButton=1,FileButton,ModeButton,Minimize,Maximize,Close,WidgetButton,SaverButton,SettingsButton,
        MapPage,ReadingsPage,ScrollThumb,WatchPage,AnalysisPage,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,JammingButton,InfoEdge,InfoBottom,InfoCorner,LogEdge,LogBottom,LogCorner,RailEdge,AllButton,WorldButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
-       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyClose,SkyDate,ChipEnd=699 };
+       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyClose,SkyDate,ChipCountries,ChipEnd=699};
 static_assert(SwitchButton+ReadingEnd<=ChipFirst && WorldButton<GroupButton);
 constexpr int OpenPlace=200; // Menu commands for the saved places.
+constexpr int OpenCountry=400; // Zero is the United States, then the added ones.
 constexpr int WireRow=3000; // Feeds in the rail of the News page.
 constexpr UINT openPlaceMessage=WM_APP+40;
 constexpr UINT_PTR CityTimer=10,ReplayTimer=11;
@@ -569,7 +570,7 @@ int MapWindow::hit(POINT p) const {
             if(PtInRect(&track,p))return Density;
             if(PtInRect(&homeButton,p))return ReturnHome;
         }
-        for(const auto& chip:chips)if(PtInRect(&chip.box,p))return chip.id==ViewLocal && p.x>=chip.box.right-px(26)?int(ChipPlaces):chip.id;
+        for(const auto& chip:chips)if(PtInRect(&chip.box,p))return p.x<chip.box.right-px(26)?chip.id:chip.id==ViewLocal?int(ChipPlaces):chip.id==ViewNational?int(ChipCountries):chip.id;
 #ifndef __APPLE__
         if(p.x>=width-px(46))return Close;
         if(p.x>=width-px(92))return Maximize;
@@ -712,6 +713,7 @@ void MapWindow::act(int id){
         return;
     }
     if(id==ChipPlaces || (id==ViewLocal && showing(ViewLocal))){popup(ChipPlaces);return;}
+    if(id==ChipCountries || (id==ViewNational && showing(ViewNational))){popup(ChipCountries);return;}
     if(id>=ViewLocal && id<=ViewWorld){if(!readings)openView(id);return;}
     if(id==ChipAdd){
         if(readings)chipCommand(SaveLayout);
@@ -843,6 +845,12 @@ void MapWindow::popup(int id){
         }
         add(SaveView,L"Save this view…");
         add(FindCity,L"Add a city…");
+    }else if(id==ChipCountries){
+        add(OpenCountry,L"United States",L"",prefs->country.empty());
+        for(size_t i=0;i<prefs->countries.size();++i)
+            add(OpenCountry+1+int(i),prefs->countries[i].c_str(),L"",prefs->countries[i]==prefs->country);
+        add(AddCountry,L"Add a country…");
+        if(!prefs->country.empty())add(RemoveCountry,(L"Remove "+prefs->country).c_str());
     }else if(id==PanelMenu){
         auto t=board?board->tile(panelKey):nullptr;
         if(!t){openMenu=0;return;}
@@ -875,13 +883,13 @@ void MapWindow::popup(int id){
     }
     int left=id==ModeButton?mode.left:id==ViewButton?view.left:file.left;
     if(isChip(id))for(const auto& chip:chips)
-        if(chip.id==(readings?ChipFirst+menuChip:int(ViewLocal)))left=chip.box.left;
+        if(chip.id==(readings?ChipFirst+menuChip:int(id==ChipCountries?ViewNational:ViewLocal)))left=chip.box.left;
     int y=top-px(5);
     if(id==PanelMenu){
         left=std::min<int>(menuAt.x,width-px(220));
         y=std::min<int>(menuAt.y,height-px(20)-int(items.size())*px(29));
     }
-    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
+    dropdown={left,y,left+px(id==FileButton || id==ChipMenu || id==ChipPlaces || id==ChipCountries?228:209),y+px(divider()?19:10)+int(items.size())*px(29)};
     InvalidateRect(window,nullptr,FALSE);
 }
 void MapWindow::dismiss(){
@@ -891,12 +899,19 @@ void MapWindow::dismiss(){
 }
 // How many entries come before the line in the open menu, if it has one.
 int MapWindow::divider() const{
-    return openMenu==ModeButton?modeActions:openMenu==ChipPlaces?int(prefs->places.size()):0;
+    return openMenu==ModeButton?modeActions:openMenu==ChipPlaces?int(prefs->places.size()):
+           openMenu==ChipCountries?1+int(prefs->countries.size()):0;
 }
 void MapWindow::choose(int index){
     if(index<0 || index>=int(items.size()))return;
     int cmd=items[index].command;
     dismiss();
+    if(cmd>=OpenCountry){
+        const size_t i=size_t(cmd-OpenCountry);
+        if(!i)pickCountry(L"United States");
+        else if(i<=prefs->countries.size())pickCountry(prefs->countries[i-1]);
+        return;
+    }
     if(cmd>=OpenPlace){openPlace(size_t(cmd-OpenPlace));return;}
     if(cmd>=LocalActions && cmd<100){chipCommand(cmd);return;}
     if(cmd==ResetPanels){
@@ -946,7 +961,7 @@ void MapWindow::drawMenu(HDC dc){
         RECT item{r.left+px(5),y,r.right-px(5),y+px(28)};
         if(choice==i)pill(dc,item,px(6),RGB(50,50,50));
         if(e.checked)label(dc,icons,L"\ue73e",{r.left+px(10),y,r.left+px(29),item.bottom},ink,DT_CENTER);
-        item.left+=px(openMenu==ModeButton || openMenu==ViewButton || openMenu==ChipPlaces?28:10);item.right-=px(10);
+        item.left+=px(openMenu==ModeButton || openMenu==ViewButton || openMenu==ChipPlaces || openMenu==ChipCountries?28:10);item.right-=px(10);
         label(dc,normal,e.shortcut.c_str(),item,muted,DT_RIGHT);
         if(!e.shortcut.empty())item.right-=px(60);
         label(dc,normal,e.title.c_str(),item,ink);

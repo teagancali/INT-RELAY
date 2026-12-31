@@ -9,6 +9,10 @@
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
 
+## New in 0.8.6
+
+- Map: the National button has a menu. Add other countries by name and it zooms to the one you pick; the United States is the default
+
 ## Fixed in 0.8.6
 
 - Map: removed the Israel button from the satellite picture bar
