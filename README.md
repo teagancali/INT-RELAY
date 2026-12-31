@@ -103,6 +103,14 @@ INT RELAY is now **INTMON**. Your settings carry over when you download the new 
 - **Trending searches.** What people are searching for on Google right now, for your country, the US or Israel.
 - **At a glance.** World clocks, market prices, military aircraft, shipping chokepoints, the economic calendar and official notices, now with OFAC sanctions actions and website blocking measured by OONI.
 
+<img src="docs/images/mac-newswire-place.png" width="900" alt="Newswire narrowed to Cuba, with a bar across the page to show everything again">
+
+Click a place in Risk watch to see only the news about it.
+
+<img src="docs/images/mac-trending.png" width="520" alt="Trending searches box listing what people are searching for in the United States">
+
+Trending searches, with a headline beside each one.
+
 <img src="docs/images/mac-hover.png" width="700" alt="A headline shown in full with a short AI summary below the pointer">
 
 ### 📈 Prediction odds
@@ -138,6 +146,14 @@ The [Mac guide](macos/README.md) lists the few things that differ between Mac an
 - **GPS jamming** worldwide, and **satellite pictures**. Both are about a day old. Satellite pictures show the date they were taken, can be centered on home, Israel or where you are looking, and step back through up to 60 days.
 - **Globe wall,** a spinning globe for a spare screen.
 - **Military aircraft coloured by role.**
+
+![Satellite picture of the United States with the date it was taken and arrows to step back a day](docs/images/mac-satellite.png)
+
+The bar at the bottom shows the date of the satellite picture. The arrows move a day back or forward.
+
+![Spinning globe drawn as a map, with military aircraft marked](docs/images/mac-globe.png)
+
+The globe wall spins on its own, and you can drag it to turn it.
 
 ### ✨ Optional AI
 
