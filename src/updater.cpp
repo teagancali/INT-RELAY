@@ -11,7 +11,7 @@
 namespace hud::update {
 namespace {
 using std::string;
-using Version=std::array<unsigned,4>; // The fourth is 0 unless it is a small fix.
+using Version=std::array<unsigned,3>;
 using Handle=std::unique_ptr<void,decltype(&CloseHandle)>;
 using Internet=std::unique_ptr<void,decltype(&WinHttpCloseHandle)>;
 constexpr DWORD maxPackage=128*1024*1024;
@@ -40,10 +40,7 @@ wstring path(){
 wstring parent(const wstring& name){
     return name.substr(0,name.find_last_of(L"\\/")+1);
 }
-wstring label(const Version& v){ // The fourth number is only written when there is one.
-    const auto text=format(L"v%u.%u.%u",v[0],v[1],v[2]);
-    return v[3]?text+format(L".%u",v[3]):text;
-}
+wstring label(const Version& v){return format(L"v%u.%u.%u",v[0],v[1],v[2]);}
 // The screen saver sits beside the program under the same name. A copy that
 // was installed as INT RELAY.exe keeps that name through updates.
 wstring saverBeside(const wstring& app){
@@ -69,8 +66,8 @@ Version productVersion(const wstring& file){
     const bool ours=is(L"\\StringFileInfo\\040904E4\\OriginalFilename",L"\\StringFileInfo\\040904E4\\ProductName",executable,L"INTMON") ||
                     is(L"\\StringFileInfo\\040904B0\\OriginalFilename",L"\\StringFileInfo\\040904B0\\ProductName",L"INT RELAY.exe",L"INT RELAY");
     auto v=static_cast<const VS_FIXEDFILEINFO*>(field(L"\\"));
-    if(!ours || !v || v->dwSignature!=VS_FFI_SIGNATURE)return {};
-    return {HIWORD(v->dwFileVersionMS),LOWORD(v->dwFileVersionMS),HIWORD(v->dwFileVersionLS),LOWORD(v->dwFileVersionLS)};
+    if(!ours || !v || v->dwSignature!=VS_FFI_SIGNATURE || LOWORD(v->dwFileVersionLS))return {};
+    return {HIWORD(v->dwFileVersionMS),LOWORD(v->dwFileVersionMS),HIWORD(v->dwFileVersionLS)};
 }
 Version current(){
     static const auto v=productVersion(path());
@@ -88,17 +85,14 @@ Release parseRelease(const string& response){
     const auto tag=text(data.get("tag_name"));
     require(!tag.empty() && tag[0]=='v',bad);
     size_t pos=1;
-    for(size_t i=0;i<release.version.size();++i){
-        if(i==3 && pos==tag.size())break;
-        auto& number=release.version[i];
-        if(i)require(pos<tag.size() && tag[pos++]=='.',bad);
+    for(auto& number:release.version){
+        if(pos>1)require(pos<tag.size() && tag[pos++]=='.',bad);
         auto start=pos;
         while(pos<tag.size() && tag[pos]>='0' && tag[pos]<='9'){
             number=number*10+unsigned(tag[pos++]-'0');
             require(number<=65535,bad);
         }
         require(pos>start && (pos==start+1 || tag[start]!='0'),bad);
-        require(i<3 || number,bad); // 1.2.3, never 1.2.3.0
     }
     require(pos==tag.size() && release.version!=Version{},bad);
     // Rebuilt from the numbers, never taken from the answer.

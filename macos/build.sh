@@ -20,7 +20,7 @@ archs=(arm64)
 export ARCH_FLAGS="" OBJ=build/mac/obj
 for arch in "${archs[@]}"; do ARCH_FLAGS+=" -arch $arch"; done
 version=$(sed -n 's/^#define APP_VERSION.*"\([0-9.]*\)".*/\1/p' src/version.h)
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "No version in src/version.h" >&2; exit 1; }
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "No version in src/version.h" >&2; exit 1; }
 name="INTMON"
 app="build/mac/$name.app"
 resources="$app/Contents/Resources"

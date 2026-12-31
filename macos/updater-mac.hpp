@@ -6,7 +6,7 @@
 #include <functional>
 
 namespace hud::update {
-using Version=std::array<unsigned,4>; // The fourth is 0 unless it is a small fix.
+using Version=std::array<unsigned,3>;
 struct Release {
     Version version{};
     wstring notes;
