@@ -208,13 +208,12 @@ void MapWindow::drawSatellite(HDC dc){
     const auto wanted=pictureDay(utcSeconds(),manual.skyBack),shown=map.image.picks.skyDay;
     const bool narrow=bar.right-bar.left<px(480);
     cell(bar.left,bar.left+px(40),L"◀",manual.skyBack<60?ink:muted);
-    cell(bar.left+px(40),bar.right-px(212),
+    cell(bar.left+px(40),bar.right-px(146),
          shown==wanted?(narrow?shown:L"Satellite picture taken "+shown+L" · not live")
          :pictureFailed(wanted)?(narrow?L"No "+wanted:L"No picture of "+wanted+L" yet · will try again")
                       :(narrow?L"Loading "+wanted:L"Loading the picture of "+wanted+L"…"),ink);
-    cell(bar.right-px(212),bar.right-px(172),L"▶",manual.skyBack>0?ink:muted);
-    cell(bar.right-px(172),bar.right-px(106),L"Home",ink);
-    cell(bar.right-px(106),bar.right-px(34),L"Israel",ink);
+    cell(bar.right-px(146),bar.right-px(106),L"▶",manual.skyBack>0?ink:muted);
+    cell(bar.right-px(106),bar.right-px(34),L"Home",ink);
     cell(bar.right-px(34),bar.right,L"✕",ink);
 }
 void MapWindow::startReplay(bool on){

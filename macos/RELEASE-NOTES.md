@@ -11,6 +11,7 @@
 
 ## Fixed in 0.8.6
 
+- Map: removed the Israel button from the satellite picture bar
 - Local news has Dallas outlets: FOX 4, WFAA, NBC 5, CBS News Texas and Dallas Express
 - Dashboard: Local news no longer disappears when your home base has no local feed; it searches for your town instead
 - Map: GPS jamming no longer draws green boxes where GPS is working

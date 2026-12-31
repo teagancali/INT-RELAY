@@ -22,7 +22,7 @@ constexpr COLORREF canvas=RGB(0,0,0),rail=RGB(0,0,0),ink=RGB(239,238,240),
 constexpr int modeActions=4; // Quick controls above the preset divider.
 enum { ReportLinkItem=700,MenuItem=1000,PanelButton=1,FileButton,ModeButton,Minimize,Maximize,Close,WidgetButton,SaverButton,SettingsButton,
        MapPage,ReadingsPage,ScrollThumb,WatchPage,AnalysisPage,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,JammingButton,InfoEdge,InfoBottom,InfoCorner,LogEdge,LogBottom,LogCorner,RailEdge,AllButton,WorldButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
-       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyIsrael,SkyClose,SkyDate,ChipEnd=699 };
+       ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyClose,SkyDate,ChipEnd=699 };
 static_assert(SwitchButton+ReadingEnd<=ChipFirst && WorldButton<GroupButton);
 constexpr int OpenPlace=200; // Menu commands for the saved places.
 constexpr int WireRow=3000; // Feeds in the rail of the News page.
@@ -588,7 +588,7 @@ int MapWindow::hit(POINT p) const {
     if(auto bar=satelliteBar();!openMenu && PtInRect(&bar,p)){
         const int x=p.x-bar.left,w=bar.right-bar.left;
         // The date between the arrows does nothing when clicked.
-        return x<px(40)?SkyEarlier:x>=w-px(34)?SkyClose:x>=w-px(106)?SkyIsrael:x>=w-px(172)?SkyHome:x>=w-px(212)?SkyLater:int(SkyDate);
+        return x<px(40)?SkyEarlier:x>=w-px(34)?SkyClose:x>=w-px(106)?SkyHome:x>=w-px(146)?SkyLater:int(SkyDate);
     }
     if(auto box=toolBox();!openMenu && PtInRect(&box,p)){
         auto button=toolButton();
@@ -687,10 +687,9 @@ void MapWindow::act(int id){
         manual.skyBack=back;
         InvalidateRect(window,nullptr,FALSE);PostMessageW(host,mapEvent,RedrawMap,0);return;
     }
-    if(id==SkyHome || id==SkyIsrael){
+    if(id==SkyHome){
         pan={};pointer={-1,-1};
-        if(id==SkyHome)fly(prefs->place,150);
-        else fly({L"Israel",31.4,35.0},170);
+        fly(prefs->place,150);
         InvalidateRect(window,nullptr,FALSE);return;
     }
     if(id==ChipLock){edit([](Config& c){c.panelsLocked=!c.panelsLocked;},true);return;}

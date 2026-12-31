@@ -151,7 +151,7 @@ The [Mac guide](macos/README.md) lists the few things that differ between Mac an
 ![Map with the toolbox open and a drawn area around a city](docs/images/mac-map-tools.png)
 
 - **One small toolbox** you can drag anywhere: measure a distance, draw a circle to read its radius (click the center, then the edge), draw and name areas, and pin notes. Clear removes what you drew.
-- **GPS jamming** worldwide, and **satellite pictures**. Both are about a day old. Satellite pictures show the date they were taken, can be centered on home, Israel or where you are looking, and step back through up to 60 days.
+- **GPS jamming** worldwide, and **satellite pictures**. Both are about a day old. Satellite pictures show the date they were taken, can be centered on home or where you are looking, and step back through up to 60 days.
 - **Globe wall,** a spinning globe for a spare screen.
 - **Military aircraft coloured by role.**
 
