@@ -251,6 +251,7 @@ private:
     void openTools(bool open);
     void dragTools(POINT p);
     void drawTools(HDC dc);
+    bool toolsClicked=false; // Kept open by a click, so the next click closes it.
     bool toolsOpen=false,toolDrag=false,toolMoved=false;
     POINT toolGrab{},toolStart{};
     int toolX=-1,toolY=-1;

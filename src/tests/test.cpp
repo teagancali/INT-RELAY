@@ -1869,6 +1869,9 @@ static int testPictureDay(){
     const Tick noon=11644473600ull+1798632000ull; // 2026-12-30 12:00 UTC
     CHECK(pictureDay(noon,0)==L"2026-12-29" && pictureDay(noon,1)==L"2026-12-28");
     CHECK(pictureDay(noon,29)==L"2026-11-30" && pictureDay(noon,-5)==L"2026-12-29");
+    CHECK(unlit(0xff000000u) && unlit(0x070707u) && !unlit(0xff0a1428u) && !pictureFailed(L"2026-12-29"));
+    CHECK(productName(L"Trellix",L"Trellix HX Console")==L"Trellix HX Console");
+    CHECK(productName(L"Cisco",L"IOS XE")==L"Cisco IOS XE" && productName(L"Go",L"GoAnywhere")==L"Go GoAnywhere");
     return 0;
 }
 static int testTranslations(){

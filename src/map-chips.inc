@@ -210,6 +210,7 @@ void MapWindow::drawSatellite(HDC dc){
     cell(bar.left,bar.left+px(40),L"◀",manual.skyBack<60?ink:muted);
     cell(bar.left+px(40),bar.right-px(212),
          shown==wanted?(narrow?shown:L"Satellite picture taken "+shown+L" · not live")
+         :pictureFailed(wanted)?(narrow?L"No "+wanted:L"No picture of "+wanted+L" yet · will try again")
                       :(narrow?L"Loading "+wanted:L"Loading the picture of "+wanted+L"…"),ink);
     cell(bar.right-px(212),bar.right-px(172),L"▶",manual.skyBack>0?ink:muted);
     cell(bar.right-px(172),bar.right-px(106),L"Home",ink);

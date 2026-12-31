@@ -165,7 +165,7 @@
         label(format(L"%02u/%02u",unsigned(index+1),unsigned(v.links.size())),x0,y,column,10.f,ice,true,mono);
         if(!a.band.empty())label(a.band+L"-BAND",x0,y,column-32,9.6f,ice,false,face,true);
         y+=15*f;
-        label(known?wstring(known->name):a.craft,x0,y,column,17*f,hot,false,face,true);
+        label(known?wstring(known->name):a.craft,x0,y,column,std::min(17*f,column*.2f),hot,false,face,true);
         y+=13*f;
         label(known?wstring(known->where):a.craft,x0,y,column,9.6f*std::min(f,1.25f),ice,false,face,true);
         y+=9*f;

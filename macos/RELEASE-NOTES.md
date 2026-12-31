@@ -3,13 +3,23 @@
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.8.4-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.8.5-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INTMON-0.8.4.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
+**Windows** (10 and 11): download `INTMON-0.8.5.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
 
-## What changed
+## Fixed in 0.8.5
+
+- Satellite pictures: a day that cannot be loaded now says so and is tried again after two minutes
+- Satellite pictures are smoother and finer on close views
+- The globe and map show the drawn map where the satellite had no daylight, instead of black
+- Newswire: with one place picked, the bottom ticker and "Right now" stick to that place too
+- Official notices no longer repeat a company's name
+- Deep Space Network: long spacecraft names are no longer cut off
+- Map toolbox: clicking its button no longer closes it straight away
+
+## What changed in 0.8.4
 
 **INT RELAY is now INTMON.** Same logo, same program, new name. Settings, layouts, saved places and notes carry over. Download INTMON to move to it; the Update button in INT RELAY cannot install this release. The project page moved to github.com/teagancali/INTMON.
 

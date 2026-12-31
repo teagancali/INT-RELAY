@@ -82,7 +82,7 @@ std::string Wire::briefText(){
     std::set<int> told;
     for(int i=0;i<int(items.size());++i){
         const auto& item=items[size_t(i)];
-        if(item.story.utc>=since && item.story.utc<=utc+120 && told.insert(item.lead).second)recent.push_back(i);
+        if((region<0 || (item.regions&(1u<<region))) && item.story.utc>=since && item.story.utc<=utc+120 && told.insert(item.lead).second)recent.push_back(i);
     }
     briefHeadlines=int(recent.size());
     std::stable_sort(recent.begin(),recent.end(),[&](int a,int b){return items[size_t(a)].outlets>items[size_t(b)].outlets;});
@@ -93,26 +93,29 @@ std::string Wire::briefText(){
     }
     std::string notices;
     briefNotices=0;
-    for(const auto& n:agenda.notices)if(n.utc>=since && n.utc<=utc+120 && ++briefNotices<=8)notices+="- "+narrow(n.name)+"\n";
+    for(const auto& n:agenda.notices)if(onPlace(n.name) && n.utc>=since && n.utc<=utc+120 && ++briefNotices<=8)notices+="- "+narrow(n.name)+"\n";
     if(briefNotices)out+="NEW OFFICIAL NOTICES:\n"+notices;
     std::string events;
-    for(const auto& e:agenda.events)if(e.high && e.utc>=since && e.utc<=utc+3600)
+    for(const auto& e:agenda.events)if(e.high && (onPlace(e.name) || (region==3 && e.place==L"CNY")) && e.utc>=since && e.utc<=utc+3600)
         events+="- "+narrow(e.place)+" "+narrow(e.name)+(e.utc>utc?" (due within the hour)":" (just released)")+"\n";
     if(!events.empty())out+="ECONOMIC CALENDAR:\n"+events;
     static const std::map<wstring,const char*> markets{{L"^GSPC","S&P 500"},{L"^DJI","Dow"},{L"^IXIC","Nasdaq"},{L"^VIX","VIX"},
         {L"CL=F","WTI crude oil"},{L"BZ=F","Brent oil"},{L"NG=F","Natural gas"},{L"GC=F","Gold"},{L"BTC","Bitcoin"}};
     std::string moves;
-    for(const auto& q:quotes)if(const auto name=markets.find(q.symbol);name!=markets.end() && std::abs(q.change)>=1.5){
+    for(const auto& q:quotes)if(const auto name=markets.find(q.symbol);region<0 && name!=markets.end() && std::abs(q.change)>=1.5){
         char line[80];std::snprintf(line,sizeof line,"- %s %+.1f%% today\n",name->second,q.change);moves+=line;
     }
     if(!moves.empty())out+="LARGE MARKET MOVES:\n"+moves;
     std::string bets;
     int swung=0;
-    for(const auto& o:odds)if(o.changed && o.changed+briefWindow>utc && !o.choices.empty() && ++swung<=3)
+    for(const auto& o:odds)if(onPlace(o.question) && o.changed && o.changed+briefWindow>utc && !o.choices.empty() && ++swung<=3)
         bets+="- "+narrow(o.question)+" Bettors now "+std::to_string(int(o.best().chance*100+.5))+"%, "+(o.direction>0?"up":"down")+"\n";
     if(!bets.empty())out+="BETTING ODDS THAT JUST MOVED (opinion, not fact):\n"+bets;
     // Snapshots say nothing on their own, so they only go along with news.
-    if(!out.empty() && !craft.empty())out+="MILITARY AIRCRAFT CURRENTLY TRACKED WORLDWIDE: "+std::to_string(craft.size())+"\n";
+    int around=0;for(const auto& a:craft)around+=overPlace(region,a.lat,a.lon);
+    if(!out.empty() && around)out+=(region<0?std::string("MILITARY AIRCRAFT CURRENTLY TRACKED WORLDWIDE: "):"MILITARY AIRCRAFT CURRENTLY TRACKED OVER "+narrow(regions[region].name)+": ")+std::to_string(around)+"\n";
+    // With little to go on, a model fills the gap with other places unless told not to.
+    if(region>=0 && !out.empty())out="ONE PLACE ONLY: "+narrow(regions[region].name)+". Say nothing about anywhere else or about what is missing. One short sentence is enough.\n"+out;
     return out;
 }
 // One question at a time, only while the page is being looked at.
@@ -187,7 +190,8 @@ bool Wire::think(const Config& c,bool visible){
         if(briefing){
             briefing=false;
             const auto said=tidyReply(reply,0);
-            if(said.empty())briefRetry=utcSeconds()+60;else{brief=said;briefAt=utcSeconds();scrolls[Now]=0;}
+            if(briefPlace!=region){} // Asked about a place no longer picked.
+            else if(said.empty())briefRetry=utcSeconds()+60;else{brief=said;briefAt=utcSeconds();scrolls[Now]=0;}
         }else (aiExplaining?explains:summaries)[aiKey]=tidyReply(reply,aiReports);
         changed=true;
     }
@@ -215,7 +219,7 @@ bool Wire::think(const Config& c,bool visible){
     if(view==NewsView && utc>=briefAt+briefEvery && utc>=briefRetry){
         auto data=briefText();
         if(data.empty()){brief.clear();briefAt=utc;return true;}
-        aiKey.clear();briefing=true;
+        aiKey.clear();briefing=true;briefPlace=region;
         try{aiTask=ai::askLater(briefRules,std::move(data),110);}catch(...){briefing=false;briefRetry=utc+60;}
         return true;
     }

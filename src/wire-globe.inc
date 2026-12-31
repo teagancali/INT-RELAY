@@ -106,6 +106,9 @@ void Wire::globeView(const RECT& all,const Config& c){
     GdiFlush();
     // Where each pixel falls in the picture, so that a frame is only look-ups.
     const bool painted=picture && picture->width>0 && picture->height>0;
+    // The drawn map stands in where the satellite had no daylight.
+    const auto under=painted && !c.globeDrawn?drawnWorld(c.skin):nullptr;
+    const bool backed=under && under->width==picture->width && under->height==picture->height;
     if(painted && (globeWide!=picture->width || globeHigh!=picture->height)){
         globeWide=picture->width;globeHigh=picture->height;
         for(auto& p:globe)if(p.shade>0){
@@ -126,6 +129,7 @@ void Wire::globeView(const RECT& all,const Config& c){
             if(painted){
                 int ix=p->column+shift;if(ix>=globeWide)ix-=globeWide;
                 colour=picture->pixels[size_t(p->row)+ix];
+                if(backed && unlit(colour))colour=under->pixels[size_t(p->row)+ix];
             }else{
                 const double lon=std::remainder(p->lon+middle,360.);
                 if(std::fabs(std::remainder(p->lat,30.f))<.4f || std::fabs(std::remainder(lon,30.))<.4)colour=0x2a4460;

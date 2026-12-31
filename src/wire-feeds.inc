@@ -151,6 +151,11 @@ vector<WireSearch> fetchTrends(wstring country){
     if(country.size()!=2 || !iswupper(country[0]) || !iswupper(country[1]))return {};
     return readTrends(downloadFeed(L"trends.google.com",L"/trending/rss?geo="+country));
 }
+wstring productName(const wstring& vendor,const wstring& product){
+    const bool repeated=!vendor.empty() && product.compare(0,vendor.size(),vendor)==0 &&
+        (product.size()==vendor.size() || product[vendor.size()]==L' ');
+    return repeated?product:vendor+L" "+product;
+}
 vector<WireNotice> readAirports(const std::string& xml,Tick utc){
     using namespace reports;
     vector<WireNotice> out;
@@ -301,7 +306,7 @@ WireAgenda fetchAgenda(){
                 return k==string::npos || k>=end?wstring{}:between(body,k+strlen(key),end,"\"","\"");
             };
             auto id=field("\"cveID\":");
-            n.name=clean(field("\"vendorProject\":")+L" "+field("\"product\":"),70);
+            n.name=clean(productName(field("\"vendorProject\":"),field("\"product\":")),70);
             n.utc=instant(field("\"dateAdded\":"));
             n.link=L"https://nvd.nist.gov/vuln/detail/"+id;
             if(n.utc)n.utc+=43200;

@@ -1206,8 +1206,9 @@ void Wire::buildTape(HDC like){
 void Wire::buildCrawl(Strip& strip,HDC like,const Config& c){
     vector<int> list;
     std::set<int> leads;
-    for(int i:top){if(list.size()>=12)break;if(leads.insert(items[i].lead).second)list.push_back(i);}
-    for(int i=0;i<int(items.size()) && list.size()<30;++i)if(leads.insert(items[i].lead).second)list.push_back(i);
+    auto here=[&](int i){return region<0 || (items[i].regions&(1u<<region));};
+    for(int i:top){if(list.size()>=12)break;if(here(i) && leads.insert(items[i].lead).second)list.push_back(i);}
+    for(int i=0;i<int(items.size()) && list.size()<30;++i)if(here(i) && leads.insert(items[i].lead).second)list.push_back(i);
     if(list.empty()){strip.release();return;}
     const int h=crawl.bottom-crawl.top;
     struct Part {wstring time,source,words;int a,b,w;};
@@ -1493,11 +1494,16 @@ bool Wire::press(POINT p,wstring& open){
 }
 bool Wire::clear(){
     if(filter<0 && region<0)return false;
-    filter=region=-1;scrolls.fill(0);
+    focusPlace(-1);filter=-1;scrolls.fill(0);
     return true;
 }
 void Wire::focusPlace(int place){
-    region=place>=0 && place<int(std::size(regions))?place:-1;
+    const int next=place>=0 && place<int(std::size(regions))?place:-1;
+    if(next!=region){ // The ticker and the briefing were about somewhere else.
+        crawlStrip.release();crawlNext.release();
+        brief.clear();briefAt=briefRetry=0;
+    }
+    region=next;
     scrolls.fill(0);
 }
 bool Wire::overPlace(int place,double lat,double lon){

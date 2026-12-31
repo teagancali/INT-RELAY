@@ -22,6 +22,10 @@ struct SkyPicture {
     wstring day;
     unsigned id=0;                       // Differs whenever the picture does.
 };
+// Black means the satellite saw nothing there, as over the pole in its winter.
+inline bool unlit(uint32_t p){return ((p>>16)&255)<8 && ((p>>8)&255)<8 && (p&255)<8;}
+// The last request for this day's picture failed and has not been repeated yet.
+bool pictureFailed(const wstring& day);
 // The day a picture was taken: yesterday, or "back" days before that.
 wstring pictureDay(Tick utc,int back);
 // The whole world.

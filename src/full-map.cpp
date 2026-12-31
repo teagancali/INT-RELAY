@@ -2024,9 +2024,18 @@ struct Plot {
                 double lon=c.place.lon+std::atan2(sa*sd*cos0,cd-sin0*s)*180/pi;
                 lon-=360*std::floor((lon+180)/360);
                 if(lon<sky.west || lon>sky.east || lat<sky.south || lat>sky.north)continue;
-                const int ix=std::min(sky.width-1,int((lon-sky.west)/(sky.east-sky.west)*sky.width));
-                const int iy=std::min(sky.height-1,int((sky.north-lat)/(sky.north-sky.south)*sky.height));
-                const uint32_t rgb=sky.pixels[size_t(iy)*sky.width+ix];
+                // Blend the four nearest, so a close view is soft rather than blocky.
+                const double px_=std::clamp((lon-sky.west)/(sky.east-sky.west)*sky.width-.5,0.,sky.width-1.);
+                const double py_=std::clamp((sky.north-lat)/(sky.north-sky.south)*sky.height-.5,0.,sky.height-1.);
+                const int ix=int(px_),iy=int(py_),jx=std::min(sky.width-1,ix+1),jy=std::min(sky.height-1,iy+1);
+                const uint32_t fx=uint32_t((px_-ix)*256),fy=uint32_t((py_-iy)*256);
+                auto mix=[](uint32_t a,uint32_t b,uint32_t f){
+                    return ((((a&0xff00ffu)*(256-f)+(b&0xff00ffu)*f)>>8)&0xff00ffu)|((((a&0x00ff00u)*(256-f)+(b&0x00ff00u)*f)>>8)&0x00ff00u);
+                };
+                const uint32_t* top=sky.pixels.data()+size_t(iy)*sky.width;
+                const uint32_t* under=sky.pixels.data()+size_t(jy)*sky.width;
+                const uint32_t rgb=mix(mix(top[ix],top[jx],fx),mix(under[ix],under[jx],fx),fy);
+                if(unlit(rgb))continue; // The map shows through where there was no daylight.
                 // Four fifths, dimmed, so that coastlines and symbols still read.
                 const uint32_t r=((rgb>>16)&255)*175/255,green=((rgb>>8)&255)*175/255,b=(rgb&255)*175/255;
                 held[size_t(y)*w+x]=0xCC000000u|(r<<16)|(green<<8)|b;

@@ -4,6 +4,18 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.8.5 (2026-12-30)
+
+**Fixed**
+
+- Satellite pictures: a day that cannot be loaded now says so and is tried again after two minutes
+- Satellite pictures are smoother and finer on close views
+- The globe and map show the drawn map where the satellite had no daylight, instead of black
+- Newswire: with one place picked, the bottom ticker and "Right now" stick to that place too
+- Official notices no longer repeat a company's name
+- Deep Space Network: long spacecraft names are no longer cut off
+- Map toolbox: clicking its button no longer closes it straight away
+
 ## 0.8.4 (2026-12-30)
 
 **INT RELAY is now INTMON.** Same logo, same program, new name. Settings, layouts, saved places and notes carry over. Download INTMON to move to it; the Update button in INT RELAY cannot install this release. The project page moved to github.com/teagancali/INTMON.
