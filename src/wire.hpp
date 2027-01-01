@@ -283,6 +283,7 @@ private:
     } tapeStrip,crawlStrip,crawlNext; // The next lap follows the current one.
     ULONGLONG lastFrame=0;
     bool crawlSettled=false;
+    int crawlClock=0; // How the times on the ticker were written.
     std::set<wstring> known;
     // Headlines waiting for the local model, and those it has worded in English.
     struct Waiting {wstring url;WireStory story;int tries=0;};

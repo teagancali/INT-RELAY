@@ -61,7 +61,8 @@ void OddsWidget::surface(int w,int h){
 void OddsWidget::render(int w,int h,unsigned long long now){
     using namespace Gdiplus;
     surface(w,h);
-    if(!pixels)return;
+    // A failed resize leaves the smaller picture: never draw past its end.
+    if(!pixels || width!=w || height!=h)return;
     Bitmap buffer(w,h,w*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(pixels));
     Graphics g(&buffer);
     // The dashes are thousands of small fills: they are drawn again only when
@@ -221,7 +222,8 @@ void OddsWidget::render(int w,int h,unsigned long long now){
                 SolidBrush dot(white);g.FillEllipse(&dot,at[i].X-4*s,at[i].Y-4*s,8*s,8*s);
                 shown=line[i];
                 const Tick now_=utcSeconds(),old=now_>o.line.when[i]?now_-o.line.when[i]:0;
-                under=old<36*3600?format(L"%llu hours ago",old/3600):format(L"%llu days ago",(old+43200)/86400);
+                under=old<3600?wstring(L"under an hour ago"):old<7200?wstring(L"1 hour ago"):
+                    old<36*3600?format(L"%llu hours ago",old/3600):format(L"%llu days ago",(old+43200)/86400);
             }else{tipX=at.back().X;tipY=at.back().Y;tipUp=rose.back();}
         }else words(L"No chart for this one",pad,(chartTop+chartBottom)/2,W-2*pad,20*s,12,dim,StringAlignmentCenter);
         words(format(L"%.0f%%",100*shown),W-pad-number,top-8*s,number,40*s,32,white,StringAlignmentFar,true);

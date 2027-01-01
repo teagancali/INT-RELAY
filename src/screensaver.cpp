@@ -196,7 +196,8 @@ void clockRow(Graphics& g,int w,int h,Tick utc,bool empty,const Config& config){
         style.labels.font.c_str():L"Bahnschrift";
     StringFormat fmt;fmt.SetAlignment(StringAlignmentCenter);fmt.SetLineAlignment(StringAlignmentCenter);
     SolidBrush letters(Color(0xff000000u|style.labels.color));
-    auto draw=[&](const wstring& label,const wstring& value,float cx,bool main){
+    // The digit styles have no letters, so AM or PM is set beside them in the label font.
+    auto draw=[&](const wstring& label,const wstring& value,float cx,bool main,const wstring& half=L""){
         const auto& text=main?style.utc:style.clock;
         auto face=main?center:city;
         const float normal=size*(main?1.26f:.83f);
@@ -204,6 +205,8 @@ void clockRow(Graphics& g,int w,int h,Tick utc,bool empty,const Config& config){
         const float room=amp?spacing*.84f:spacing*(main && pairs?1.15f:.92f);
         float length=face?0.f:-.23f;
         for(auto ch:value)length+=ch==L':'?(face?face->colon:.30f):(face?face->step:.72f);
+        const float halfRoom=half.empty()?0.f:.62f; // in digit heights
+        length+=halfRoom;
         float height=std::min(normal*text.size,room/length);
         float em=std::min(normal*labelRatio*style.labels.size,room/(.79f*label.size()+.3f));
         // Bound the complete stack between the curved top edge and the first
@@ -214,7 +217,7 @@ void clockRow(Graphics& g,int w,int h,Tick utc,bool empty,const Config& config){
         float cy=empty?y:std::min(y,h*.126f-.55f*height);
         // The auxiliary dial uses the same local time as the digits. Reserve
         // space only when the selected typeface and city name both fit.
-        if(config.selectedSkin().quasar && !main && value.size()>=5){
+        if(config.selectedSkin().quasar && !main && value.size()>=4){
             float r=height*.82f;
             if(r>7 && std::max(length*height,em*label.size()*.79f)+r*3<room){
                 cx+=r*1.25f;
@@ -227,7 +230,7 @@ void clockRow(Graphics& g,int w,int h,Tick utc,bool empty,const Config& config){
                     g.DrawLine(&ink,dx+x*a,dy+y*a,dx+x*b,dy+y*b);
                 };
                 for(int i=0;i<12;i++)hand(edge,i/12.f,.82f,1);
-                int hours=_wtoi(value.c_str()),minutes=_wtoi(value.c_str()+3);
+                int hours=_wtoi(value.c_str()),minutes=_wtoi(value.c_str()+value.find(L':')+1);
                 hand(hour,(hours+minutes/60.f)/12.f,0,.56f);
                 hand(minute,minutes/60.f,0,.84f);
                 hand(index,0,.78f,1.15f);
@@ -237,7 +240,8 @@ void clockRow(Graphics& g,int w,int h,Tick utc,bool empty,const Config& config){
         SolidBrush ink(Color(0xff000000u|text.color));
         float baseline=cy-.55f*height-gap-em*.5f;
         if(face)face->draw(g,ink,value,x,cy,height);
-        else if(amp)deck::lcd(g,value,cx-room/2,cy,room,height,Color(0xff000000u|text.color),1,false);
+        else if(amp)deck::lcd(g,value,half.empty()?cx-room/2:x,cy,half.empty()?room:(length-halfRoom)*height,height,
+                              Color(0xff000000u|text.color),half.empty()?1:0,false);
         else for(auto ch:value){
             if(ch==L':'){
                 for(float pos:{.3f,.7f})g.FillEllipse(&ink,x+.012f*height,cy+(pos-.56f)*height,.116f*height,.116f*height);
@@ -245,6 +249,10 @@ void clockRow(Graphics& g,int w,int h,Tick utc,bool empty,const Config& config){
             }else if(ch>=L'0' && ch<=L'9'){
                 digit(g,ch-L'0',x,cy-height*.5f,height,ink);x+=.72f*height;
             }
+        }
+        if(!half.empty()){
+            Font small(labelFont,height*.34f,FontStyleRegular,UnitPixel);
+            g.DrawString(half.c_str(),-1,&small,PointF(cx+(length*.5f-.25f)*height,cy+.3f*height),&fmt,&ink);
         }
         Font font(labelFont,em,FontStyleRegular,UnitPixel);
         for(size_t i=0;i<label.size();++i)
@@ -259,7 +267,9 @@ void clockRow(Graphics& g,int w,int h,Tick utc,bool empty,const Config& config){
         if(found==cities.end())continue;
         wstring title=name;CharUpperBuffW(title.data(),DWORD(title.size()));
         float cx=w*.5f+side*spacing*(i+1.11f);
-        draw(title,found->subtitle.substr(0,5),cx,false);
+        const auto time=withoutSeconds(found->subtitle);
+        const auto space=time.find(L' ');
+        draw(title,time.substr(0,space),cx,false,space==wstring::npos?L"":time.substr(space+1));
     }
 }
 
@@ -916,7 +926,7 @@ static void boardClocks(HDC dc,int w,int h,Tick utc){
             auto found=std::find_if(cities.begin(),cities.end(),[&](auto& c){return c.name==name;});
             if(found==cities.end())continue;
             title=name;CharUpperBuffW(title.data(),DWORD(title.size()));
-            value=found->subtitle.substr(0,5);
+            value=withoutSeconds(found->subtitle);
         }
         const float x=w*(i+.5f)/shown;
         Font small(&plain,h*.17f,FontStyleRegular,UnitPixel),large(face,h*(main?.56f:.42f),FontStyleRegular,UnitPixel);

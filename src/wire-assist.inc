@@ -204,7 +204,8 @@ bool Wire::away(const Config& c){
         lines.push_back(format(L"\u2022 A watch is on alert, counting %d.",state.count));
     if(lines.empty())return false;
     openCard(L"While you were away");
-    card.lines.push_back(gone<86400?format(L"%llu hours since you last looked.",gone/3600):format(L"%llu days since you last looked.",gone/86400));
+    const Tick count=gone<86400?gone/3600:gone/86400;
+    card.lines.push_back(format(L"%llu %ls%ls since you last looked.",count,gone<86400?L"hour":L"day",count==1?L"":L"s"));
     card.lines.insert(card.lines.end(),lines.begin(),lines.end());
     wordCard(awayRules,std::move(prompt),60);
     return true;

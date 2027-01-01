@@ -412,18 +412,18 @@ void MapWindow::layout(){
         area.top=stripBox.bottom+px(8);
         SetTimer(window,ClockTimer,200,nullptr);
     };
-    top=px(48);side=collapsed?0:px(railWidth);
+    top=px(44);side=collapsed?0:px(railWidth);
     listed=top+px(152);first=news?listed:listed+px(36);last=height-px(55);
     int margin=px(17);
-    area={side+margin,top+px(50),width-margin,height-margin};
+    area={side+margin,top+px(40),width-margin,height-margin};
     raised=0;
-    if(news)area.top=top+px(12);
+    if(news)area.top=top+px(2);
     if(full){
         // The page alone. Everything else waits outside the window.
         const RECT away{-100,-100,-90,-90};
         top=side=0;first=listed=0;last=height;
         // The name stays, on a strip of its own.
-        const int strip=px(48),wide=px(40)+px(10)+int(logo::wordWidth(float(px(24))))+1+px(14);
+        const int strip=px(48),wide=px(36)+px(10)+int(logo::wordWidth(float(px(22))))+1+px(14);
         area=readings?RECT{px(10),strip,width-px(10),height-px(10)}:RECT{0,strip,width,height};
         placeStrips();
         slider=ageSlider=homeButton=file=mode=view=finder.box=away;
@@ -448,24 +448,25 @@ void MapWindow::layout(){
     file=menu(titleLeft()+px(45),tr(L"File"));
     mode=menu(file.right,tr(L"Mode"));
     view=menu(mode.right,tr(L"View"));
-    // The dish and the name sit large in the middle of every page, and the
-    // rest of the bar goes around them. A narrow window keeps the dish.
-    const int mark=px(40),word=titleRight()-titleLeft()>=px(900)?px(10)+int(logo::wordWidth(float(px(24))))+1:0;
-    const int brandWide=mark+word+px(14),brandLeft=std::max<int>((width-brandWide)/2,view.right+px(10));
-    brandBox={brandLeft,0,brandLeft+brandWide,top};
     chips.clear();layoutChips();
     // The Dashboard's slider and city go in the title bar when they fit, so
     // the panels start right below it.
     if(readings && !news){
         SIZE city{};GetTextExtentPoint32W(dc,prefs->place.name.c_str(),int(prefs->place.name.size()),&city);
-        int used=std::max<int>(view.right,brandBox.right);
-        for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
-        const int town=titleRight()-px(18)-std::min<int>(city.cx,px(150))-px(36),bar=town-px(54)-px(110),from=bar-px(12)-name.cx;
+        // They sit left of Night, with room kept for at least the dish.
+        int used=view.right,corner=titleRight();
+        for(const auto& chip:chips){
+            if(chip.id==ChipNight)corner=chip.box.left;
+            else if(chip.id!=ChipFull)used=std::max<int>(used,chip.box.right);
+        }
+        used+=px(56);
+        const int town=corner-px(16)-std::min<int>(city.cx,px(150))-px(36),bar=town-px(54)-px(80),from=bar-px(12)-name.cx;
         if(from>=used+px(18)){
             raised=from;
-            slider={bar,px(5),bar+px(110),top-px(5)};
-            homeButton={town,px(3),titleRight()-px(10),top-px(3)};
-            area.top=top+px(8);
+            slider={bar,px(5),bar+px(80),top-px(5)};
+            homeButton={town,px(3),corner-px(8),top-px(3)};
+            area.top=top+px(2);
+            layoutChips(); // The logo moves out of their way.
         }
     }
     // A second toolbar row keeps both controls usable at minimum width.
@@ -475,17 +476,17 @@ void MapWindow::layout(){
     area.top+=second;
     placeStrips();
     int field=std::clamp((wrap?width-side-px(245):(available-px(310))/2),px(136),px(272));
-    finder.box={area.left,top+px(10),area.left+field,top+px(40)};
+    finder.box={area.left,top+px(4),area.left+field,top+px(34)};
     searchLayout();
     int a=(readings || wrap?side+px(36):finder.box.right+px(30))+name.cx;
     int length=readings?std::clamp((width-side)/7,px(74),px(158)):
         std::clamp((available-(wrap?px(175):field+px(385)))/2,px(63),px(144));
     const RECT lifted=slider,town=homeButton;
-    slider={a,top+second+px(12),a+length,top+second+px(38)};
+    slider={a,top+second+px(6),a+length,top+second+px(32)};
     a=slider.right+px(72)+ageName.cx;
     ageSlider={a,slider.top,a+length,slider.bottom};
     int end=wrap?finder.box.right:readings?slider.right+px(46):ageSlider.right+px(59);
-    homeButton={std::max<LONG>(end+px(73),width-px(204)),top+px(8),width-px(14),top+px(42)};
+    homeButton={std::max<LONG>(end+px(73),width-px(204)),top+px(2),width-px(14),top+px(36)};
     if(raised){slider=lifted;homeButton=town;}
     if(news)slider=ageSlider=homeButton=finder.box={-100,-100,-90,-90};
     SelectObject(dc,old);ReleaseDC(window,dc);
@@ -1033,8 +1034,8 @@ void MapWindow::chrome(HDC dc){
         return;
     }
     // The row with the slider and the city, which can be the title bar.
-    const int rowTop=raised?0:top,rowEnd=raised?top:top+px(50);
-    int center=(rowTop+rowEnd)/2,right=raised?titleRight()-px(18):width-px(23);
+    const int rowTop=raised?0:top,rowEnd=raised?top:top+px(38);
+    int center=(rowTop+rowEnd)/2,right=raised?homeButton.right-px(8):width-px(23);
     // Logarithmic spacing keeps the lower, commonly used counts easy to set.
     double fraction=std::log(shownDensity()/10.)/std::log(maxDensity/10.);
     int knob=slider.left+int(std::round(fraction*(slider.right-slider.left)));
@@ -1085,11 +1086,11 @@ void MapWindow::chrome(HDC dc){
     icon(away || hover==ReturnHome?L"\ue72c":L"\ue707",pin,center,away?ink:muted);
     if(!readings && !worldView()){
         auto range=format(manual.miles<10?L"%.1f %ls":L"%.0f %ls",manual.miles,tr(L"MI"));
-        label(dc,normal,range.c_str(),{pin-px(100),top,pin-px(20),top+px(50)},muted,DT_RIGHT);
+        label(dc,normal,range.c_str(),{pin-px(100),top,pin-px(20),top+px(38)},muted,DT_RIGHT);
     }
     label(dc,normal,place.name.c_str(),{pin+px(14),rowTop,right,rowEnd},text,DT_RIGHT);
     if(!raised && focus!=Count && pin-countX>px(290))
-        label(dc,bold,tr(readingName(focus)),{countX+px(51),top,pin-px(109),top+px(50)},text);
+        label(dc,bold,tr(readingName(focus)),{countX+px(51),top,pin-px(109),top+px(38)},text);
     if(collapsed)return;
     pages(dc);
     layerBar(dc);
@@ -1262,21 +1263,17 @@ void MapWindow::drawStrips(HDC dc){
         row(parts);
     }
     if(prefs->worldStrip){
-        static Tick minute=0;static vector<std::pair<wstring,wstring>> cities;
-        if(minute!=now/60){
-            minute=now/60;cities.clear();
+        // Made once a minute, and again when the clock style changes.
+        static Tick made=0;static vector<std::pair<wstring,wstring>> cities;
+        const Tick due=now/60*2+Tick(bool(twelveHour));
+        if(made!=due){
+            made=due;cities.clear();
             Series cards;Config universal;universal.useUtc=true;
             clocks(cards,universal,now);
             const auto& found=cards.at(WorldTime).points;
             for(const wchar_t* name:{L"Los Angeles",L"New York",L"São Paulo",L"UTC",L"London",L"Tokyo",L"Sydney"}){
                 if(!wcscmp(name,L"UTC")){cities.push_back({name,format(L"%02d:%02d",int(now/3600%24),int(now/60%60))});continue;}
-                for(const auto& c:found)if(c.name==name){
-                    // "HH:MM:SS" or "h:MM:SS PM": drop the seconds.
-                    auto time=c.subtitle;
-                    const auto colon=time.rfind(L':');
-                    if(colon!=wstring::npos)time.erase(colon,3);
-                    cities.push_back({name,time});
-                }
+                for(const auto& c:found)if(c.name==name)cities.push_back({name,withoutSeconds(c.subtitle)});
             }
         }
         vector<Part> parts;

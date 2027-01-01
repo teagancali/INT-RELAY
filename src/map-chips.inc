@@ -12,43 +12,73 @@ void MapWindow::layoutChips(){
     vector<Chip> next;
     HDC dc=GetDC(window);
     auto old=SelectObject(dc,normal);
-    int x=view.right+px(14);
-    const int end=(raised?raised:titleRight())-px(12);
-    auto add=[&](int id,const wstring& title,const wchar_t* glyph=nullptr,bool active=false,bool changed=false){
+    auto wide=[&](int id,const wstring& title,const wchar_t* glyph){
         SIZE size{};
         GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
         int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph || id==ViewLocal || id==ViewNational?38:22);
         if(id==ChipAI)w+=px(64); // Its star and switch.
-        // Step over the logo.
-        if(x+w>brandBox.left-px(10) && x<brandBox.right+px(10))x=brandBox.right+px(10);
-        if(x+w>end)return false;
-        next.push_back({id,{x,px(10),x+w,top-px(10)},title,glyph,active,changed});
-        x+=w+px(4);
-        return true;
+        return w;
     };
-    if(news){
-    }else if(readings){
-        if(board)for(size_t i=0;i<board->layouts.size();++i){
-            const auto& item=board->layouts[i];
-            bool active=item.name==prefs->panelLayout;
-            if(!add(ChipFirst+int(i),item.name,nullptr,active,active && board->differs(item.step)))break;
+    // Night and Full view hold the far right corner on every page.
+    // A window too narrow for every chip keeps just the moon for Night.
+    int x=0,limit=0;
+    vector<Chip> ends;
+    for(const bool tight:{false,true}){
+        next.clear();
+        bool fits=true;
+        int corner=titleRight()-px(10);
+        const wchar_t* moon=tight?L"":L"Night";
+        const int fullWide=wide(ChipFull,L"Full view",L"\ue740"),nightWide=wide(ChipNight,moon,L"\ue708");
+        const Chip fullChip{ChipFull,{corner-fullWide,px(8),corner,top-px(8)},L"Full view",L"\ue740",false,false};
+        corner-=fullWide+px(4);
+        const Chip nightChip{ChipNight,{corner-nightWide,px(8),corner,top-px(8)},moon,L"\ue708",night,false};
+        corner-=nightWide+px(4);
+        limit=raised?raised:corner;
+        x=view.right+px(8);
+        auto add=[&](int id,const wstring& title,const wchar_t* glyph=nullptr,bool active=false,bool changed=false){
+            const int w=wide(id,title,glyph);
+            if(x+w>limit-px(8))return fits=false;
+            next.push_back({id,{x,px(8),x+w,top-px(8)},title,glyph,active,changed});
+            x+=w+px(4);
+            return true;
+        };
+        // AI comes first on every page. Always there, greyed until the model is,
+        // so people know it exists.
+        add(ChipAI,L"AI",L"",false,ai::installed() && prefs->aiEnabled);
+        x+=px(4);
+        if(news){
+        }else if(readings){
+            if(board)for(size_t i=0;i<board->layouts.size();++i){
+                const auto& item=board->layouts[i];
+                bool active=item.name==prefs->panelLayout;
+                if(!add(ChipFirst+int(i),item.name,nullptr,active,active && board->differs(item.step)))break;
+            }
+            add(ChipAdd,L"",L"\ue710");
+            add(ChipLock,prefs->panelsLocked?L"Locked":L"Lock",prefs->panelsLocked?L"\ue72e":L"\ue785",prefs->panelsLocked);
+        }else{
+            add(ViewLocal,L"Local",nullptr,showing(ViewLocal));
+            add(ViewNational,L"National",nullptr,showing(ViewNational));
+            add(ViewWorld,L"World",nullptr,showing(ViewWorld));
+            x+=px(4);
+            add(ChipReplay,L"Replay",L"\ue81c",manual.replayAt!=0);
         }
-        add(ChipAdd,L"",L"\ue710");
-        add(ChipLock,prefs->panelsLocked?L"Locked":L"Lock",prefs->panelsLocked?L"\ue72e":L"\ue785",prefs->panelsLocked);
-    }else{
-        add(ViewLocal,L"Local",nullptr,showing(ViewLocal));
-        add(ViewNational,L"National",nullptr,showing(ViewNational));
-        add(ViewWorld,L"World",nullptr,showing(ViewWorld));
-        x+=px(8);
-        add(ChipReplay,L"Replay",L"\ue81c",manual.replayAt!=0);
+        ends={nightChip,fullChip};
+        if(fits)break;
     }
-    // Always there, greyed until the model is, so people know it exists.
-    add(ChipAI,L"AI",L"",false,ai::installed() && prefs->aiEnabled);
-    add(ChipNight,L"Night",L"\ue708",night);
-    add(ChipFull,L"Full view",L"\ue740");
+    next.insert(next.end(),ends.begin(),ends.end());
+    // The logo takes the room between the two ends, as near the middle as it
+    // can. A narrow window keeps the dish, or nothing.
+    const int low=x+px(6),high=limit-px(10),mark=px(36),dish=mark+px(12),
+        named=mark+px(10)+int(logo::wordWidth(float(px(22))))+1+px(14);
+    const RECT before=brandBox;
+    brandBox={};
+    for(const int w:{named,dish})if(high-low>=w){
+        const int left=std::clamp((width-w)/2,low,high-w);
+        brandBox={left,0,left+w,top};break;
+    }
     SelectObject(dc,old);ReleaseDC(window,dc);
     if(ai::installed() && prefs->aiEnabled)SetTimer(window,AiTimer,140,nullptr); // The twinkle.
-    bool same=next.size()==chips.size();
+    bool same=next.size()==chips.size() && EqualRect(&before,&brandBox);
     for(size_t i=0;same && i<next.size();++i)
         same=next[i].id==chips[i].id && next[i].title==chips[i].title && next[i].active==chips[i].active &&
              next[i].changed==chips[i].changed && EqualRect(&next[i].box,&chips[i].box);
@@ -59,7 +89,7 @@ void MapWindow::layoutChips(){
 // The dish and the name, in dashes, in the room the layout keeps for them.
 void MapWindow::drawBrand(HDC dc){
     if(IsRectEmpty(&brandBox))return;
-    const float mark=float(px(40)),high=float(px(24)),gap=float(px(10)),x=float(brandBox.left+px(4));
+    const float mark=float(px(36)),high=float(px(22)),gap=float(px(10)),x=float(brandBox.left+px(4));
     const auto now=GetTickCount64();
     if(!brandShownAt)brandShownAt=now;
     const bool moving=prefs && prefs->animate;
