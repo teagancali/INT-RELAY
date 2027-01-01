@@ -9,6 +9,10 @@
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
 
+## New in 0.9.2
+
+- A tidier top bar: AI on the left, Night and Full view at the far right on every page, and less empty space under the logo
+
 ## Fixed in 0.9.2
 
 - Screen saver: the city clocks across the top show the whole time with AM or PM, instead of cutting it short

@@ -6,6 +6,12 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 
 ## 0.9.2 (2026-12-31)
 
+**Changed**
+
+- Top bar: AI sits on the left and Night and Full view at the far right on every page, with the logo in the room between them
+- Top bar and the row under it are shorter, so pages get more room
+- A narrow window shows Night as its moon alone when there is no room for the word
+
 **Fixed**
 
 - Screen saver: the city clocks across the top show the whole time with AM or PM, instead of cutting it short
