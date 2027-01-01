@@ -4371,6 +4371,8 @@ static int testClockAlignment(){
     for(bool zulu:{false,true})for(bool combined:{false,true}){
         Config c;c.setAllReadings(false);c.skin=style;c.animate=false;c.useUtc=zulu;
         c.mask=bit(Clock)|(combined?bit(LocalDate)|bit(Uptime):0);
+        // The positions below are those of the 24-hour text.
+        c.clock24=true;c.useClockStyle();
         Model m;auto& grid=m.layout.grid;grid=Grid{400};
         m.update(c,{},1000);m.showTime=true;
         Surface frame;CHECK(frame.resize(grid));
@@ -4395,6 +4397,7 @@ static int testClockAlignment(){
             }
         }
     }
+    twelveHour=true;
     // Compare unchanged pixels of a proportional countdown and player.
     // The 1 and 8 have particularly different widths in Impact.
     for(auto style:{Skin::Default,Skin::Evangelion,Skin::Polar,Skin::Techtronic,Skin::FrutigerAero,Skin::Amp,Skin::Jet,Skin::Quasar})
