@@ -34,14 +34,14 @@ wstring launchDate(const Launch& event,const Config& c){
         if(GetDateFormatEx(c.locale().code,0,&t,pattern,localized,32,nullptr))date=localized;
     }
     // Placeholder times for a day or part of a day must not shift the date.
-    return exact?date+format(L"  %02u:%02u",unsigned(t.wHour),unsigned(t.wMinute))+(c.useUtc?L"Z":L""):date+L" UTC";
+    return exact?date+L"  "+clockText(t.wHour,t.wMinute)+(c.useUtc?L"Z":L""):date+L" UTC";
 }
 }
 SYSTEMTIME Config::displayTime(Tick utc) const {return calendar(utc,!useUtc);}
 wstring Config::timeLabel(Tick utc,bool date) const {
     if(!utc)return L"—";
     auto d=displayTime(utc);
-    auto text=format(L"%02d:%02d%ls",d.wHour,d.wMinute,useUtc?L"Z":L"");
+    auto text=clockText(d.wHour,d.wMinute)+(useUtc?L"Z":L"");
     return date?format(L"%02d/%02d ",d.wMonth,d.wDay)+text:text;
 }
 bool Launch::imminent(Tick now) const{

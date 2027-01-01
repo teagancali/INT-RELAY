@@ -515,7 +515,8 @@ struct App {
         adapter.publicIp=publicAddress.address;
     }
     void preview(Metric id){
-        if(!config.readingOn(id))return;
+        const bool toMap=!readingWindow() && (mapping() || config.windowed);
+        if(toMap?!config.forMap().readingOn(id):!config.readingOn(id))return;
         // A preview would move an already visible bar to the first slot.
         if(readingWindow() && !model.layout.overflow && model.layout.shows(id))return;
         if(!readingWindow() && (mapping() || config.windowed)){
@@ -758,8 +759,8 @@ struct App {
         if(active.on(Aircraft)){
             auto status=air.status(now);
             auto stamp=config.displayTime(air.stamp);
-            wstring message=status?air.caption(config,now):format(config.tr(L"%u aircraft  ·  %02d:%02d"),
-                            unsigned(air.feed.planes.size()),stamp.wHour,stamp.wMinute)+(config.useUtc?L"Z":L"");
+            wstring message=status?air.caption(config,now):format(config.tr(L"%u aircraft  ·  %ls"),
+                            unsigned(air.feed.planes.size()),clockText(stamp.wHour,stamp.wMinute).c_str())+(config.useUtc?L"Z":L"");
             if(!visible && status && now>=air.refreshAt && now>=air.blockedUntil && air.limitedUntil<=utcSeconds())
                 message=config.tr(L"Updates when the flight grid is visible.");
             if(settings.aircraftStatus!=message){settings.aircraftStatus=message;settings.sync();}
@@ -824,8 +825,8 @@ struct App {
             }
             auto status=sea.status(now);
             auto stamp=config.displayTime(sea.stamp);
-            wstring message=status?config.tr(status):format(config.tr(L"%u vessels  ·  %02d:%02d"),
-                              unsigned(sea.ships().size()),stamp.wHour,stamp.wMinute)+(config.useUtc?L"Z":L"");
+            wstring message=status?config.tr(status):format(config.tr(L"%u vessels  ·  %ls"),
+                              unsigned(sea.ships().size()),clockText(stamp.wHour,stamp.wMinute).c_str())+(config.useUtc?L"Z":L"");
             if(!showing && now>=sea.refreshAt && now>=sea.blockedUntil)
                 message=config.tr(L"Updates when marine traffic is visible.");
             if(settings.marineStatus!=message){settings.marineStatus=message;settings.sync();}
@@ -955,6 +956,7 @@ struct App {
     }
     void change(){
         dirty=true;SetTimer(host,SaveSoon,400,nullptr);
+        config.useClockStyle();
         loadWidget();
         if(mode==SaverCommand::Configure)return;
         tip();
@@ -1455,18 +1457,26 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             else if(wp==ToggleSounds){
                 a.config.tones=!a.config.tones;
                 if(a.config.tones)sound(0);
-            }else if(wp==ToggleAll){
-                a.config.setAllReadings(!a.config.anyReading());
-                if(!a.readingWindow())a.config.topography=a.config.waterways=a.config.anyReading();
-                a.monitor.focus=Count;a.monitor.manual.setSelection();
-            }else if(wp==ToggleGroup && lp>AllMode && lp<ModeCount){
-                a.monitor.toggleGroup(a.config,Mode(lp));
-            }else if(wp==ChangeMode && lp>=0 && lp<ModeCount){
-                a.config.selectMode(Mode(lp));a.monitor.focus=Count;a.monitor.manual.setSelection();
-            }else if(wp==ChangeReading && lp>=0 && lp<ReadingEnd && lp!=Count && lp!=EndMetric &&
-                     (a.monitor.readings || MapWindow::supports(Metric(lp)))){
-                auto id=Metric(lp);
-                a.config.setReading(id,!a.config.readingOn(id));
+            }else if(wp==ToggleAll || wp==ToggleGroup || wp==ChangeMode || wp==ChangeReading){
+                // Each page changes its own list of sources.
+                const bool onMap=a.mapping() && !a.monitor.readings;
+                Config list=onMap?a.config.forMap():Config{};
+                Config& target=onMap?list:a.config;
+                if(wp==ToggleAll){
+                    target.setAllReadings(!target.anyReading());
+                    if(!a.readingWindow())target.topography=target.waterways=target.anyReading();
+                    a.monitor.focus=Count;a.monitor.manual.setSelection();
+                }else if(wp==ToggleGroup && lp>AllMode && lp<ModeCount){
+                    a.monitor.toggleGroup(target,Mode(lp));
+                }else if(wp==ChangeMode && lp>=0 && lp<ModeCount){
+                    target.selectMode(Mode(lp));a.monitor.focus=Count;a.monitor.manual.setSelection();
+                    a.config.mode=target.mode;
+                }else if(wp==ChangeReading && lp>=0 && lp<ReadingEnd && lp!=Count && lp!=EndMetric &&
+                         (a.monitor.readings || MapWindow::supports(Metric(lp)))){
+                    auto id=Metric(lp);
+                    target.setReading(id,!target.readingOn(id));
+                }else break;
+                if(onMap)a.config.keepMap(list);
             }else break;
             a.change();
             if(a.settings.window)a.settings.build();

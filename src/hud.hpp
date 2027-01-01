@@ -6,6 +6,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define _WIN32_WINNT 0x0A00
+#include <atomic>
 #include <winsock2.h>
 #include <windows.h>
 #endif
@@ -32,6 +33,15 @@ template<typename... Args> wstring format(const wchar_t* pattern, Args... args) 
     wchar_t buf[256]{};
     swprintf(buf, 256, pattern, args...);
     return buf;
+}
+
+// How every clock on screen reads. Set from the settings; UTC stays 24-hour.
+inline std::atomic<bool> twelveHour{true};
+inline wstring clockText(int hour,int minute,int second=-1){
+    if(!twelveHour)return second<0?format(L"%02d:%02d",hour,minute):format(L"%02d:%02d:%02d",hour,minute,second);
+    const int h=hour%12?hour%12:12;
+    const wchar_t* half=hour<12?L"AM":L"PM";
+    return second<0?format(L"%d:%02d %ls",h,minute,half):format(L"%d:%02d:%02d %ls",h,minute,second,half);
 }
 
 enum Metric { Cpu, Ram, Disk, Rx, Tx, Gpu, Battery, Processes, Audio, Idle, Clock, Uptime, Weather, SystemInfo, Weekly, Aircraft, Satellites, LocalDate, Temperatures, Fans, Adapter, Marine, Count,
@@ -461,6 +471,15 @@ struct Config : DisplayOptions {
     ReadingSet locks;
     bool readingOn(Metric id) const;
     void setReading(Metric id,bool value);
+    // The map keeps a list of sources of its own, apart from the Dashboard's.
+    struct Sources {unsigned mask=0;Channels enabled;bool launches=false;} mapList;
+    bool mapOwn=false; // Until then the map follows the Dashboard.
+    bool clock24=false;
+    void useClockStyle() const {twelveHour=!clock24 && !useUtc;}
+    void splitMap(){if(!mapOwn){mapList={mask,enabled,launches};mapOwn=true;}}
+    Config forMap() const; // A copy that reads as the map does.
+    bool mapReadingOn(Metric id) const;
+    void keepMap(const Config& list); // Store a changed copy as the map's.
     bool wideReading(Metric id) const;
     bool toggleLock(Metric id,int cells,int bars);
     bool graph=true,meter=true,launches=true,nowPlaying=true,publicIp=false;

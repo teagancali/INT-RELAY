@@ -19,8 +19,10 @@ void MapWindow::layoutChips(){
         GetTextExtentPoint32W(dc,title.c_str(),int(title.size()),&size);
         int w=title.empty()?px(28):std::min<int>(size.cx,px(150))+px(glyph || id==ViewLocal || id==ViewNational?38:22);
         if(id==ChipAI)w+=px(64); // Its star and switch.
+        // Step over the logo.
+        if(x+w>brandBox.left-px(10) && x<brandBox.right+px(10))x=brandBox.right+px(10);
         if(x+w>end)return false;
-        next.push_back({id,{x,px(5),x+w,top-px(5)},title,glyph,active,changed});
+        next.push_back({id,{x,px(10),x+w,top-px(10)},title,glyph,active,changed});
         x+=w+px(4);
         return true;
     };
@@ -54,24 +56,18 @@ void MapWindow::layoutChips(){
     chips=std::move(next);
     RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
 }
-// The dish and the name, in dashes, in the middle of the title bar wherever the
-// chips leave room.
+// The dish and the name, in dashes, in the room the layout keeps for them.
 void MapWindow::drawBrand(HDC dc){
-    const float mark=float(px(28)),high=float(px(16)),gap=float(px(8));
-    const int w=int(mark+gap+logo::wordWidth(high))+1;
-    const int x=(width-w)/2;
-    int used=view.right;
-    for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
-    brandBox={};
-    if(naming!=NotNaming || x<used+px(24) || x+w>(raised?raised:titleRight())-px(24))return;
-    brandBox={x-px(2),0,x+w+px(10),top};
+    if(IsRectEmpty(&brandBox))return;
+    const float mark=float(px(40)),high=float(px(24)),gap=float(px(10)),x=float(brandBox.left+px(4));
     const auto now=GetTickCount64();
     if(!brandShownAt)brandShownAt=now;
     const bool moving=prefs && prefs->animate;
     const float rise=moving?std::min(1.f,float(now-brandShownAt)/1400):1;
     Gdiplus::Graphics g(dc);
-    logo::dish(g,float(x),float((top-int(mark))/2),mark,moving?now:0,rise);
-    logo::word(g,x+mark+gap,float((top-int(high))/2+px(1)),high,moving?now:0,rise);
+    logo::dish(g,x,float((brandBox.bottom-int(mark))/2),mark,moving?now:0,rise);
+    if(brandBox.right-brandBox.left>px(70))
+        logo::word(g,x+mark+gap,float((brandBox.bottom-int(high))/2+px(1)),high,moving?now:0,rise);
     if(moving)SetTimer(window,BrandTimer,rise<1?30:80,nullptr);
 }
 void MapWindow::tickBrand(){

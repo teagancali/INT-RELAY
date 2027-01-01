@@ -23,7 +23,7 @@ enum Control {
     GridWidth, GridHeight, WidthValue, HeightValue, HideStarlink, HideNorad, PublicIp, AirMap,
     GovernmentOnly, SatelliteMap, MarineMap, HideStationary, MarineCredit, ReadingList, ModePick,
     Priority, Sounds, ToggleReadings, UseUtc, ShuffleNow, SkinPick, FullMap, MapHighlights, WidgetMode, AlertsOnly,
-    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord
+    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord, Clock24
 };
 static_assert(Clocks<CategoryFirst && AiText<MetricStart);
 // How the screen saver looks: the Dashboard, the map or the older wall.
@@ -654,7 +654,8 @@ void Settings::build(){
         runAtStartup=startup.enabled();
         auto startupButton=button(Startup,tr(L"Run at startup"),20,63,205,34);
         if(startup.path.empty())EnableWindow(startupButton,FALSE);
-        button(UseUtc,tr(L"Use UTC (Zulu)"),235,63,205,34);
+        button(UseUtc,tr(L"Use UTC (Zulu)"),235,63,120,34);
+        button(Clock24,tr(L"24-hour"),360,63,80,34);
         text(tr(L"Language"),20,118,204);
         auto language=combo(LanguagePick,245,111,195);
         for(auto& item:locales)populate(language,item.name);
@@ -888,6 +889,7 @@ bool Settings::checked(int id)const{
     switch(id){
     case AlertsOnly:return cfg->alertsOnly;
     case UseUtc:return cfg->useUtc;
+    case Clock24:return cfg->clock24;
     case Priority:return cfg->priority;
     case Sounds:return cfg->tones;
     case Startup:return runAtStartup;
@@ -956,7 +958,7 @@ void Settings::sync(){
     else if(!lookup.notice.empty())message=cfg->tr(lookup.notice);
     else if(!cfg->wantsWeather())message=cfg->tr(L"Weather is off.");
     else if(!status.empty())message=cfg->tr(status);
-    else if(forecastTime.wYear)message=format(cfg->tr(L"Forecast updated at %02d:%02d. Hourly updates. Rain shows each day's highest hourly chance."),forecastTime.wHour,forecastTime.wMinute);
+    else if(forecastTime.wYear)message=format(cfg->tr(L"Forecast updated at %ls. Hourly updates. Rain shows each day's highest hourly chance."),clockText(forecastTime.wHour,forecastTime.wMinute).c_str());
     title(window,Status,message);
     if(auto button=GetDlgItem(window,Search))EnableWindow(button,!lookup.searching);
 }
@@ -1101,7 +1103,8 @@ void Settings::action(int id,int code){
         switch(id){
         case ToggleReadings:cfg->setAllReadings(!cfg->anyReading());break;
         case AlertsOnly:cfg->alertsOnly=!cfg->alertsOnly;break;
-        case UseUtc:cfg->useUtc=!cfg->useUtc;break;
+        case UseUtc:cfg->useUtc=!cfg->useUtc;cfg->useClockStyle();break;
+        case Clock24:cfg->clock24=!cfg->clock24;cfg->useClockStyle();break;
         case Priority:cfg->priority=!cfg->priority;break;
         case Sounds:cfg->tones=!cfg->tones;break;
         case ColorPick:{
@@ -1195,7 +1198,7 @@ void Settings::paintItem(const DRAWITEMSTRUCT& item){
     bool tabButton=id>=GeneralTab&&id<=AboutTab,active=tabButton&&id==GeneralTab+tab;
     if(category)active=id==CategoryFirst+activeCategory;
     if(id==UnitC||id==UnitF)active=checked(id);
-    bool toggle=id==AiUse||id==AiNews||(id>=HideStarlink&&id<=HideStationary)||id==NowPlaying||id==Startup||id==UseUtc||id==AlertsOnly||id==FullMap||id==Clocks||id==AutoUpdate||id==WidgetMode||(id>=Shuffle&&id<=Graph)||(id>=TrackLaunches&&id<=HideEmpty)||(id>=MetricStart&&id<InspectStart)||id==Priority||id==Sounds||(id>=ModesFirst&&id<BandsFirst+3);
+    bool toggle=id==AiUse||id==AiNews||(id>=HideStarlink&&id<=HideStationary)||id==NowPlaying||id==Startup||id==UseUtc||id==Clock24||id==AlertsOnly||id==FullMap||id==Clocks||id==AutoUpdate||id==WidgetMode||(id>=Shuffle&&id<=Graph)||(id>=TrackLaunches&&id<=HideEmpty)||(id>=MetricStart&&id<InspectStart)||id==Priority||id==Sounds||(id>=ModesFirst&&id<BandsFirst+3);
     bool readingRow=id>=InspectStart && id<InspectStart+ReadingEnd;
     auto metric=readingRow?Metric(id-InspectStart):Count;
     bool locked=readingRow && cfg->locks[metric];

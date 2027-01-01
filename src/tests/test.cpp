@@ -1923,6 +1923,24 @@ static int testTrends(){
     return 0;
 }
 // The featured odds can be read under the pointer.
+// The Dashboard and the map each keep their own list of sources.
+static int testSeparateSources(){
+    Config c;
+    c.setReading(Marine,false);
+    c.splitMap();
+    auto list=c.forMap();list.setReading(Marine,true);c.keepMap(list);
+    CHECK(c.mapReadingOn(Marine) && !c.readingOn(Marine));
+    CHECK(c.forMap().readingOn(Marine));
+    c.setReading(Cpu,false);
+    CHECK(c.mapReadingOn(Cpu)); // The Dashboard's switch leaves the map alone.
+    wchar_t folder[MAX_PATH]{};GetTempPathW(MAX_PATH,folder);
+    const auto path=wstring(folder)+L"intmon-sources-test.json";
+    CHECK(saveConfig(path,c));
+    Config back;CHECK(loadConfig(path,back));
+    CHECK(back.mapReadingOn(Marine) && !back.readingOn(Marine) && back.mapReadingOn(Cpu) && !back.readingOn(Cpu));
+    DeleteFileW(path.c_str());
+    return 0;
+}
 static int testOddsHover(){
     const auto read=readOddsLine("{\"data\":[{\"timestamp\":1798351200,\"price\":0.5},{\"price\":0.6},{\"timestamp\":1798358400,\"price\":2}]}");
     CHECK(read.price.size()==1 && read.when.size()==1 && read.when[0]==11644473600ull+1798351200ull);
@@ -5053,6 +5071,7 @@ int main(int argc,char** argv){
     CHECK(testPlaceFocus()==0);
     CHECK(testTrends()==0);
     CHECK(testPictureDay()==0);
+    CHECK(testSeparateSources()==0);
     CHECK(testOddsHover()==0);
     CHECK(testTranslations()==0);
     CHECK(testPostcode()==0);
@@ -5403,7 +5422,7 @@ int main(int argc,char** argv){
             CHECK(same.size()==1 && same[0].city==L"DENVER" && unknown.size()==1 && unknown[0].city==L"LOCAL" && unknown[0].time==same[0].time);
             const int there=(minutes+420)%1440;
             CHECK(away.size()==2 && away[0].city==L"LOCAL" && away[0].time==same[0].time && away[1].city==L"DENVER" &&
-                  away[1].time==format(L"%02d:%02d",there/60,there%60));
+                  away[1].time==clockText(there/60,there%60));
             // West of Greenwich, just after midnight there.
             CHECK(homeClocks(read,offset-86400,now).size()==1);
         }

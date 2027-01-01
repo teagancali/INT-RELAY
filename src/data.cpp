@@ -216,7 +216,7 @@ wstring restorePreferences(const wstring& portable,const wstring& local,Config& 
         if(file!=local && !local.empty() && CopyFileW(old.c_str(),local.c_str(),TRUE))return local;
         return file;
     }
-    c.color=c.skinPrimary();c.firstRun=true;
+    c.color=c.skinPrimary();c.firstRun=true;c.splitMap();
     return portable;
 }
 // A reader may briefly hold the previous settings file open after a save.
@@ -479,7 +479,7 @@ bool loadConfig(const wstring& path, Config& c){
     }
     flag("topography",c.topography);flag("waterways",c.waterways);
     flag("eventPriority",c.priority);flag("instrumentTones",c.tones);
-    flag("useUtc",c.useUtc);
+    flag("useUtc",c.useUtc);flag("clock24",c.clock24);
     const int modeId=integer("operationMode",0,0,17);
     c.mode=savedMode(modeId);
     c.radioModes=integer("radioModes",15,1,15);
@@ -577,6 +577,20 @@ bool loadConfig(const wstring& path, Config& c){
         if(obj.get(key).is<picojson::object>())p=location(obj.get(key));
     }
     if(p.valid())c.place=p;
+    // The map's own sources. A file from before they parted starts them as a copy.
+    c.mapOwn=false;
+    auto& map=obj.get("map");
+    if(map.is<picojson::object>() && map.get("instruments").is<picojson::object>()){
+        c.mapOwn=true;
+        const auto saved=num(map,"readings",c.mask);
+        c.mapList.mask=saved>=0 && saved<(1<<Count)?unsigned(saved):c.mask;
+        const auto& on=map.get("instruments");
+        c.mapList.enabled=c.enabled;
+        for(auto& spec:channels)if(on.get(utf8(spec.name)).is<bool>())
+            c.mapList.enabled[spec.id]=on.get(utf8(spec.name)).get<bool>();
+        c.mapList.launches=map.get("launches").is<bool>()?map.get("launches").get<bool>():c.launches;
+    }else c.splitMap();
+    c.useClockStyle();
     return true;
 }
 static void saveDisplay(picojson::object& obj,const DisplayOptions& c){
@@ -669,12 +683,18 @@ bool saveConfig(const wstring& path,const Config& c){
     obj["places"]=Json(places);obj["newsFeeds"]=Json(feeds);
     obj["topography"]=Json(c.topography);obj["waterways"]=Json(c.waterways);
     obj["eventPriority"]=Json(c.priority);obj["instrumentTones"]=Json(c.tones);
-    obj["useUtc"]=Json(c.useUtc);
+    obj["useUtc"]=Json(c.useUtc);obj["clock24"]=Json(c.clock24);
     obj["operationMode"]=Json(double(modeIds[c.mode]));
     obj["radioModes"]=Json(double(c.radioModes));obj["radioBands"]=Json(double(c.radioBands));
     picojson::object readings;
     for(auto& spec:channels)readings[utf8(spec.name)]=Json(bool(c.enabled[spec.id]));
     obj["instruments"]=Json(readings);
+    if(c.mapOwn){
+        picojson::object map,on;
+        for(auto& spec:channels)on[utf8(spec.name)]=Json(bool(c.mapList.enabled[spec.id]));
+        map["readings"]=Json(double(c.mapList.mask));map["launches"]=Json(c.mapList.launches);
+        map["instruments"]=Json(on);obj["map"]=Json(map);
+    }
     picojson::object locks;
     for(int i=0;i<ReadingEnd;i++)if(c.locks[i] && c.readingOn(Metric(i)))
         locks[utf8(readingName(Metric(i)))]=Json(true);

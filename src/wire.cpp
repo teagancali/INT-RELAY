@@ -175,7 +175,7 @@ wstring clockIn(const wchar_t* key){
     if(it==cache.end())return L"--:--";
     SYSTEMTIME utc{},local{};GetSystemTime(&utc);
     if(!SystemTimeToTzSpecificLocalTimeEx(&it->second,&utc,&local))return L"--:--";
-    return format(L"%02d:%02d",local.wHour,local.wMinute);
+    return clockText(local.wHour,local.wMinute);
 }
 enum Role {Tanker,Recon,Transport,Helicopter,Fighter,Trainer,Other,RoleCount};
 const wchar_t* roleNames[]{L"TANKER",L"RECON / COMMAND",L"TRANSPORT",L"HELICOPTER",L"FIGHTER / BOMBER",L"TRAINER",L"OTHER"};
@@ -343,7 +343,7 @@ void Wire::historyPane(const RECT& all,const Config& c){
         const bool fresh=a.utc+6>utc;
         if(fresh)fill({r.left,y,r.left+px(3),y+row},green);
         const auto t=c.displayTime(a.utc);
-        text(small,format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),x,y,px(62),row,fresh?green:quiet);
+        text(small,twelveHour?clockText(t.wHour,t.wMinute):clockText(t.wHour,t.wMinute,t.wSecond),x,y,px(62),row,fresh?green:quiet);
         text(small,a.source,x+px(68),y,px(76),row,fresh?bright:normal);
         text(small,a.detail,x+px(150),y,w-px(150),row,fresh?bright:quiet);
         y+=row;
@@ -670,9 +670,10 @@ void Wire::stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const
         const Tick age=utc-std::min(utc,item.story.utc);
         auto t=c.displayTime(item.story.utc);
         int x=line.left+px(9);
-        text(mono,t.wDay==today?format(L"%02d:%02d",t.wHour,t.wMinute):format(L"%02d/%02d",t.wMonth,t.wDay),x,line.top,px(38),row,
+        const int stamp=twelveHour?px(58):px(38);
+        text(mono,t.wDay==today?clockText(t.wHour,t.wMinute):format(L"%02d/%02d",t.wMonth,t.wDay),x,line.top,stamp,row,
              age<900?green:age<3600?RGB(150,190,160):quiet);
-        x+=px(42);
+        x+=stamp+px(4);
         const int tag=tags?px(104):px(100);
         text(mono,upperCase(s.name),x,line.top,tag-px(6),row,topicColor(item.topic));
         x+=tag;
@@ -1122,7 +1123,7 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         const auto t=c.displayTime(oddsAt);
         const bool stale=utc>oddsAt+360;
         const int left=x+ask.cx+px(16)+px(10);
-        text(small,stale?format(L"NOT UPDATING %02d:%02d",t.wHour,t.wMinute):format(L"UPDATED %02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),
+        text(small,stale?L"NOT UPDATING "+clockText(t.wHour,t.wMinute):L"UPDATED "+clockText(t.wHour,t.wMinute,t.wSecond),
              left,r.top,r.right-px(9)-left,tabHeight,stale?red:quiet,DT_RIGHT);
     }
     r.top+=tabHeight+px(6);
@@ -1211,10 +1212,11 @@ void Wire::calendarPane(const RECT& all,const Config& c){
         const auto& e=*list[i];
         auto t=c.displayTime(e.utc);
         const bool soon=e.utc<utc+3600;
-        text(mono,format(L"%ls %02d:%02d",days[t.wDayOfWeek%7],t.wHour,t.wMinute),x,y,px(72),row,soon?amber:quiet);
-        text(strong,e.place,x+px(76),y,px(30),row,e.high?red:normal);
+        const int wide=twelveHour?px(92):px(72);
+        text(mono,wstring(days[t.wDayOfWeek%7])+L" "+clockText(t.wHour,t.wMinute),x,y,wide,row,soon?amber:quiet);
+        text(strong,e.place,x+wide+px(4),y,px(30),row,e.high?red:normal);
         const int side=e.forecast.empty()?0:px(56);
-        text(prose,e.name,x+px(108),y,w-px(108)-side,row,e.high?bright:normal);
+        text(prose,e.name,x+wide+px(36),y,w-wide-px(36)-side,row,e.high?bright:normal);
         if(side)text(mono,e.forecast,x+w-side,y,side,row,quiet,DT_RIGHT);
     }
 }
@@ -1336,12 +1338,12 @@ void Wire::gatePane(const RECT& all,const Config& c){
 // time. The headlines use this computer's time, so it always comes first.
 vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc){
     const auto t=c.displayTime(utc);
-    const auto here=format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond);
+    const auto here=clockText(t.wHour,t.wMinute,t.wSecond);
     if(c.useUtc)return {{L"UTC",here}};
     if(!offset)return {{L"LOCAL",here}};
     const int there=int(((long long)(utc)+*offset)%86400/60);
     if(there==t.wHour*60+t.wMinute)return {{upperCase(c.place.name),here}};
-    return {{L"LOCAL",here},{upperCase(c.place.name),format(L"%02d:%02d",there/60,there%60)}};
+    return {{L"LOCAL",here},{upperCase(c.place.name),clockText(there/60,there%60)}};
 }
 vector<WireClock> fittingClocks(const vector<WireClock>& homes,const wstring& utcTime,int room,
                                 const std::function<int(const WireClock&)>& width,int gap){
@@ -1384,7 +1386,7 @@ void Wire::header(const RECT& r,const Config& c){
     // The counts give way to the home clocks on a narrow window.
     int homeRoom=0;
     for(const auto& home:homes)homeRoom+=width(home)+px(13);
-    homeRoom+=width({zones[0].city,L"00:00"})+px(13);
+    homeRoom+=width({zones[0].city,clockText(12,0)})+px(13);
     auto stat=[&](const wstring& value,const wchar_t* name,COLORREF color){
         SIZE a{},b{};
         SelectObject(page,strong);GetTextExtentPoint32W(page,value.c_str(),int(value.size()),&a);
@@ -1417,7 +1419,7 @@ void Wire::header(const RECT& r,const Config& c){
     vector<const Zone*> shown;
     for(const auto& zone:zones){
         if(std::any_of(homes.begin(),homes.end(),[&](const WireClock& home){return home.city==zone.city;}))continue; // Already there.
-        const int w=width({zone.city,L"00:00"});
+        const int w=width({zone.city,clockText(12,0)});
         if(w>room)break;
         room-=w+px(13);shown.push_back(&zone);
     }
@@ -1475,7 +1477,7 @@ void Wire::buildCrawl(Strip& strip,HDC like,const Config& c){
     };
     for(int i:list){
         auto t=c.displayTime(items[i].story.utc);
-        Part p{format(L"%02d:%02d",t.wHour,t.wMinute),upperCase(sources[items[i].source].name),items[i].story.title,0,0,0};
+        Part p{clockText(t.wHour,t.wMinute),upperCase(sources[items[i].source].name),items[i].story.title,0,0,0};
         p.a=measure(mono,p.time)+px(8);p.b=measure(strong,p.source)+px(10);p.w=p.a+p.b+measure(prose,p.words)+px(44);
         total+=p.w;parts.push_back(std::move(p));
     }
@@ -1622,6 +1624,11 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     auto arrived=[&](const RECT& r){historyPane(r,c);};
     const int wide=MulDiv(w,96,scale);
     featureRect={};plot={};plotPoints=0;
+    // The odds keep room for their chart, whatever shares the column.
+    auto chart=[&](int weight,int others){
+        const int need=std::min(px(360),H*7/10);
+        return H>need?std::max(weight,(others*need+H-need-1)/(H-need)):weight;
+    };
     if(view==GlobeView)globeView({0,y0,w,y1},c);
     else if(view==WatchView)watchView({0,y0,w,y1},c);
     else if(view==AnalysisView)analysisView({0,y0,w,y1},c);
@@ -1633,25 +1640,25 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
             calendarPane({r.left,r.top,middle-gap/2,r.bottom},c);
             noticePane({middle+gap-gap/2,r.top,r.right,r.bottom},c);
         };
-        if(aiHere)column(0,a,{{19,everything},{20,now},{51,bets},{10,pair}});
-        else column(0,a,{{22,everything},{68,bets},{10,pair}});
+        if(aiHere)column(0,a,{{19,everything},{20,now},{chart(51,49),bets},{10,pair}});
+        else column(0,a,{{22,everything},{chart(68,32),bets},{10,pair}});
         column(a+gap,b,{{34,leading},{33,worldPart},{33,nation}});
         column(a+b+2*gap,b,{{27,conflict},{23,market},{17,cyber},{17,local},{16,trends}});
         column(a+2*b+3*gap,d,{{29,risks},{33,military},{24,passages},{14,arrived}});
     }else if(wide>=1050){
         const int a=(w-2*gap)*42/100,b=(w-2*gap)*30/100,d=w-2*gap-a-b;
-        if(!aiHere)column(0,a,{{24,everything},{76,bets}});
-        else if(H<px(760))column(0,a,{{17,everything},{23,now},{60,bets}});
-        else column(0,a,{{21,everything},{22,now},{57,bets}});
+        if(!aiHere)column(0,a,{{24,everything},{chart(76,24),bets}});
+        else if(H<px(760))column(0,a,{{17,everything},{23,now},{chart(60,40),bets}});
+        else column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
         column(a+gap,b,{{26,leading},{21,worldPart},{19,nation},{17,local},{17,trends}});
         column(a+b+2*gap,d,{{25,risks},{26,military},{18,passages},{18,official},{13,arrived}});
     }else if(wide<650){
         // Two columns would be too narrow for a headline or a table.
-        column(0,w,{{26,everything},{19,leading},{43,bets},{12,trends}});
+        column(0,w,{{26,everything},{19,leading},{chart(43,57),bets},{12,trends}});
     }else{
         const int a=(w-gap)*52/100;
-        if(aiHere)column(0,a,{{21,everything},{22,now},{57,bets}});
-        else column(0,a,{{32,everything},{68,bets}});
+        if(aiHere)column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
+        else column(0,a,{{32,everything},{chart(68,32),bets}});
         column(a+gap,w-gap-a,{{30,leading},{26,risks},{17,military},{14,trends},{13,arrived}});
     }
     drawing=-1;

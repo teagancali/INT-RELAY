@@ -80,6 +80,25 @@ void Config::setReading(Metric id,bool value){
             else mask&=~bit(id);
     }
 }
+bool Config::mapReadingOn(Metric id) const{
+    if(!mapOwn)return readingOn(id);
+    if(id==LaunchBar)return mapList.launches;
+    if(id==MusicBar || id==GraphBar || id==MeterBar)return false;
+    return extra(id)?mapList.enabled[id]:(mapList.mask&bit(id))!=0;
+}
+Config Config::forMap() const{
+    Config list=*this;
+    if(!mapOwn)return list;
+    list.mapOwn=false;
+    list.mask=mapList.mask;list.enabled=mapList.enabled;list.launches=mapList.launches;
+    list.nowPlaying=list.graph=list.meter=list.publicIp=false; // Never on a map.
+    return list;
+}
+void Config::keepMap(const Config& list){
+    if(mapOwn)mapList={list.mask,list.enabled,list.launches};
+    else{mask=list.mask;enabled=list.enabled;launches=list.launches;}
+    topography=list.topography;waterways=list.waterways;
+}
 bool Config::wideReading(Metric id) const{
     if(id>EndMetric || compactInstrument(id))return true;
     if(id==Adapter || barGroup(id)==Clock || barGroup(id)==Temperatures)return true;

@@ -955,7 +955,7 @@
             const auto& e=log.entries[i];
             auto t=config.displayTime(e.utc);
             float y=34.4f+(i-first)*11.75f;
-            label(format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),9,y,49,font,mint,false,mono);
+            label(twelveHour?clockText(t.wHour,t.wMinute):clockText(t.wHour,t.wMinute,t.wSecond),9,y,49,font,mint,false,mono);
             if(e.bytes){
                 label(e.source,61,y,66,font,ice,false,mono,true);
                 label(config.tr(e.detail),130,y,end-187,font,hot,false,mono,true);
