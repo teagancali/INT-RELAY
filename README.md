@@ -32,13 +32,13 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 </td>
 <td width="50%" valign="top">
 <a href="docs/images/mac-newswire.png"><img src="docs/images/mac-newswire.png" alt="Newswire with headlines, risk watch and markets"></a>
-<br><b>📰 Newswire</b><br>50+ news feeds, top stories, regions heating up and trending searches.
+<br><b>📰 Newswire</b><br>50+ news feeds, top stories, regions heating up, trending searches, prediction odds with a chart and an event history.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <a href="docs/images/windows-dashboard.png"><img src="docs/images/windows-dashboard.png" alt="Dashboard filled with instrument panels"></a>
-<br><b>🎛️ Dashboard</b><br>Drag and resize 100+ readings and layers into your own layout.
+<br><b>🎛️ Dashboard</b><br>Drag and resize 100+ readings and layers into your own layout. Its source list is separate from the Map's.
 </td>
 <td width="50%" valign="top">
 <a href="docs/images/mac-map-tools.png"><img src="docs/images/mac-map-tools.png" alt="Map toolbox with a drawn area around a city"></a>
@@ -57,7 +57,7 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 </tr>
 </table>
 
-Also prediction odds, and optional AI summaries that run on your own computer through [Ollama](https://ollama.com/download).
+Also a desktop widget, a Polymarket odds widget, times in AM/PM (or 24-hour, in Settings), and optional AI that runs on your own computer through [Ollama](https://ollama.com/download).
 
 ## Install
 
