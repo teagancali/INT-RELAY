@@ -1262,9 +1262,11 @@ void MapWindow::drawStrips(HDC dc){
         row(parts);
     }
     if(prefs->worldStrip){
-        static Tick minute=0;static vector<std::pair<wstring,wstring>> cities;
-        if(minute!=now/60){
-            minute=now/60;cities.clear();
+        // Made once a minute, and again when the clock style changes.
+        static Tick made=0;static vector<std::pair<wstring,wstring>> cities;
+        const Tick due=now/60*2+Tick(bool(twelveHour));
+        if(made!=due){
+            made=due;cities.clear();
             Series cards;Config universal;universal.useUtc=true;
             clocks(cards,universal,now);
             const auto& found=cards.at(WorldTime).points;

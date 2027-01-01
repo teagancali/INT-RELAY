@@ -4,11 +4,16 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
-## Unreleased
+## 0.9.2 (2026-12-31)
 
 **Fixed**
 
 - Screen saver: the city clocks across the top show the whole time with AM or PM, instead of cutting it short
+- Screen saver: the Quasar skin's small dials show the right minutes, and appear for one-digit hours too
+- Switching between AM/PM and 24-hour now updates the Map's city times and the Newswire ticker at once
+- Odds widget: pointing at the start of a chart says "1 hour ago" or "under an hour ago", not "1 hours ago" or "0 hours ago"
+- "While you were away" says "1 hour" and "1 day" correctly
+- Odds widget: a resize that fails can no longer write past the end of its picture
 
 ## 0.9.1 (2026-12-31)
 

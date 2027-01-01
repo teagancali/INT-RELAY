@@ -1539,7 +1539,10 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     hits.push_back({askBox,Act,int(actions.size())-1});
     tape={0,px(34),w,px(58)};crawl={0,h-px(48),w,h-px(20)};
     if(!tapeStrip.width || tapeStrip.links.empty())buildTape(like);
-    if(!crawlStrip.width || (settled && !crawlSettled)){buildCrawl(crawlStrip,like,c);crawlNext.release();crawlSettled=settled;}
+    const int clock=int(twelveHour)*2+int(c.useUtc);
+    if(!crawlStrip.width || clock!=crawlClock || (settled && !crawlSettled)){
+        buildCrawl(crawlStrip,like,c);crawlNext.release();crawlSettled=settled;crawlClock=clock;
+    }
     // Draw the next lap late, so that it carries the newest headlines.
     if(crawlStrip.width && !crawlNext.width && crawlStrip.at+w*2>crawlStrip.width)buildCrawl(crawlNext,like,c);
 
