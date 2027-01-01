@@ -2991,7 +2991,7 @@ struct Plot {
             const float y=31+i*float(view.logRow);
             const bool fresh=e.utc+3>view.utc;
             auto t=c.displayTime(e.utc);
-            label(format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),10,y,52,10.2f,fresh?light:quiet,false,true);
+            label(twelveHour?clockText(t.wHour,t.wMinute):clockText(t.wHour,t.wMinute,t.wSecond),10,y,52,10.2f,fresh?light:quiet,false,true);
             label(c.tr(e.source),66,y,name,10.2f,fresh?Color(255,255,255):text,false,true);
             auto detail=e.eventAt?c.timeLabel(e.eventAt,true):wstring(c.tr(e.detail));
             label(detail,from,y,w-(sizes?72:8)-from,10.2f,fresh?hot:quiet,false,true);

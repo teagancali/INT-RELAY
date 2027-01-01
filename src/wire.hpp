@@ -91,7 +91,7 @@ inline int globeColumnAt(double longitude,int columns){
 }
 struct Wire {
     enum Topic {World,Nation,Local,Conflict,Markets,Cyber,TopicCount};
-    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,Searches,PaneCount};
+    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,Searches,History,PaneCount};
     static const wchar_t* topicName(int topic);
     static COLORREF topicColor(int topic);
     struct Source {
@@ -112,10 +112,12 @@ struct Wire {
         unsigned regions=0;      // Bits, one for each place in the risk panel.
         bool conflict=false,fresh=false;
         int lead=-1,outlets=1;   // The first report of the same story, and who else has it.
+        unsigned long long came=0; // When it arrived, for the headline that decodes into place.
         vector<uint32_t> words;
     };
     struct RiskRow {int score=0,day=0,recent=0,outlets=0,conflict=0;std::array<int,24> hours{};};
     vector<Source> sources;
+    unsigned long long lastCame=0;
     vector<Item> items; // Newest first.
     vector<int> top;    // Leading reports of the most widely covered stories.
     vector<RiskRow> risk;
@@ -147,6 +149,9 @@ struct Wire {
     RECT tape{},crawl{}; // The two moving strips, in page coordinates.
     RECT featureRect{};  // And the featured odds.
     bool moving() const {return tapeStrip.width>0 || crawlStrip.width>0;}
+    // A headline that has just arrived is still resolving, so draw again soon.
+    static constexpr unsigned long long decodeMillis=900;
+    bool decoding() const;
     bool point(POINT p);
     bool wheel(int delta,bool sideways=false);
     // One frame of the featured odds. False when there is nothing to move.
@@ -189,6 +194,16 @@ private:
     int briefHeadlines=0,briefNotices=0;
     std::string briefText();
     void nowPane(const RECT& r);
+    // What has just arrived, newest first, for the small box that shows it.
+    struct Arrival {Tick utc=0;wstring source,detail;};
+    vector<Arrival> arrivals;
+    void note(const wstring& source,const wstring& detail);
+    void historyPane(const RECT& r,const Config& c);
+    // Plain explanations that show while their spot is pointed at.
+    struct Tip {RECT box;vector<wstring> lines;};
+    vector<Tip> tips;
+    int tipAt(POINT p)const;
+    void tipBox();
     int aiReports=0;
     vector<int> reports(int index)const;
     wstring storyKey(int index)const;

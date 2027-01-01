@@ -64,6 +64,16 @@ void pill(HDC dc,RECT r,int radius,COLORREF color){
 #include "map-details.inc"
 
 bool MapWindow::supports(Metric id){return windowView::supports(id);}
+bool MapWindow::has(Metric id) const{
+    if(!prefs)return false;
+    return readings?prefs->readingOn(id):prefs->mapReadingOn(id);
+}
+bool MapWindow::anyOn() const{
+    if(!prefs)return false;
+    if(readings || !prefs->mapOwn)return prefs->anyReading();
+    const auto& list=prefs->mapList;
+    return list.mask || list.enabled.any() || list.launches;
+}
 void MapWindow::toggleGroup(Config& config,Mode group){
     // Use the same membership as the rail, even when a category is folded.
     // A Map click must leave the other readings in that category alone.
@@ -103,7 +113,8 @@ Config MapWindow::selection(const Config& source) const {
         c.shuffle=false;c.keepOld=true;
         return c;
     }
-    Config c=source;
+    const Config list=source.forMap();
+    Config c=list;
     c.setAllReadings(false);
     // The map window has its own neutral inspector. Keep the saved HUD
     // skin and custom tint for the widget and the screen saver.
@@ -117,10 +128,10 @@ Config MapWindow::selection(const Config& source) const {
     if(worldView())c.windowRadius=WorldMap::height(c.windowAspect);
     c.newsTown=newsTown.valid()?newsTown:home;
     if(window){c.windowDensity=density;c.windowMinutes=minutes;}
-    bool solo=supports(focus) && source.readingOn(focus);
+    bool solo=supports(focus) && list.readingOn(focus);
     for(int i=0;i<ReadingEnd;++i){
         auto id=Metric(i);
-        if(supports(id) && (solo && id!=Roads?id==focus:source.readingOn(id)))c.setReading(id,true);
+        if(supports(id) && (solo && id!=Roads?id==focus:list.readingOn(id)))c.setReading(id,true);
     }
     // Out here the national or world headlines take over from the local ones.
     if(!solo && c.mapScope()!=MapScope::Local){
@@ -243,7 +254,7 @@ void MapWindow::submit(const Model& model,const Config& active){
     }
     if(worldView())manual.miles=active.windowRadius;
     auto all=active;
-    for(int i=0;i<ReadingEnd;++i)if(supports(Metric(i)))all.setReading(Metric(i),prefs->readingOn(Metric(i)));
+    for(int i=0;i<ReadingEnd;++i)if(supports(Metric(i)))all.setReading(Metric(i),has(Metric(i)));
     history.refresh(model,all,manual,model.viewUtc?model.viewUtc:utcSeconds());
     if(finder.active && finder.needReports){
         finder.live=search::reports(model,all,finder.query,manual.recent);
@@ -285,9 +296,9 @@ void MapWindow::refresh(){
     if(home.lat!=prefs->place.lat || home.lon!=prefs->place.lon || home.name!=prefs->place.name){
         home=prefs->place;location={};newsTown={};manual.miles=ManualMap::homeRadius;manual.setSelection();pan={};
     }
-    if(focus!=Count && (!supports(focus) || !prefs->readingOn(focus)))focus=Count;
+    if(focus!=Count && (!supports(focus) || !has(focus)))focus=Count;
     auto id=manual.selected.type;
-    if(id!=Count && (!prefs->readingOn(id) || (focus!=Count && id!=focus)))manual.setSelection();
+    if(id!=Count && (!has(id) || (focus!=Count && id!=focus)))manual.setSelection();
     checkNight();
     if(!sizing && !pendingEdit){railWidth=prefs->railWidth;infoWidth=prefs->infoWidth;infoHeight=prefs->infoHeight;logWidth=prefs->logWidth;logRows=prefs->logRows;}
     fonts();layout();
@@ -322,7 +333,7 @@ void MapWindow::updateFacts(ReadingSet& pending,ReadingSet& queued,Deadlines& ti
         subject.object=manual.namedPin;
     }else{
         auto& frame=map.image.picks;
-        if(!prefs->readingOn(id) || !(frame.selected==manual.selected) || frame.subject.type!=id)return;
+        if(!has(id) || !(frame.selected==manual.selected) || frame.subject.type!=id)return;
         subject=frame.subject;
     }
     subject.language=prefs->language;
@@ -401,7 +412,7 @@ void MapWindow::layout(){
         area.top=stripBox.bottom+px(8);
         SetTimer(window,ClockTimer,200,nullptr);
     };
-    top=px(36);side=collapsed?0:px(railWidth);
+    top=px(48);side=collapsed?0:px(railWidth);
     listed=top+px(152);first=news?listed:listed+px(36);last=height-px(55);
     int margin=px(17);
     area={side+margin,top+px(50),width-margin,height-margin};
@@ -411,9 +422,12 @@ void MapWindow::layout(){
         // The page alone. Everything else waits outside the window.
         const RECT away{-100,-100,-90,-90};
         top=side=0;first=listed=0;last=height;
-        area=readings?RECT{px(10),px(10),width-px(10),height-px(10)}:RECT{0,0,width,height};
+        // The name stays, on a strip of its own.
+        const int strip=px(48),wide=px(40)+px(10)+int(logo::wordWidth(float(px(24))))+1+px(14);
+        area=readings?RECT{px(10),strip,width-px(10),height-px(10)}:RECT{0,strip,width,height};
         placeStrips();
         slider=ageSlider=homeButton=file=mode=view=finder.box=away;
+        brandBox={(width-wide)/2,0,(width+wide)/2,strip};
         rows.clear();chips.clear();limit=offset=0;
         MARGINS none{0,0,0,0};DwmExtendFrameIntoClientArea(window,&none);
         InvalidateRect(window,nullptr,FALSE);
@@ -434,12 +448,17 @@ void MapWindow::layout(){
     file=menu(titleLeft()+px(45),tr(L"File"));
     mode=menu(file.right,tr(L"Mode"));
     view=menu(mode.right,tr(L"View"));
+    // The dish and the name sit large in the middle of every page, and the
+    // rest of the bar goes around them. A narrow window keeps the dish.
+    const int mark=px(40),word=titleRight()-titleLeft()>=px(900)?px(10)+int(logo::wordWidth(float(px(24))))+1:0;
+    const int brandWide=mark+word+px(14),brandLeft=std::max<int>((width-brandWide)/2,view.right+px(10));
+    brandBox={brandLeft,0,brandLeft+brandWide,top};
     chips.clear();layoutChips();
     // The Dashboard's slider and city go in the title bar when they fit, so
     // the panels start right below it.
     if(readings && !news){
         SIZE city{};GetTextExtentPoint32W(dc,prefs->place.name.c_str(),int(prefs->place.name.size()),&city);
-        int used=view.right;
+        int used=std::max<int>(view.right,brandBox.right);
         for(const auto& chip:chips)used=std::max<int>(used,chip.box.right);
         const int town=titleRight()-px(18)-std::min<int>(city.cx,px(150))-px(36),bar=town-px(54)-px(110),from=bar-px(12)-name.cx;
         if(from>=used+px(18)){
@@ -499,7 +518,7 @@ void MapWindow::layout(){
             rows.push_back({group,Metric(i),y});y+=px(31);
             if(i==LocalDate && readings){rows.push_back({group,Count,y,WorldButton});y+=px(31);}
             if(i==Aircraft && !readings){
-                if(prefs->readingOn(Aircraft)){rows.push_back({group,Count,y,MilitaryButton});y+=px(31);}
+                if(has(Aircraft)){rows.push_back({group,Count,y,MilitaryButton});y+=px(31);}
                 rows.push_back({group,Count,y,JammingButton});y+=px(31);
             }
             if(i==Road && !readings){
@@ -535,7 +554,7 @@ void MapWindow::dragReport(int y){
     scrollReport(MulDiv(pos,image.picks.maxScroll,travel));
 }
 const ReadingLink* MapWindow::readingAt(POINT p) const{
-    if(!readings || openMenu || !board || !prefs->anyReading() || !PtInRect(&area,p))return nullptr;
+    if(!readings || openMenu || !board || !anyOn() || !PtInRect(&area,p))return nullptr;
     return board->linkAt({p.x-area.left,p.y-area.top});
 }
 wstring MapWindow::linkTarget(int id,POINT p) const{
@@ -711,11 +730,11 @@ void MapWindow::act(int id){
     if(id==WorldButton){chipCommand(ToggleWorldStrip);return;}
     if(id==ChipFull){toggleFull();return;}
     if(id==JammingButton){
-        edit([on=!prefs->jammingMap](Config& c){c.jammingMap=on;if(on)c.setReading(Aircraft,true);},true);
+        edit([on=!prefs->jammingMap](Config& c){c.jammingMap=on;if(on){auto list=c.forMap();list.setReading(Aircraft,true);c.keepMap(list);}},true);
         return;
     }
     if(id==MilitaryButton){
-        edit([on=!prefs->militaryMap](Config& c){c.militaryMap=on;if(on)c.setReading(Aircraft,true);},true);
+        edit([on=!prefs->militaryMap](Config& c){c.militaryMap=on;if(on){auto list=c.forMap();list.setReading(Aircraft,true);c.keepMap(list);}},true);
         return;
     }
     if(id==ChipPlaces || (id==ViewLocal && showing(ViewLocal))){popup(ChipPlaces);return;}
@@ -769,13 +788,13 @@ void MapWindow::act(int id){
         return;
     }
     else if(id>=SwitchButton){
-        if(readings && board && !prefs->readingOn(Metric(id-SwitchButton)))board->arrive(Metric(id-SwitchButton));
+        if(readings && board && !has(Metric(id-SwitchButton)))board->arrive(Metric(id-SwitchButton));
         PostMessageW(host,mapEvent,ChangeReading,id-SwitchButton);
         return;
     }else if(id>=RowButton){
         auto reading=Metric(id-RowButton);
         if(readings){
-            if(!prefs->readingOn(reading)){
+            if(!has(reading)){
                 if(board)board->arrive(reading);
                 PostMessageW(host,mapEvent,ChangeReading,reading);
             }
@@ -784,7 +803,7 @@ void MapWindow::act(int id){
         }
         focus=focus==reading?Count:reading;
         manual.setSelection();
-        if(!prefs->readingOn(reading)){
+        if(!has(reading)){
             PostMessageW(host,mapEvent,ChangeReading,reading);
             return;
         }
@@ -812,7 +831,7 @@ void MapWindow::popup(int id){
         add(ToggleAlerts,tr(L"Alerts only"),L"",prefs->alertsOnly);
         add(TogglePriority,tr(L"Event priority"),L"",prefs->priority);
         add(ToggleSounds,tr(L"Sound effects"),L"",prefs->tones);
-        add(ToggleAll,tr(prefs->anyReading()?L"Clear all":L"Turn all on"));
+        add(ToggleAll,tr(anyOn()?L"Clear all":L"Turn all on"));
         for(int i=0;i<ModeCount;++i){
             if(i && std::none_of(rows.begin(),rows.end(),[i](auto r){return r.group==i;}))continue;
             add(100+i,tr(modes[i]),L"",prefs->mode==i);
@@ -978,7 +997,7 @@ void MapWindow::drawMenu(HDC dc){
 }
 
 void MapWindow::chrome(HDC dc){
-    if(full){fill(dc,{0,0,width,height},canvas);drawStrips(dc);return;}
+    if(full){fill(dc,{0,0,width,height},canvas);drawStrips(dc);drawBrand(dc);return;}
     fill(dc,{0,0,width,height},rail);
     pill(dc,{side,top,width+px(14),height+px(14)},px(13),canvas);
     auto icon=[&](const wchar_t* glyph,int center,int y,COLORREF color){
@@ -1109,7 +1128,7 @@ void MapWindow::chrome(HDC dc){
             for(int i=0;!row.overlay && i<ReadingEnd;++i){
                 auto id=Metric(i);
                 if(row.id==Count?!belongs(row.group,id,readings):id!=row.id)continue;
-                if(!prefs->readingOn(id) || (busy && !fetching[i]))continue;
+                if(!has(id) || (busy && !fetching[i]))continue;
                 if(row.id==Count && !busy && !tipOffline && !tipPaused &&
                     (!scheduled(id) || deadlines[i]!=deadline))continue;
                 if(!factBusy[i] || baseBusy[i]){
@@ -1140,7 +1159,7 @@ void MapWindow::chrome(HDC dc){
             bool pending=false;
             Tick earliest=~Tick(0);
             for(int i=0;i<ReadingEnd;++i)
-                if(belongs(row.group,Metric(i),readings) && prefs->readingOn(Metric(i))){
+                if(belongs(row.group,Metric(i),readings) && has(Metric(i))){
                     ++enabled;pending|=fetching[i];
                     if(scheduled(Metric(i)))earliest=std::min(earliest,deadlines[i]);
                 }
@@ -1157,7 +1176,7 @@ void MapWindow::chrome(HDC dc){
         }
         bool active=!row.overlay && focus==row.id;
         bool enabled=row.overlay==TopoButton?prefs->topography:row.overlay==WaterButton?prefs->waterways:
-            row.overlay==MilitaryButton?prefs->militaryMap:row.overlay==JammingButton?prefs->jammingMap:row.overlay==WorldButton?prefs->worldStrip:prefs->readingOn(row.id);
+            row.overlay==MilitaryButton?prefs->militaryMap:row.overlay==JammingButton?prefs->jammingMap:row.overlay==WorldButton?prefs->worldStrip:has(row.id);
         bool hot=row.overlay?(hover==row.overlay || cursor==row.overlay):
             hover==RowButton+row.id || hover==SwitchButton+row.id || cursor==RowButton+row.id;
         RECT r{px(8),y,side-px(10),y+px(30)};
@@ -1239,7 +1258,7 @@ void MapWindow::drawStrips(HDC dc){
             const auto mins=GetTickCount64()/60000;
             parts.push_back({tr(L"Uptime"),mins>=1440?format(L"%llu d %llu h",mins/1440,mins/60%24):format(L"%llu h %02llu m",mins/60,mins%60),RGB(122,205,235)});
         }
-        if(prefs->on(Clock))parts.push_back({prefs->zoneLabel(),format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),ink});
+        if(prefs->on(Clock))parts.push_back({prefs->zoneLabel(),clockText(t.wHour,t.wMinute,t.wSecond),ink});
         row(parts);
     }
     if(prefs->worldStrip){
@@ -1251,7 +1270,13 @@ void MapWindow::drawStrips(HDC dc){
             const auto& found=cards.at(WorldTime).points;
             for(const wchar_t* name:{L"Los Angeles",L"New York",L"São Paulo",L"UTC",L"London",L"Tokyo",L"Sydney"}){
                 if(!wcscmp(name,L"UTC")){cities.push_back({name,format(L"%02d:%02d",int(now/3600%24),int(now/60%60))});continue;}
-                for(const auto& c:found)if(c.name==name)cities.push_back({name,c.subtitle.substr(0,5)});
+                for(const auto& c:found)if(c.name==name){
+                    // "HH:MM:SS" or "h:MM:SS PM": drop the seconds.
+                    auto time=c.subtitle;
+                    const auto colon=time.rfind(L':');
+                    if(colon!=wstring::npos)time.erase(colon,3);
+                    cities.push_back({name,time});
+                }
             }
         }
         vector<Part> parts;
@@ -1281,23 +1306,31 @@ void MapWindow::tickClock(){
 RECT MapWindow::allButton() const{return {side-px(94),listed+px(3),side-px(10),listed+px(31)};}
 void MapWindow::layerBar(HDC dc){
     int on=0;
-    for(int i=0;i<ReadingEnd;++i)if(i!=Count && i!=EndMetric && prefs->readingOn(Metric(i)) &&
+    for(int i=0;i<ReadingEnd;++i)if(i!=Count && i!=EndMetric && has(Metric(i)) &&
         std::any_of(std::begin(groups),std::end(groups),[&](Mode m){return belongs(m,Metric(i),readings);}))++on;
     auto box=allButton();
     const bool hot=hover==AllButton || cursor==AllButton;
     pill(dc,box,px(7),pressed==AllButton?selected:hot?RGB(62,58,61):over);
-    label(dc,normal,prefs->anyReading()?L"All off":cleared.on.empty()?L"All on":L"Put back",box,hot?ink:text,DT_CENTER);
+    label(dc,normal,anyOn()?L"All off":cleared.on.empty()?L"All on":L"Put back",box,hot?ink:text,DT_CENTER);
     label(dc,normal,format(L"%d on",on).c_str(),{px(18),box.top,box.left-px(6),box.bottom},muted);
 }
 void MapWindow::toggleAll(){
-    if(prefs->anyReading()){
-        cleared.on=PanelBoard::everythingOn(*prefs);
+    if(anyOn()){
+        cleared.on=PanelBoard::everythingOn(readings?*prefs:prefs->forMap());
         cleared.topography=prefs->topography;cleared.waterways=prefs->waterways;
-        edit([map=!readings](Config& c){c.setAllReadings(false);if(map)c.topography=c.waterways=false;},true);
+        edit([map=!readings](Config& c){
+            if(!map){c.setAllReadings(false);return;}
+            auto list=c.forMap();list.setAllReadings(false);list.topography=list.waterways=false;c.keepMap(list);
+        },true);
     }else edit([back=cleared,map=!readings](Config& c){
-        if(back.on.empty()){c.setAllReadings(true);return;}
-        for(int id:back.on)c.setReading(Metric(id),true);
-        if(map){c.topography=back.topography;c.waterways=back.waterways;}
+        Config list=map?c.forMap():Config{};
+        Config& to=map?list:c;
+        if(back.on.empty())to.setAllReadings(true);
+        else{
+            for(int id:back.on)to.setReading(Metric(id),true);
+            if(map){to.topography=back.topography;to.waterways=back.waterways;}
+        }
+        if(map)c.keepMap(list);
     },true);
     focus=Count;manual.setSelection();
 }
@@ -1850,14 +1883,14 @@ void MapWindow::paintContent(HDC dc,RECT damage){
         if(news)wire->present(dc,area,prefs->animate);
         else if(readings){
             int w=0,h=0;
-            if(prefs->anyReading() && board && board->dc){
+            if(anyOn() && board && board->dc){
                 w=std::min<int>(area.right-area.left,board->width);
                 h=std::min<int>(area.bottom-area.top,board->height);
                 BitBlt(dc,area.left,area.top,w,h,board->dc,0,0,SRCCOPY);
             }
             fill(dc,{area.left+w,area.top,area.right,area.top+h},canvas);
             fill(dc,{area.left,area.top+h,area.right,area.bottom},canvas);
-            if(!prefs->anyReading())label(dc,normal,tr(L"No readings selected"),area,muted,DT_CENTER);
+            if(!anyOn())label(dc,normal,tr(L"No readings selected"),area,muted,DT_CENTER);
         }else if(!map.image.pixels.empty()){
             // Compose the replay bar off screen, then keep the map off its spot.
             RECT bar{};

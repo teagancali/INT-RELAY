@@ -4,6 +4,24 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.9.1 (2026-12-31)
+
+**New and changed**
+
+- A setting for the clock: AM/PM is now the default, and "24-hour" in Settings, General brings the old style back. UTC stays 24-hour
+- Dashboard and Map each keep their own list of sources, so turning one on for the map leaves the Dashboard alone
+- Dashboard: adding panels no longer shrinks the page or leaves bars at the sides; it scrolls instead
+- A bigger INTMON logo in the middle of the top bar on every page, Full view too, and brighter
+- Newswire: a small "Event history" box shows what each source has just brought in, and new headlines decode into place
+- Newswire: point at Risk watch to see what its numbers mean
+- Newswire: local time comes first in the clocks, with Los Angeles added
+- Newswire: the odds chart keeps its room on smaller windows
+
+**Fixed**
+
+- Newswire: the big odds chart was missing on many screens. It now shows, and takes much more of the page
+- Newswire: a slight sideways scroll no longer cuts the first letter off lines in a list
+
 ## 0.9.0 (2026-12-31)
 
 **New**

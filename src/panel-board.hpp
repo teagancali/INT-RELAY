@@ -830,8 +830,9 @@ struct PanelBoard {
         view.base=std::move(base);
         return view.slots;
     }
-    // A wider window makes every panel wider and so taller. Instead of cutting
-    // off the last row, use a margin at the sides. Long pages still scroll.
+    // A wider window makes every panel wider and so taller. A sliver over the
+    // bottom is taken up by drawing slightly smaller. More than that scrolls,
+    // so added panels never shrink the page or leave bars at the sides.
     void fit(const panelGrid::Slots& placed,const panelGrid::Slots& present){
         fitted=originX=0;
         if(!fitPage || placed.empty())return;
@@ -839,7 +840,7 @@ struct PanelBoard {
         // Panels still waiting for data count, so the page does not jump later.
         if(!saved.empty())for(const auto& s:view.slots)if(expected(s,present))end=std::max(end,s.y+s.h);
         const double full=double(width)/std::max(1,columns),room=(height-1)*double(panelGrid::rowsPerColumn)/std::max(1,end);
-        if(room>=full || room<full*.7)return;
+        if(room>=full || room<full*.96)return;
         fitted=room;originX=(width-room*columns)/2;
     }
 

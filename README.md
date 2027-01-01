@@ -14,7 +14,7 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2ea3c7)
 [![MIT License](https://img.shields.io/badge/license-MIT-2ea3c7)](LICENSE)
 
-## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v0.9.0/INTMON-0.9.0-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v0.9.0/INTMON-0.9.0.zip)
+## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v0.9.1/INTMON-0.9.1-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v0.9.1/INTMON-0.9.1.zip)
 
 [Install](#install) · [What changed](docs/CHANGELOG.md) · [Guides](#guides) · [Credits](docs/sources.md)
 

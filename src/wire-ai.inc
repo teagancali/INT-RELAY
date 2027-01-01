@@ -304,7 +304,7 @@ void Wire::storyCard(const Config& c){
     int at=y+pad-px(2);
     const auto t=c.displayTime(item.story.utc);
     text(strong,upperCase(sources[size_t(item.source)].name),x+pad,at,px(150),px(16),topicColor(item.topic));
-    text(mono,format(item.outlets>1?L"%02d:%02d  \u00b7  %d OUTLETS":L"%02d:%02d",t.wHour,t.wMinute,item.outlets),x+pad+px(156),at,inner-px(156),px(16),quiet);
+    text(mono,clockText(t.wHour,t.wMinute)+(item.outlets>1?format(L"  \u00b7  %d OUTLETS",item.outlets):L""),x+pad+px(156),at,inner-px(156),px(16),quiet);
     at+=px(20);
     at=paragraph(title,item.story.title,x+pad,at,inner,at+head,bright)+px(8);
     if(asPublished){paragraph(small,source,x+pad,at,inner,at+asPublished-px(8),amber);at+=asPublished;}

@@ -35,7 +35,7 @@ void MapWindow::drawWire(){
         ReleaseDC(window,dc);
     }
     InvalidateRect(window,&area,FALSE);
-    if(prefs->animate && (wire->moving() || wire->view==Wire::GlobeView))SetTimer(window,StripTimer,16,nullptr);
+    if(prefs->animate && (wire->moving() || wire->decoding() || wire->view==Wire::GlobeView))SetTimer(window,StripTimer,16,nullptr);
     else KillTimer(window,StripTimer);
 }
 void MapWindow::drawSoon(){
@@ -79,6 +79,14 @@ void MapWindow::tickWire(){
 void MapWindow::tickStrips(){
     if(!news || IsIconic(window)){KillTimer(window,StripTimer);return;}
     if(wireDirty || (prefs->animate && wire->turned())){drawWire();return;}
+    // New headlines resolve over about a second.
+    static ULONGLONG resolved=0;
+    static bool resolving=false;
+    const bool now=prefs->animate && wire->view==Wire::NewsView && wire->decoding();
+    // One more drawing after the last letter, to leave the words finished.
+    if((now && GetTickCount64()-resolved>=50) || (resolving && !now)){
+        resolved=GetTickCount64();resolving=now;drawWire();return;
+    }
     // The globe is looked at sixty times a second and drawn when it has moved.
     static ULONGLONG turned=0;
     if(wire->view==Wire::GlobeView && GetTickCount64()-turned>=15){

@@ -36,6 +36,8 @@ struct MapWindow {
     Metric focus=Count;
     ManualMap manual;
     static bool supports(Metric id);
+    bool has(Metric id) const; // On in the list this page shows.
+    bool anyOn() const;
     void toggleGroup(Config& config,Mode group);
     Config selection(const Config& prefs) const;
     bool open(HWND host,const Config& prefs,const RECT& work);

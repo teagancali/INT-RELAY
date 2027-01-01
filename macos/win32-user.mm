@@ -364,7 +364,7 @@ bool resizable(HWND w){return w->style&WS_THICKFRAME;}
 // zoom buttons over it. AppKit puts them back at the top whenever it lays the
 // window out, so they are centered again after every change.
 bool titled(HWND w){return frameless(w) && resizable(w) && (w->style&WS_MINIMIZEBOX) && !(w->ex&WS_EX_LAYERED);}
-constexpr CGFloat titleBar=36;
+constexpr CGFloat titleBar=48;
 void placeButtons(HWND w){
     if(w->hosts.empty() || !titled(w) || w->fullScreen)return;
     auto win=w->hosts[0].window;

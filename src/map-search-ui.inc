@@ -112,7 +112,7 @@ void MapWindow::showMatches(){
             hit.miles=distanceMiles(f.origin.lat,f.origin.lon,hit.place.lat,hit.place.lon);
         search::combine(f.rows,std::move(hits));
     }
-    if(f.atlas && f.parks==prefs->on(Parks))
+    if(f.atlas && f.parks==has(Parks))
         search::combine(f.rows,search::localPlaces(*f.atlas,f.origin,f.query));
     // Let late results sort into the correct section. Keep the keyboard
     // choice by identity and never change a target under a pressed button.
@@ -140,10 +140,10 @@ void MapWindow::checkSearch(){
         try{f.atlas=f.building.get();}catch(...){f.atlas=std::make_shared<search::Atlas>();}
         update=true;
     }
-    if(!f.building.valid() && (!f.atlas || f.parks!=prefs->on(Parks) || f.language!=prefs->language ||
+    if(!f.building.valid() && (!f.atlas || f.parks!=has(Parks) || f.language!=prefs->language ||
                               center.lat!=f.origin.lat || center.lon!=f.origin.lon)){
         f.atlas.reset();f.origin=center;
-        bool parks=f.parks=prefs->on(Parks);
+        bool parks=f.parks=has(Parks);
         auto language=f.language=prefs->language;
         try{
             f.building=std::async(std::launch::async,[center,parks,language]{
@@ -182,7 +182,7 @@ void MapWindow::checkSearch(){
         try{more=f.online.get();}catch(...){more.failed=true;}
         auto& next=f.provider==Aircraft?f.nextAir:f.nextSea;
         next=std::max(next,now+1000ull*more.retry);
-        if(f.request==f.serial && prefs->readingOn(f.provider)){
+        if(f.request==f.serial && has(f.provider)){
             f.failed|=more.failed;
             if(f.provider==Marine && !more.results.empty()){
                 f.shipCache=more.results;f.shipCacheUntil=now+30000;
@@ -230,7 +230,7 @@ void MapWindow::chooseMatch(int index){
     auto& f=finder;
     if(index<0 || index>=int(f.rows.size()))return;
     auto& r=f.rows[index];
-    if(r.key.type!=Count && !prefs->readingOn(r.key.type))return;
+    if(r.key.type!=Count && !has(r.key.type))return;
     // A fast Enter can arrive before the identifier batch. Wait only
     // for this bounded search, and cancel on edit, blur, or Escape.
     if(r.kind==search::Catalog && (f.wantOnline || (f.online.valid() && f.request==f.serial))){

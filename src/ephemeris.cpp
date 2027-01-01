@@ -212,7 +212,7 @@ void clocks(Series& all,const Config& c,Tick utc){
     double days=(double(utc)-epoch)/86400;
     auto d=calendar(utc);
     auto shown=c.displayTime(utc);
-    auto time=format(L"%02d:%02d:%02d",shown.wHour,shown.wMinute,shown.wSecond);
+    auto time=clockText(shown.wHour,shown.wMinute,shown.wSecond);
     auto& z=all[Zulu];z.headline=time;z.caption=c.zoneLabel();
     z.legend=format(L"%04d-%02d-%02d",shown.wYear,shown.wMonth,shown.wDay);
     // GPS time is continuous. The last UTC leap second was at the end of 2016.
@@ -246,7 +246,7 @@ void clocks(Series& all,const Config& c,Tick utc){
     for(auto& zone:list){
         SYSTEMTIME local{};
         if(!SystemTimeToTzSpecificLocalTimeEx(&zone.info,&d,&local))continue;
-        Contact row;row.name=zone.city;row.subtitle=format(L"%02d:%02d:%02d",local.wHour,local.wMinute,local.wSecond);
+        Contact row;row.name=zone.city;row.subtitle=clockText(local.wHour,local.wMinute,local.wSecond);
         row.fields={{L"DATE",format(L"%02d/%02d",local.wMonth,local.wDay),L""},{c.zoneLabel(),time,L""}};
         world.points.push_back(row);
     }

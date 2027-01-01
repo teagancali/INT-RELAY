@@ -1490,7 +1490,7 @@ struct Painter {
                                  format(config.tr(L"UP %lluh %02llum"),mins/60,mins%60);
             field(config.tr(L"Uptime"),text,ice,n==3?14:17);
         }
-        if(clock)field(config.zoneLabel(),format(L"%02d:%02d:%02d",local.wHour,local.wMinute,local.wSecond)+
+        if(clock)field(config.zoneLabel(),clockText(local.wHour,local.wMinute,local.wSecond)+
                        (config.useUtc?L"Z":L""),hot,n==3?18:21);
         g.Restore(state);
     }

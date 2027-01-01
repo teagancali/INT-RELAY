@@ -160,10 +160,11 @@ wstring ago(Tick then,Tick now){
     const Tick d=now>then?now-then:0;
     return d<60?format(L"%llus",d):d<3600?format(L"%llum",d/60):d<172800?format(L"%lluh",d/3600):format(L"%llud",d/86400);
 }
-// The first ones that fit are shown, from west to east.
+// After this computer's own clock, the first ones that fit are shown, from west
+// to east. Los Angeles comes first in line for room.
 struct Zone {const wchar_t *city,*key;int east;};
-constexpr Zone zones[]{{L"NEW YORK",L"Eastern Standard Time",1},{L"LONDON",L"GMT Standard Time",2},{L"SYDNEY",L"AUS Eastern Standard Time",5},
-    {L"LOS ANGELES",L"Pacific Standard Time",0},{L"TOKYO",L"Tokyo Standard Time",4},{L"TAIPEI",L"Taipei Standard Time",3}};
+constexpr Zone zones[]{{L"LOS ANGELES",L"Pacific Standard Time",0},{L"NEW YORK",L"Eastern Standard Time",1},{L"LONDON",L"GMT Standard Time",2},
+    {L"SYDNEY",L"AUS Eastern Standard Time",5},{L"TOKYO",L"Tokyo Standard Time",4},{L"TAIPEI",L"Taipei Standard Time",3}};
 wstring clockIn(const wchar_t* key){
     static std::map<wstring,DYNAMIC_TIME_ZONE_INFORMATION> cache;
     if(cache.empty()){
@@ -174,7 +175,7 @@ wstring clockIn(const wchar_t* key){
     if(it==cache.end())return L"--:--";
     SYSTEMTIME utc{},local{};GetSystemTime(&utc);
     if(!SystemTimeToTzSpecificLocalTimeEx(&it->second,&utc,&local))return L"--:--";
-    return format(L"%02d:%02d",local.wHour,local.wMinute);
+    return clockText(local.wHour,local.wMinute);
 }
 enum Role {Tanker,Recon,Transport,Helicopter,Fighter,Trainer,Other,RoleCount};
 const wchar_t* roleNames[]{L"TANKER",L"RECON / COMMAND",L"TRANSPORT",L"HELICOPTER",L"FIGHTER / BOMBER",L"TRAINER",L"OTHER"};
@@ -297,6 +298,7 @@ void Wire::merge(int source,vector<WireStory> list){
         if(!known.insert(story.link).second)continue;
         Item item;
         item.source=source;item.topic=s.topic;item.seen=utc;item.fresh=settled;
+        if(settled)item.came=lastCame=GetTickCount64();
         auto all=folded(story.title+L" "+story.brief);
         for(size_t r=0;r<std::size(regions);++r)if(mentions(all,regions[r].keys))item.regions|=1u<<r;
         item.conflict=mentions(all,fighting);
@@ -305,6 +307,47 @@ void Wire::merge(int source,vector<WireStory> list){
         items.push_back(std::move(item));++added;
     }
     if(added && settled){latest=s.name;latestAt=utc;latestCount=added;}
+    if(added){
+        // Named by the newest of them.
+        const Item* newest=nullptr;
+        for(auto it=items.end()-added;it!=items.end();++it)if(!newest || it->story.utc>newest->story.utc)newest=&*it;
+        note(s.name,added==1?newest->story.title:format(L"%d new · ",added)+newest->story.title);
+    }
+}
+bool Wire::decoding() const{return lastCame && GetTickCount64()-lastCame<decodeMillis;}
+// The part of a new headline still to come, in letters of about the same width,
+// so that nothing shifts. Other alphabets keep their own.
+static wstring scrambled(wstring s,size_t from,unsigned long long frame){
+    for(size_t i=from;i<s.size();++i){
+        const wchar_t c=s[i];
+        if(c<=32 || c>126)continue;
+        const wchar_t* pool=wcschr(L"il1.,:;'!|-()",c)?L"il1!|:;":wcschr(L"mwMW",c)?L"MW#%&":
+            iswlower(c)?L"abcdeghknopqsuvxyz":iswdigit(c)?L"0123456789":L"ABCDEFGHKNPRSTUVXYZ";
+        unsigned v=unsigned(i)*2654435761u^unsigned(frame)*2246822519u;v^=v>>15;v*=0x2c1b3c6du;v^=v>>13;
+        s[i]=pool[v%wcslen(pool)];
+    }
+    return s;
+}
+void Wire::note(const wstring& source,const wstring& detail){
+    arrivals.insert(arrivals.begin(),{utcSeconds(),source,detail});
+    if(arrivals.size()>40)arrivals.pop_back();
+}
+void Wire::historyPane(const RECT& all,const Config& c){
+    auto r=frame(History,all,L"Event history",L"NEWEST FIRST",green);
+    const auto utc=utcSeconds();
+    const int row=px(15),x=r.left+px(9),w=r.right-r.left-px(18);
+    if(arrivals.empty()){text(mono,L"WAITING FOR THE FIRST UPDATE…",x,r.top,w,row,faint);return;}
+    int y=r.top;
+    for(const auto& a:arrivals){
+        if(y+row>r.bottom)break;
+        const bool fresh=a.utc+6>utc;
+        if(fresh)fill({r.left,y,r.left+px(3),y+row},green);
+        const auto t=c.displayTime(a.utc);
+        text(small,twelveHour?clockText(t.wHour,t.wMinute):clockText(t.wHour,t.wMinute,t.wSecond),x,y,px(62),row,fresh?green:quiet);
+        text(small,a.source,x+px(68),y,px(76),row,fresh?bright:normal);
+        text(small,a.detail,x+px(150),y,w-px(150),row,fresh?bright:quiet);
+        y+=row;
+    }
 }
 // Sort, group reports of the same story and work out the risk panel.
 void Wire::digest(){
@@ -429,27 +472,31 @@ bool Wire::step(const Config& c,bool visible){
         if(!waiting || GetTickCount64()-began>40000)settled=true;
     }
     if(ready(gateTask)){
-        try{auto next=gateTask.get();if(!next.empty()){gates=std::move(next);gatesAt=utc;}}catch(...){}
+        try{auto next=gateTask.get();if(!next.empty()){gates=std::move(next);gatesAt=utc;note(L"PORTWATCH",L"Shipping chokepoints updated");}}catch(...){}
         gateDue=utc+(gates.empty()?600:6*3600);changed=true;
     }
     if(ready(searchTask)){
         try{
             auto next=searchTask.get();
             // Another country may have been picked while this one was on its way.
-            if(!next.empty() && searchesFor==(searchCountry.empty()?trendCountry(c):searchCountry))searches=std::move(next);
+            if(!next.empty() && searchesFor==(searchCountry.empty()?trendCountry(c):searchCountry)){searches=std::move(next);note(L"GOOGLE TRENDS",L"Trending searches updated");}
         }catch(...){}
         searchDue=utc+(searches.empty()?120:900);changed=true;
     }
     if(ready(craftTask)){
-        try{auto next=craftTask.get();if(!next.empty()){craft=std::move(next);craftAt=utc;}}catch(...){}
+        try{auto next=craftTask.get();if(!next.empty()){craft=std::move(next);craftAt=utc;note(L"ADS-B",format(L"%d military aircraft",int(craft.size())));}}catch(...){}
         craftDue=utc+300;changed=true;
     }
     if(ready(quoteTask)){
-        try{auto next=quoteTask.get();if(!next.empty()){quotes=std::move(next);quotesAt=utc;tapeStrip.links.clear();}}catch(...){}
+        try{auto next=quoteTask.get();if(!next.empty()){quotes=std::move(next);quotesAt=utc;tapeStrip.links.clear();note(L"MARKETS",L"Prices updated");}}catch(...){}
         quoteDue=utc+180;changed=true;
     }
     if(ready(oddsTask)){
-        try{auto next=oddsTask.get();if(!next.empty()){mergeOdds(std::move(next));oddsAt=utc;}}catch(...){}
+        try{auto next=oddsTask.get();if(!next.empty()){
+            mergeOdds(std::move(next));oddsAt=utc;
+            const auto moved=std::count_if(odds.begin(),odds.end(),[&](const WireOdds& o){return o.changed==utc;});
+            note(L"POLYMARKET",moved?format(L"%d odds moved",int(moved)):format(L"%d questions checked",int(odds.size())));
+        }}catch(...){}
         oddsDue=utc+120;changed=true;
     }
     if(ready(lineTask)){
@@ -464,7 +511,7 @@ bool Wire::step(const Config& c,bool visible){
             auto next=agendaTask.get();
             ok=!next.events.empty() && !next.notices.empty();
             if(!next.events.empty())agenda.events=std::move(next.events);
-            if(!next.notices.empty()){agenda.notices=std::move(next.notices);agendaAt=utc;}
+            if(!next.notices.empty()){agenda.notices=std::move(next.notices);agendaAt=utc;note(L"NOTICES",L"Official notices updated");}
         }catch(...){}
         agendaDue=utc+(ok?6*3600:3600);changed=true;
     }
@@ -559,7 +606,8 @@ void Wire::text(HFONT font,const wstring& s,int x,int y,int w,int h,COLORREF col
             int skip=0;SIZE passed{};
             GetTextExtentExPointW(page,s.c_str(),int(s.size()),by,&skip,nullptr,&passed);
             const int held=drawing;const_cast<Wire*>(this)->drawing=-1;
-            text(font,s.substr(size_t(std::min<int>(skip+1,int(s.size())-1))),x,y,w,h,color,align);
+            // One more at the far end, so that the last letter shows.
+            text(font,s.substr(size_t(std::min<int>(skip+(by>=over?1:0),int(s.size())-1))),x,y,w,h,color,align);
             const_cast<Wire*>(this)->drawing=held;
             return;
         }
@@ -622,9 +670,10 @@ void Wire::stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const
         const Tick age=utc-std::min(utc,item.story.utc);
         auto t=c.displayTime(item.story.utc);
         int x=line.left+px(9);
-        text(mono,t.wDay==today?format(L"%02d:%02d",t.wHour,t.wMinute):format(L"%02d/%02d",t.wMonth,t.wDay),x,line.top,px(38),row,
+        const int stamp=twelveHour?px(58):px(38);
+        text(mono,t.wDay==today?clockText(t.wHour,t.wMinute):format(L"%02d/%02d",t.wMonth,t.wDay),x,line.top,stamp,row,
              age<900?green:age<3600?RGB(150,190,160):quiet);
-        x+=px(42);
+        x+=stamp+px(4);
         const int tag=tags?px(104):px(100);
         text(mono,upperCase(s.name),x,line.top,tag-px(6),row,topicColor(item.topic));
         x+=tag;
@@ -633,7 +682,21 @@ void Wire::stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const
             text(strong,format(L"%d",item.outlets),right-px(20),line.top,px(20),row,item.outlets>=5?red:item.outlets>=3?amber:quiet,DT_RIGHT);
             right-=px(26);
         }
-        text(prose,item.story.title,x,line.top,right-x,row,isNew||hover?bright:age<7200?RGB(222,224,227):age<28800?normal:RGB(150,153,158));
+        const COLORREF ink=isNew||hover?bright:age<7200?RGB(222,224,227):age<28800?normal:RGB(150,153,158);
+        const auto since=item.came?GetTickCount64()-item.came:decodeMillis;
+        if(c.animate && since<decodeMillis){
+            // It resolves from the left, the rest still in green.
+            const auto& title=item.story.title;
+            const size_t done=std::min(title.size(),size_t(title.size()*since/decodeMillis));
+            const auto mixed=scrambled(title,done,GetTickCount64()/45);
+            text(prose,mixed,x,line.top,right-x,row,green);
+            SIZE part{};SelectObject(page,prose);GetTextExtentPoint32W(page,title.c_str(),int(done),&part);
+            const int saved=SaveDC(page);
+            IntersectClipRect(page,x,line.top,std::min<int>(right,x+part.cx),line.bottom);
+            fill({x,line.top,right,line.top+row},RGB(58,40,10));
+            text(prose,mixed,x,line.top,right-x,row,ink);
+            RestoreDC(page,saved);
+        }else text(prose,item.story.title,x,line.top,right-x,row,ink);
         // Only what shows inside the list can be pointed at.
         auto spot=[&](RECT box,bool translated){if(IntersectRect(&box,&box,&r))aiSpots.push_back({box,translated});};
         if(!item.story.original.empty())spot({x,line.top,right,line.top+row},true);
@@ -682,6 +745,12 @@ void Wire::riskPane(const RECT& all){
     text(small,L"24H",x+name+px(88),r.top,px(32),px(16),faint,DT_RIGHT);
     text(small,L"6H",x+name+px(122),r.top,px(30),px(16),faint,DT_RIGHT);
     text(small,L"CONF",x+name+px(154),r.top,px(36),px(16),faint,DT_RIGHT);
+    // What each column means, for whoever points at its name.
+    auto column=[&](int left,int wide,vector<wstring> lines){tips.push_back({{left,r.top,left+wide,r.top+px(16)},std::move(lines)});};
+    column(x+name,px(84),{L"0 to 100, worked out from the headlines:",L"how many 35%, about fighting 30%,",L"rising now 15%, how many outlets 20%.",L"Red 70 and up, orange 45 and up."});
+    column(x+name+px(92),px(28),{L"Headlines naming the place in the",L"last 24 hours, at most 8 an outlet."});
+    column(x+name+px(124),px(28),{L"The same, in the last 6 hours.",L"A red arrow means it is rising."});
+    column(x+name+px(156),px(34),{L"The share of those headlines that",L"use words about fighting."});
     int y=r.top+px(17);
     const int rows=std::max(1,int(order.size())),step=std::clamp<int>((r.bottom-foot-y)/rows,px(17),px(25));
     depth[Risk]=std::max<int>(0,int(order.size())-std::max<int>(0,(r.bottom-foot-y)/step));
@@ -706,6 +775,11 @@ void Wire::riskPane(const RECT& all){
         if(charts)
         spark({left+px(198),y+px(3),r.right-px(8),y+step-px(3)},vector<double>(v.hours.begin(),v.hours.end()),color,true);
         hits.push_back({line,Region,i});
+        tips.push_back({line,v.day?vector<wstring>{wstring(regions[i].name)+format(L": risk %d of 100",v.score),
+            format(L"%d headlines in 24 hours, %d in the last 6",v.day,v.recent),
+            format(L"%d%% of them are about fighting",v.conflict),format(L"%d outlets reporting",v.outlets),
+            L"Click to show only this place. Not a forecast."}
+            :vector<wstring>{wstring(regions[i].name),L"No headlines in the last 24 hours."}});
         y+=step;
     }
     text(small,L"VOLUME, CONFLICT WORDS, RISE AND NUMBER OF OUTLETS. NOT A FORECAST.",x,r.bottom-foot,w-px(16),foot,faint);
@@ -1034,17 +1108,25 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         hits.push_back({tab,MarketGroup,group});
         x=tab.right+px(4);
     }
-    r.top+=tabHeight+px(4);
-    // How old these numbers are.
-    button(r.left+px(9),r.top,L"WHY DID IT MOVE?",false,amber,[this]{why(featureLink);});
+    // How old these numbers are, and the question about them: beside the last
+    // tabs where there is room, so that the chart keeps its height.
+    const wchar_t* asking=L"WHY DID IT MOVE?";
+    SIZE ask{},when{};
+    SelectObject(page,strong);GetTextExtentPoint32W(page,asking,lstrlenW(asking),&ask);
+    SelectObject(page,small);GetTextExtentPoint32W(page,L"NOT UPDATING 00:00",18,&when);
+    const bool beside=x+px(8)+ask.cx+px(16)+px(10)+when.cx+px(9)<=r.right;
+    if(!beside){x=r.left+px(9);r.top+=tabHeight+px(4);}
+    else x+=px(8);
+    // It asks about the question on the big card, so it goes where the card does.
+    if(r.bottom-(r.top+tabHeight+px(6))>=px(160))button(x,r.top,asking,false,amber,[this]{why(featureLink);});
     if(oddsAt){
         const auto t=c.displayTime(oddsAt);
         const bool stale=utc>oddsAt+360;
-        text(small,format(stale?L"NOT UPDATING · LAST %02d:%02d:%02d":L"LAST UPDATED %02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond),
-             r.left+px(9),r.top,r.right-r.left-px(18),px(14),stale?red:quiet,DT_RIGHT);
-        r.top+=px(2);
+        const int left=x+ask.cx+px(16)+px(10);
+        text(small,stale?L"NOT UPDATING "+clockText(t.wHour,t.wMinute):L"UPDATED "+clockText(t.wHour,t.wMinute,t.wSecond),
+             left,r.top,r.right-px(9)-left,tabHeight,stale?red:quiet,DT_RIGHT);
     }
-    r.top+=px(24);
+    r.top+=tabHeight+px(6);
     vector<int> list;
     for(int i=0;i<int(odds.size());++i){
         if(oddsGroup && !(odds[i].groups&oddsGroup))continue;
@@ -1055,7 +1137,8 @@ void Wire::oddsPane(const RECT& all,const Config& c){
     if(list.empty()){text(mono,region>=0?nothing(L"PREDICTION ODDS"):wstring(L"NOTHING OPEN IN THIS GROUP"),r.left+px(9),r.top,r.right-r.left-px(18),px(24),faint);return;}
     // The big card takes turns through the busiest questions, or shows the
     // one under the pointer.
-    if(r.bottom-r.top>=px(230)){
+    const int room=r.bottom-r.top;
+    if(room>=px(160)){
         vector<int> lively=oddsTurns(odds,list,6);
         if(lively.empty())lively.assign(list.begin(),list.begin()+std::min<int>(8,int(list.size())));
         const int count=int(lively.size());
@@ -1063,7 +1146,10 @@ void Wire::oddsPane(const RECT& all,const Config& c){
         int at=int(featureSlot%Tick(count));
         int show=lively[at];
         if(!market.empty() && marketUntil>utc)for(size_t i=0;i<list.size();++i)if(odds[list[i]].link==market){show=list[i];at=-1;}
-        RECT card{r.left+px(4),r.top,r.right-px(4),r.top+std::clamp<int>((r.bottom-r.top)*62/100,px(200),px(340))};
+        // A short panel gives the card most of itself: the chart comes first.
+        int tall=std::clamp<int>(room*(room<px(300)?80:74)/100,px(160),px(520));
+        if(room-tall<px(50))tall=room;
+        RECT card{r.left+px(4),r.top,r.right-px(4),r.top+tall};
         // It holds still under the pointer.
         if(PtInRect(&card,cursor))for(int i:list)if(odds[i].link==featureLink){
             show=i;
@@ -1126,10 +1212,11 @@ void Wire::calendarPane(const RECT& all,const Config& c){
         const auto& e=*list[i];
         auto t=c.displayTime(e.utc);
         const bool soon=e.utc<utc+3600;
-        text(mono,format(L"%ls %02d:%02d",days[t.wDayOfWeek%7],t.wHour,t.wMinute),x,y,px(72),row,soon?amber:quiet);
-        text(strong,e.place,x+px(76),y,px(30),row,e.high?red:normal);
+        const int wide=twelveHour?px(92):px(72);
+        text(mono,wstring(days[t.wDayOfWeek%7])+L" "+clockText(t.wHour,t.wMinute),x,y,wide,row,soon?amber:quiet);
+        text(strong,e.place,x+wide+px(4),y,px(30),row,e.high?red:normal);
         const int side=e.forecast.empty()?0:px(56);
-        text(prose,e.name,x+px(108),y,w-px(108)-side,row,e.high?bright:normal);
+        text(prose,e.name,x+wide+px(36),y,w-wide-px(36)-side,row,e.high?bright:normal);
         if(side)text(mono,e.forecast,x+w-side,y,side,row,quiet,DT_RIGHT);
     }
 }
@@ -1251,12 +1338,12 @@ void Wire::gatePane(const RECT& all,const Config& c){
 // time. The headlines use this computer's time, so it always comes first.
 vector<WireClock> homeClocks(const Config& c,std::optional<int> offset,Tick utc){
     const auto t=c.displayTime(utc);
-    const auto here=format(L"%02d:%02d:%02d",t.wHour,t.wMinute,t.wSecond);
+    const auto here=clockText(t.wHour,t.wMinute,t.wSecond);
     if(c.useUtc)return {{L"UTC",here}};
     if(!offset)return {{L"LOCAL",here}};
     const int there=int(((long long)(utc)+*offset)%86400/60);
     if(there==t.wHour*60+t.wMinute)return {{upperCase(c.place.name),here}};
-    return {{L"LOCAL",here},{upperCase(c.place.name),format(L"%02d:%02d",there/60,there%60)}};
+    return {{L"LOCAL",here},{upperCase(c.place.name),clockText(there/60,there%60)}};
 }
 vector<WireClock> fittingClocks(const vector<WireClock>& homes,const wstring& utcTime,int room,
                                 const std::function<int(const WireClock&)>& width,int gap){
@@ -1299,6 +1386,7 @@ void Wire::header(const RECT& r,const Config& c){
     // The counts give way to the home clocks on a narrow window.
     int homeRoom=0;
     for(const auto& home:homes)homeRoom+=width(home)+px(13);
+    homeRoom+=width({zones[0].city,clockText(12,0)})+px(13);
     auto stat=[&](const wstring& value,const wchar_t* name,COLORREF color){
         SIZE a{},b{};
         SelectObject(page,strong);GetTextExtentPoint32W(page,value.c_str(),int(value.size()),&a);
@@ -1324,23 +1412,24 @@ void Wire::header(const RECT& r,const Config& c){
         right-=w+px(13);
     };
     SYSTEMTIME z{};GetSystemTime(&z);
-    bool first=true;
-    for(const auto& one:fittingClocks(homes,format(L"%02d:%02d",z.wHour,z.wMinute),right-x,width,px(13))){
-        clock(one.city,one.time,first?amber:bright);first=false;
-    }
-    vector<const Zone*> shown;
+    // Read from the left: this computer, the other cities, then UTC.
+    auto line=fittingClocks(homes,format(L"%02d:%02d",z.wHour,z.wMinute),right-x,width,px(13));
     int room=right-x;
+    for(const auto& one:line)room-=width(one)+px(13);
+    vector<const Zone*> shown;
     for(const auto& zone:zones){
         if(std::any_of(homes.begin(),homes.end(),[&](const WireClock& home){return home.city==zone.city;}))continue; // Already there.
-        SIZE a{},b{};
-        SelectObject(page,small);GetTextExtentPoint32W(page,zone.city,lstrlenW(zone.city),&a);
-        SelectObject(page,strong);GetTextExtentPoint32W(page,L"00:00",5,&b);
-        const int w=a.cx+b.cx+px(8);
+        const int w=width({zone.city,clockText(12,0)});
         if(w>room)break;
         room-=w+px(13);shown.push_back(&zone);
     }
-    std::sort(shown.begin(),shown.end(),[](auto a,auto b){return a->east>b->east;});
-    for(auto zone:shown)clock(zone->city,clockIn(zone->key),normal);
+    std::sort(shown.begin(),shown.end(),[](auto a,auto b){return a->east<b->east;});
+    auto after=line.end();
+    if(!line.empty() && line.back().city==L"UTC" && !c.useUtc)--after;
+    vector<WireClock> others;
+    for(auto zone:shown)others.push_back({zone->city,clockIn(zone->key)});
+    line.insert(after,others.begin(),others.end());
+    for(size_t i=line.size();i-->0;)clock(line[i].city,line[i].time,i?bright:amber);
 }
 void Wire::buildTape(HDC like){
     static const std::map<wstring,std::pair<const wchar_t*,int>> known{
@@ -1388,7 +1477,7 @@ void Wire::buildCrawl(Strip& strip,HDC like,const Config& c){
     };
     for(int i:list){
         auto t=c.displayTime(items[i].story.utc);
-        Part p{format(L"%02d:%02d",t.wHour,t.wMinute),upperCase(sources[items[i].source].name),items[i].story.title,0,0,0};
+        Part p{clockText(t.wHour,t.wMinute),upperCase(sources[items[i].source].name),items[i].story.title,0,0,0};
         p.a=measure(mono,p.time)+px(8);p.b=measure(strong,p.source)+px(10);p.w=p.a+p.b+measure(prose,p.words)+px(44);
         total+=p.w;parts.push_back(std::move(p));
     }
@@ -1442,7 +1531,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         page=CreateCompatibleDC(like);old=SelectObject(page,bitmap);
         width=w;height=h;
     }
-    hits.clear();addresses.clear();actions.clear();panes.fill({});aiSpots.clear();cardBox={};
+    hits.clear();addresses.clear();actions.clear();panes.fill({});aiSpots.clear();tips.clear();cardBox={};
     fill({0,0,w,h},ground);
     const int gap=px(6);
     header({0,0,w,px(32)},c);
@@ -1532,8 +1621,14 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     auto official=[&](const RECT& r){noticePane(r,c);};
     auto trends=[&](const RECT& r){searchPane(r,c);};
     auto now=[&](const RECT& r){nowPane(r);};
+    auto arrived=[&](const RECT& r){historyPane(r,c);};
     const int wide=MulDiv(w,96,scale);
     featureRect={};plot={};plotPoints=0;
+    // The odds keep room for their chart, whatever shares the column.
+    auto chart=[&](int weight,int others){
+        const int need=std::min(px(360),H*7/10);
+        return H>need?std::max(weight,(others*need+H-need-1)/(H-need)):weight;
+    };
     if(view==GlobeView)globeView({0,y0,w,y1},c);
     else if(view==WatchView)watchView({0,y0,w,y1},c);
     else if(view==AnalysisView)analysisView({0,y0,w,y1},c);
@@ -1545,32 +1640,33 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
             calendarPane({r.left,r.top,middle-gap/2,r.bottom},c);
             noticePane({middle+gap-gap/2,r.top,r.right,r.bottom},c);
         };
-        if(aiHere)column(0,a,{{26,everything},{18,now},{45,bets},{11,pair}});
-        else column(0,a,{{29,everything},{60,bets},{11,pair}});
+        if(aiHere)column(0,a,{{19,everything},{20,now},{chart(51,49),bets},{10,pair}});
+        else column(0,a,{{22,everything},{chart(68,32),bets},{10,pair}});
         column(a+gap,b,{{34,leading},{33,worldPart},{33,nation}});
         column(a+b+2*gap,b,{{27,conflict},{23,market},{17,cyber},{17,local},{16,trends}});
-        column(a+2*b+3*gap,d,{{33,risks},{37,military},{30,passages}});
+        column(a+2*b+3*gap,d,{{29,risks},{33,military},{24,passages},{14,arrived}});
     }else if(wide>=1050){
-        const int a=(w-2*gap)*36/100,b=(w-2*gap)*33/100,d=w-2*gap-a-b;
-        if(!aiHere)column(0,a,{{34,everything},{66,bets}});
-        else if(H<px(760))column(0,a,{{26,everything},{21,now},{53,bets}});
-        else column(0,a,{{29,everything},{19,now},{52,bets}});
+        const int a=(w-2*gap)*42/100,b=(w-2*gap)*30/100,d=w-2*gap-a-b;
+        if(!aiHere)column(0,a,{{24,everything},{chart(76,24),bets}});
+        else if(H<px(760))column(0,a,{{17,everything},{23,now},{chart(60,40),bets}});
+        else column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
         column(a+gap,b,{{26,leading},{21,worldPart},{19,nation},{17,local},{17,trends}});
-        column(a+b+2*gap,d,{{28,risks},{30,military},{20,passages},{22,official}});
+        column(a+b+2*gap,d,{{25,risks},{26,military},{18,passages},{18,official},{13,arrived}});
     }else if(wide<650){
         // Two columns would be too narrow for a headline or a table.
-        column(0,w,{{34,everything},{25,leading},{25,bets},{16,trends}});
+        column(0,w,{{26,everything},{19,leading},{chart(43,57),bets},{12,trends}});
     }else{
         const int a=(w-gap)*52/100;
-        if(aiHere)column(0,a,{{34,everything},{20,now},{46,bets}});
-        else column(0,a,{{50,everything},{50,bets}});
-        column(a+gap,w-gap-a,{{34,leading},{29,risks},{19,military},{18,trends}});
+        if(aiHere)column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
+        else column(0,a,{{32,everything},{chart(68,32),bets}});
+        column(a+gap,w-gap-a,{{30,leading},{26,risks},{17,military},{14,trends},{13,arrived}});
     }
     drawing=-1;
     if(view==NewsView)storyCard(c);else cardLink.clear();
     footer();
     drawCard();
     aiTag();
+    tipBox();
     GdiFlush();
 }
 void Wire::present(HDC to,const RECT& area,bool moves){
@@ -1617,6 +1713,24 @@ void Wire::aiStarAt(int x,int y,int size)const{
     if(GetClipBox(page,&clip))g.SetClip(Gdiplus::RectF(float(clip.left),float(clip.top),float(clip.right-clip.left),float(clip.bottom-clip.top)));
     aiStar(g,float(x),float(y),float(size),true);
 }
+int Wire::tipAt(POINT p)const{
+    for(size_t i=0;i<tips.size();++i)if(PtInRect(&tips[i].box,p))return int(i);
+    return -1;
+}
+void Wire::tipBox(){
+    const int at=tipAt(cursor);
+    if(at<0 || card.open)return;
+    const auto& lines=tips[size_t(at)].lines;
+    SelectObject(page,small);
+    int wide=0;
+    for(const auto& l:lines){SIZE size{};GetTextExtentPoint32W(page,l.c_str(),int(l.size()),&size);wide=std::max<int>(wide,size.cx);}
+    const int row=px(15),w=wide+px(20),h=row*int(lines.size())+px(10);
+    const int x=std::clamp(int(cursor.x)-w/2,px(4),std::max(px(4),width-w-px(4)));
+    const int y=cursor.y+px(18)+h<height?cursor.y+px(18):cursor.y-h-px(8);
+    fill({x,y,x+w,y+h},RGB(90,94,104));
+    fill({x+1,y+1,x+w-1,y+h-1},RGB(22,23,26));
+    for(size_t i=0;i<lines.size();++i)text(small,lines[i],x+px(10),y+px(5)+row*int(i),wide+px(2),row,i?normal:bright);
+}
 // A little note beside whatever the model wrote, while it is pointed at.
 void Wire::aiTag(){
     const int at=aiSpotAt(cursor);
@@ -1634,9 +1748,9 @@ void Wire::aiTag(){
     text(small,said,x+px(24),y,w-px(28),h,RGB(228,212,255));
 }
 bool Wire::point(POINT p){
-    const int before=pointAt(cursor),spot=aiSpotAt(cursor);
+    const int before=pointAt(cursor),spot=aiSpotAt(cursor),tip=tipAt(cursor);
     cursor=p;
-    const bool read=pointAt(cursor)!=before || aiSpotAt(cursor)!=spot; // Another moment on the chart, or AI text.
+    const bool read=pointAt(cursor)!=before || aiSpotAt(cursor)!=spot || tipAt(cursor)!=tip; // Another moment on the chart, or AI text.
     int next=-1;
     for(size_t i=0;i<hits.size();++i)if(PtInRect(&hits[i].box,p)){next=int(i);break;}
     if(PtInRect(&crawl,p) && crawlStrip.width)next=int(hits.size());
