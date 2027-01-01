@@ -450,6 +450,7 @@ static int testMapAlerts(){
 }
 
 static int testFullMap(){
+    CHECK(withoutSeconds(L"17:05:09")==L"17:05" && withoutSeconds(L"5:17:09 PM")==L"5:17 PM" && withoutSeconds(L"10:17:00 PM")==L"10:17 PM");
     Config c;
     CHECK(!c.fullMap && c.mapHighlights==8 && c.skin==Skin::Default);
     c.fullMap=true;c.setAllReadings(false);

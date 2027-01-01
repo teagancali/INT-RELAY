@@ -1270,13 +1270,7 @@ void MapWindow::drawStrips(HDC dc){
             const auto& found=cards.at(WorldTime).points;
             for(const wchar_t* name:{L"Los Angeles",L"New York",L"São Paulo",L"UTC",L"London",L"Tokyo",L"Sydney"}){
                 if(!wcscmp(name,L"UTC")){cities.push_back({name,format(L"%02d:%02d",int(now/3600%24),int(now/60%60))});continue;}
-                for(const auto& c:found)if(c.name==name){
-                    // "HH:MM:SS" or "h:MM:SS PM": drop the seconds.
-                    auto time=c.subtitle;
-                    const auto colon=time.rfind(L':');
-                    if(colon!=wstring::npos)time.erase(colon,3);
-                    cities.push_back({name,time});
-                }
+                for(const auto& c:found)if(c.name==name)cities.push_back({name,withoutSeconds(c.subtitle)});
             }
         }
         vector<Part> parts;

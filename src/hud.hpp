@@ -43,6 +43,12 @@ inline wstring clockText(int hour,int minute,int second=-1){
     const wchar_t* half=hour<12?L"AM":L"PM";
     return second<0?format(L"%d:%02d %ls",h,minute,half):format(L"%d:%02d:%02d %ls",h,minute,second,half);
 }
+// "HH:MM:SS" or "h:MM:SS PM" without the seconds.
+inline wstring withoutSeconds(wstring time){
+    const auto colon=time.rfind(L':');
+    if(colon!=wstring::npos)time.erase(colon,3);
+    return time;
+}
 
 enum Metric { Cpu, Ram, Disk, Rx, Tx, Gpu, Battery, Processes, Audio, Idle, Clock, Uptime, Weather, SystemInfo, Weekly, Aircraft, Satellites, LocalDate, Temperatures, Fans, Adapter, Marine, Count,
     Repeater, Broadcast, RadioWx, HF, Aprs, Towers, HamPass, SpaceWx, Quakes, Fires, Wildfires, Lightning, AirQuality, Radar, Volcano, Ocean, Tides, Alerts, Radiation, Iss, Moon, Sun, Planets, Asteroids, Meteors, TrainsSky, Daylight, Reentry, Voyager, Dsn, Juno, CrewStations, StarChart, Vram, GpuWatts, CpuWatts, DiskIO, Health, Latency, Connectivity, TopApps, Spectrum, BatteryLife, LocalAI, Ups, TotalQuakes, TotalPlanes, TotalSats, Outages, Cables, PowerGrid, Renewables, Water, Rail, Road, Snow, Pressure, Stations, Metar, Zulu, Julian, GpsWeek, Sidereal, Locator, Declination, Position, Antipode, WorldTime, EventLog, PcPower, EnergyUse, GenerationMix, GridCapacity, GridForecast, Plants, SolarPotential, FlightRestrictions, Parks, PollutionMap, Orbitals,
