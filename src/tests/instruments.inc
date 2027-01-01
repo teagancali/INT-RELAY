@@ -679,7 +679,7 @@ static int testInstruments(){
     CHECK(!c.useUtc && utc.timeLabel(instant,true)==L"01/01 00:15Z");
     SYSTEMTIME local{},source=utc.displayTime(instant);
     CHECK(SystemTimeToTzSpecificLocalTimeEx(nullptr,&source,&local));
-    CHECK(c.timeLabel(instant,true)==format(L"%02d/%02d %02d:%02d",local.wMonth,local.wDay,local.wHour,local.wMinute));
+    CHECK(c.timeLabel(instant,true)==format(L"%02d/%02d ",local.wMonth,local.wDay)+clockText(local.wHour,local.wMinute));
     auto sampleDsn=[](const wchar_t*,const wstring&)->string{
         return R"(<dsn>
         <station friendlyName="Goldstone"/>
