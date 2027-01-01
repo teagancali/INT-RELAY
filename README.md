@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="docs/images/logo.png" width="112" alt="INTMON logo">
-
-# INTMON
+<img src="docs/images/logo.png" width="420" alt="INTMON">
 
 ### The whole world on one screen
 
