@@ -35,13 +35,34 @@ void MapWindow::drawWire(){
         ReleaseDC(window,dc);
     }
     InvalidateRect(window,&area,FALSE);
-    if(prefs->animate && (wire->moving() || wire->decoding() || wire->view==Wire::GlobeView))SetTimer(window,StripTimer,16,nullptr);
+    if(prefs->animate && (wire->moving() || wire->decoding() || wire->view==Wire::GlobeView || !IsRectEmpty(&wire->lightRect) || !IsRectEmpty(&wire->paceRect)))SetTimer(window,StripTimer,16,nullptr);
     else KillTimer(window,StripTimer);
 }
 void MapWindow::drawSoon(){
     if(wireDirty || !news || !window)return;
     wireDirty=true;
     SetTimer(window,StripTimer,16,nullptr);
+}
+bool MapWindow::watchAway(Config& c){
+    if(!wire)wire=std::make_shared<Wire>();
+    wire->step(c,false);
+    if(wire->change){wire->change(c);wire->change=nullptr;}
+    wire->jumpWanted=false; // There is no map to turn.
+    return std::exchange(wire->signal,false);
+}
+std::optional<Alarm> MapWindow::takeAlarm(){
+    return wire?std::exchange(wire->popup,std::nullopt):std::optional<Alarm>{};
+}
+void MapWindow::dismissAlarm(int theatre,int level){
+    if(!wire)return;
+    wire->dismiss(theatre,level);
+    if(window)InvalidateRect(window,nullptr,FALSE);
+}
+void MapWindow::showSituation(int theatre){
+    if(!window || !wire)return;
+    act(NewsPage);
+    wire->showSituation(theatre);
+    drawWire();InvalidateRect(window,nullptr,FALSE);
 }
 // Feeds keep coming in on the other pages too, only less often, so that the
 // page is already full when it opens.
@@ -58,6 +79,11 @@ void MapWindow::tickWire(){
     const bool changed=wire->step(*prefs,visible);
     if(wire->change){edit(std::move(wire->change),false);wire->change=nullptr;}
     if(std::exchange(wire->signal,false))PostMessageW(host,mapEvent,WatchSignal,0);
+    // A red mark beside Newswire, seen from the map and the Dashboard too.
+    if(const bool now=wire->alarming(*prefs);now!=wasAlarming){
+        wasAlarming=now;
+        RECT r{0,0,side,height};InvalidateRect(window,&r,FALSE);
+    }
     if(std::exchange(wire->jumpWanted,false)){
         const auto spot=wire->jump;
         act(MapPage);
@@ -82,7 +108,7 @@ void MapWindow::tickStrips(){
     // New headlines resolve over about a second.
     static ULONGLONG resolved=0;
     static bool resolving=false;
-    const bool now=prefs->animate && wire->view==Wire::NewsView && wire->decoding();
+    const bool now=prefs->animate && (wire->view==Wire::NewsView || wire->view==Wire::BreakingView || wire->view==Wire::OsintView) && wire->decoding();
     // One more drawing after the last letter, to leave the words finished.
     if((now && GetTickCount64()-resolved>=50) || (resolving && !now)){
         resolved=GetTickCount64();resolving=now;drawWire();return;
@@ -92,6 +118,12 @@ void MapWindow::tickStrips(){
     if(wire->view==Wire::GlobeView && GetTickCount64()-turned>=15){
         turned=GetTickCount64();
         if(wire->spin(*prefs)){InvalidateRect(window,&area,FALSE);return;}
+    }
+    // The alert light turns.
+    static ULONGLONG spun=0;
+    if(prefs->animate && GetTickCount64()-spun>=60 && wire->spinLight()){
+        spun=GetTickCount64();
+        for(RECT r:{wire->lightRect,wire->paceRect,wire->dotRect}){if(IsRectEmpty(&r))continue;OffsetRect(&r,area.left,area.top);InvalidateRect(window,&r,FALSE);}
     }
     // The featured odds move about twenty-five times a second.
     static ULONGLONG beaten=0;
@@ -121,9 +153,11 @@ void MapWindow::pages(HDC dc){
         r.left=px(46);r.right-=px(10);
         label(dc,active?bold:normal,name,r,active?ink:text);
     };
-    page(MapPage,listed-px(144),L"\ue774",tr(L"Map"),!readings && focus==Count);
-    page(ReadingsPage,listed-px(108),L"\ue9d2",tr(L"Dashboard"),readings && !news);
-    page(NewsPage,listed-px(72),L"\ue12a",L"Newswire",news && wire->view==Wire::NewsView);
+    page(MapPage,listed-px(180),L"\ue774",tr(L"Map"),!readings && focus==Count);
+    page(ReadingsPage,listed-px(144),L"\ue9d2",tr(L"Dashboard"),readings && !news);
+    page(NewsPage,listed-px(108),L"\ue12a",L"Newswire",news && (wire->view==Wire::NewsView || wire->view==Wire::BreakingView));
+    page(OsintPage,listed-px(72),L"\ue701",L"OSINTwire",news && wire->view==Wire::OsintView);
+    if(wasAlarming)pill(dc,{side-px(28),listed-px(95),side-px(18),listed-px(85)},px(5),RGB(255,88,69));
     // Watch and Analysis share a row. Analysis needs the AI model.
     const bool both=analysisShown();
     auto half=[&](int id,int left,int right,const wchar_t* name,bool active){
@@ -133,6 +167,31 @@ void MapWindow::pages(HDC dc){
     };
     half(WatchPage,px(8),both?side/2-px(2):side-px(10),L"Watch",news && wire->view==Wire::WatchView);
     if(both)half(AnalysisPage,side/2+px(2),side-px(10),L"Analysis",news && wire->view==Wire::AnalysisView);
+}
+// A card under the tabs that says what the one pointed at is for. Also shown
+// for the one reached with the keyboard.
+void MapWindow::pageTip(HDC dc){
+    const int at=hover>=0?hover:cursor;
+    const std::pair<int,std::pair<const wchar_t*,const wchar_t*>> tips[]{
+        {MapPage,{L"Map",L"The live world map: aircraft, ships, satellites, earthquakes, weather, fires and more. Switch each on from the list."}},
+        {ReadingsPage,{L"Dashboard",L"The readings you choose, side by side as panels, each from its own named source."}},
+        {NewsPage,{L"Newswire",L"Headlines from many outlets as they arrive: top stories, world, national and local news, markets, cyber, risk and betting odds. Alerts when something big breaks."}},
+        {OsintPage,{L"OSINTwire",L"OSINT means open-source intelligence: early reports from accounts that post before the news outlets confirm. Photos and video, how fast posts are coming, related odds and an AI analysis.\n\nUnverified. Treat these as leads, not facts."}},
+        {WatchPage,{L"Watch",L"Rules of your own. Say what to watch for, such as tankers near Taiwan, and be told when it happens."}},
+        {AnalysisPage,{L"Analysis",L"The local AI model reads the headlines and writes about them. It runs on this computer and can be wrong."}}};
+    for(const auto& [id,words]:tips){
+        if(at!=id)continue;
+        RECT need{px(20),0,side-px(22),0};
+        SelectObject(dc,normal);
+        DrawTextW(dc,words.second,-1,&need,DT_WORDBREAK|DT_NOPREFIX|DT_CALCRECT);
+        const int from=listed+px(4),to=std::min<int>(from+need.bottom+px(46),height-px(8));
+        pill(dc,{px(8),from,side-px(10),to},px(10),RGB(255,174,66));
+        pill(dc,{px(9),from+1,side-px(11),to-1},px(9),RGB(22,23,27));
+        label(dc,bold,words.first,{px(20),from+px(8),side-px(22),from+px(30)},RGB(255,174,66));
+        RECT body{px(20),from+px(34),side-px(22),to-px(8)};
+        SelectObject(dc,normal);SetTextColor(dc,ink);SetBkMode(dc,TRANSPARENT);
+        DrawTextW(dc,words.second,-1,&body,DT_WORDBREAK|DT_NOPREFIX);
+    }
 }
 bool MapWindow::analysisShown() const{return prefs && ai::installed();}
 int MapWindow::wireRow(POINT p) const{

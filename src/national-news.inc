@@ -129,6 +129,12 @@ constexpr Spot countries[]{
 };
 // The country named first is usually where it happened.
 const Spot* country(const wstring& head){
+    // "US and Israel strike Iran" happened in Iran, not in Israel.
+    for(const wchar_t* verb:{L" STRIKE ON ",L" STRIKES ON ",L" ATTACK ON ",L" ATTACKS ON ",L" STRIKE ",L" STRIKES ",L" ATTACKS ",L" BOMBS ",L" INVADES ",L" MISSILES AT "}){
+        const auto at=head.find(verb);
+        if(at==wstring::npos)continue;
+        for(const auto& s:countries)if(head.compare(at+wcslen(verb)-1,wcslen(s.key),s.key)==0)return &s;
+    }
     const Spot* spot=nullptr;size_t first=wstring::npos;
     for(const auto& s:countries)if(auto at=head.find(s.key);at<first){first=at;spot=&s;}
     return spot;

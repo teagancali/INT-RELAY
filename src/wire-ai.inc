@@ -25,7 +25,7 @@ constexpr Tick briefWindow=900,briefEvery=300;
 }
 // One plain line from a reply, with any made-up report numbers taken out.
 wstring tidyReply(const std::string& reply,int reports){
-    const wstring in=fromBytes(reply);
+    const wstring in=ai::replyText(reply);
     wstring out;
     for(size_t i=0;i<in.size();++i){
         wchar_t c=in[i];
@@ -376,7 +376,7 @@ void Wire::analysisView(const RECT& all,const Config&){
     const auto held=explains.find(key);
     const bool working=aiTask.valid() && aiExplaining && aiKey==key;
     if(!aiOn){
-        y=paragraph(body,L"AI is switched off or not installed. Flip the AI switch at the top, or open Settings and choose AI.",x,y,w,y+px(60),normal)+px(10);
+        y=aiHelp(x,y,w,y+px(130),L"With the local AI model on, it explains this story from the reports.")+px(6);
     }else if(held!=explains.end() && !held->second.empty()){
         aiStarAt(x,y+px(2),px(12));
         text(strong,L"AI EXPLAINS",x+px(17),y,w-px(17),px(16),amber);y+=px(20);

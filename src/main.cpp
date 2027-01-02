@@ -3,6 +3,7 @@
 #include "updater.hpp"
 #include "desktop.hpp"
 #include "odds-widget.hpp"
+#include "alert-card.hpp"
 #include "desktop-links.hpp"
 #include "screensaver.hpp"
 #include "map-window.hpp"
@@ -27,7 +28,7 @@ namespace hud {
 constexpr wchar_t hostName[]=L"norad-custom.Tray.1";
 enum : UINT { trayEvent=WM_APP+1, sampled, openSettings, menuEvent, saverRequest };
 enum : UINT { OneSecond=1,SaveSoon,Fade,Reveal,Marquee };
-enum : UINT { SettingsItem=1,Hold,Next,Hide,Quit,Notice,StartSaver,InstallSaver,OpenMap,OddsItem,LockItem,HomeItem,CornerFirst=20,ModeFirst=40,AprsFirst=300 };
+enum : UINT { SettingsItem=1,Hold,Next,Hide,Quit,Notice,StartSaver,InstallSaver,OpenMap,OddsItem,LockItem,HomeItem,MuteItem,CornerFirst=20,ModeFirst=40,AprsFirst=300 };
 static UINT taskbarCreated;
 class Worker {
     std::mutex lock;
@@ -102,6 +103,7 @@ struct App {
     WidgetMap widget;
     MapWindow monitor;
     OddsWidget oddsCard; // The Polymarket widget, when it is out.
+    AlertCard card;      // The animated pop-up for a breaking event.
     void showOdds(bool on){
         config.oddsWidget=on;
         if(on){
@@ -905,6 +907,41 @@ struct App {
         web();update();
         return true;
     }
+    // The icon's colour, and the pop-up if one is waiting.
+    // The animated card for a breaking event.
+    void showAlarm(){
+        const auto alarm=monitor.takeAlarm();
+        if(!alarm)return;
+        card.snooze=[this]{if(config.alertSound)sound(9);config.alertSnooze=utcSeconds()+3600;dirty=true;SetTimer(host,SaveSoon,400,nullptr);};
+        card.dismiss=[this,theatre=alarm->theatre,level=alarm->level]{
+            if(config.alertSound)sound(8);
+            monitor.dismissAlarm(theatre,level);
+        };
+        card.openApp=[this](int theatre){
+            if(!monitor.window && !openMap())return;
+            ShowWindow(monitor.window,SW_RESTORE);SetForegroundWindow(monitor.window);
+            monitor.showSituation(theatre);
+        };
+        card.show(*alarm,config.animate);
+    }
+    void showWatch(){
+        showAlarm();
+        const auto level=watch::shownLevel();
+        const int picture=level==watch::Level::Alert?102:level==watch::Level::HeadsUp?101:100;
+        if(!icon)return;
+        auto note=tray;
+        note.hIcon=LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(picture));
+        if(const auto pop=watch::takeNotice()){
+            note.uFlags|=NIF_INFO;
+            wcsncpy(note.szInfoTitle,pop->title.c_str(),std::size(note.szInfoTitle)-1);
+            wcsncpy(note.szInfo,pop->text.c_str(),std::size(note.szInfo)-1);
+#ifndef __APPLE__
+            note.dwInfoFlags=NIIF_USER|NIIF_LARGE_ICON|(config.mute?NIIF_NOSOUND:0);note.hBalloonIcon=note.hIcon;
+#endif
+        }
+        if(note.hIcon)tray.hIcon=note.hIcon;
+        Shell_NotifyIconW(NIM_MODIFY,&note);
+    }
     void closeMap(){
         rememberMapSize();
         monitor.close();
@@ -1159,6 +1196,7 @@ struct App {
         for(unsigned i=0;i<4;i++)AppendMenuW(corner,MF_STRING|(int(i)==config.corner?MF_CHECKED:0),CornerFirst+i,config.tr(corners[i]));
         AppendMenuW(m,MF_STRING,OpenMap,config.tr(L"Map window"));
         AppendMenuW(m,MF_STRING|(config.oddsWidget?MF_CHECKED:0),OddsItem,L"Prediction odds widget");
+        AppendMenuW(m,MF_STRING|(config.mute?MF_CHECKED:0),MuteItem,L"Mute all sound");
         AppendMenuW(m,MF_STRING,SettingsItem,config.tr(L"&Settings…"));
         AppendMenuW(m,MF_STRING,StartSaver,config.tr(L"Screensaver"));
         if(setup.available())AppendMenuW(m,MF_STRING,InstallSaver,config.tr(L"Install screen saver…"));
@@ -1233,6 +1271,7 @@ struct App {
                 MessageBoxW(host,config.tr(L"Could not open screen saver setup. Extract both programs from the same ZIP and try again."),L"INTMON",MB_OK|MB_ICONWARNING);
         }
         else if(cmd==OddsItem)showOdds(!config.oddsWidget);
+        else if(cmd==MuteItem){config.mute=!config.mute;muteSounds(config.mute);dirty=true;SetTimer(host,SaveSoon,400,nullptr);}
         else if(cmd==LockItem){config.widgetLocked=!config.widgetLocked;change();}
         else if(cmd==HomeItem){config.widgetX=config.widgetY=-32768;config.widgetScale=0;change();}
         else if(cmd>=10000 && cmd-10000<articles.size())openReport(host,articles[cmd-10000]);
@@ -1313,6 +1352,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_TIMER:
         if(wp==OneSecond){
+            muteSounds(a.config.mute);
             if(a.mode==SaverCommand::Configure && !a.saver.window){
                 if(a.ready(a.cityTask))a.cityFound();
                 return 0;
@@ -1322,6 +1362,11 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                 a.pollUpdate();
                 if(!a.icon)a.addIcon();
                 if(!a.hud)a.place();
+            }
+            // The window closed to the tray takes its clock with it, so alerts are read from here.
+            if(a.mode==SaverCommand::Tray && !a.monitor.window &&
+               (a.config.alertKinds || !a.config.alertWords.empty() || watch::wanted(a.config))){
+                if(a.monitor.watchAway(a.config))a.showWatch();
             }
             if(a.mapping() && IsIconic(a.monitor.window) && !a.settings.window)return 0;
             a.web();
@@ -1402,24 +1447,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         case RetryFeed:
             if(lp>=0 && lp<EndMetric){a.board.retry(Metric(lp));a.update();}
             break;
-        case WatchSignal:{
-            const auto level=watch::shownLevel();
-            const int picture=level==watch::Level::Alert?102:level==watch::Level::HeadsUp?101:100;
-            if(!a.icon)break;
-            auto note=a.tray;
-            note.hIcon=LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(picture));
-            if(const auto pop=watch::takeNotice()){
-                note.uFlags|=NIF_INFO;
-                wcsncpy(note.szInfoTitle,pop->title.c_str(),std::size(note.szInfoTitle)-1);
-                wcsncpy(note.szInfo,pop->text.c_str(),std::size(note.szInfo)-1);
-#ifndef __APPLE__
-                note.dwInfoFlags=NIIF_USER|NIIF_LARGE_ICON;note.hBalloonIcon=note.hIcon;
-#endif
-            }
-            if(note.hIcon)a.tray.hIcon=note.hIcon;
-            Shell_NotifyIconW(NIM_MODIFY,&note);
-            break;
-        }
+        case WatchSignal:a.showWatch();break;
         case EditConfig:
             a.monitor.applyEdit(a.config);
             a.dirty=true;SetTimer(hwnd,SaveSoon,400,nullptr);
@@ -1522,7 +1550,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         a.save();
         if(a.icon)Shell_NotifyIconW(NIM_DELETE,&a.tray);
         if(a.settings.window)DestroyWindow(a.settings.window);
-        a.monitor.close();a.widget.reset();a.saver.close(a.model);
+        a.card.close();a.monitor.close();a.widget.reset();a.saver.close(a.model);
         if(a.hud)DestroyWindow(a.hud);
         PostQuitMessage(0);return 0;
     }

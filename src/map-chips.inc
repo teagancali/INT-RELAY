@@ -424,7 +424,7 @@ void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint
     naming=what;notice.clear();
     int left=view.right+px(24);
     SendMessageW(nameBox,WM_SETFONT,WPARAM(normal),FALSE);
-    SendMessageW(nameBox,EM_SETLIMITTEXT,what==NewQuestion||what==NewWatch?199:40,0);
+    SendMessageW(nameBox,EM_SETLIMITTEXT,what==NewQuestion||what==NewWatch||what==NewList||what==NewWords?199:40,0);
     SetWindowTextW(nameBox,value.c_str());
     SendMessageW(nameBox,EM_SETCUEBANNER,TRUE,LPARAM(hint));
     SetWindowPos(nameBox,HWND_TOP,left,px(9),std::max(px(60),std::min(px(250),titleRight()-px(32)-left)),top-px(17),SWP_SHOWWINDOW);
@@ -436,7 +436,7 @@ void MapWindow::endNaming(bool accept){
     if(naming==NotNaming)return;
     const auto what=std::exchange(naming,NotNaming);
     wchar_t text[200]{};
-    GetWindowTextW(nameBox,text,what==NewQuestion||what==NewWatch?200:64);
+    GetWindowTextW(nameBox,text,what==NewQuestion||what==NewWatch||what==NewList||what==NewWords?200:64);
     ShowWindow(nameBox,SW_HIDE);
     if(GetFocus()==nameBox)SetFocus(window);
     RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
@@ -460,7 +460,19 @@ void MapWindow::endNaming(bool accept){
         PostMessageW(host,mapEvent,RedrawMap,0);
         return;
     }
+    // No words means none are wanted any more.
+    if(what==NewWords){
+        if(accept){edit([words=name.substr(0,120)](Config& c){c.alertWords=words;},true);if(news)drawWire();}
+        return;
+    }
     if(!accept || name.empty())return;
+    if(what==NewList){
+        const auto id=xListId(name);
+        if(id.empty())notice=L"That is not a link to a list";
+        else edit([id](Config& c){c.xList=id;},true);
+        if(news)drawWire();
+        return;
+    }
     if(what==NewCountry){pickCountry(name);layoutChips();return;}
     if(what==NewQuestion || what==NewWatch){
         if(wire){

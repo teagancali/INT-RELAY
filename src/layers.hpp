@@ -29,6 +29,8 @@ bool pictureFailed(const wstring& day);
 // The day a picture was taken: yesterday, or "back" days before that.
 wstring pictureDay(Tick utc,int back);
 // The whole world.
+// A JPEG into pixels, or false.
+bool decodePicture(const std::string& body,SkyPicture& out);
 std::shared_ptr<const SkyPicture> worldPicture(Tick utc,int back=0);
 // Sharper, around a place, for a view reaching this many miles from it.
 std::shared_ptr<const SkyPicture> nearPicture(Tick utc,double lat,double lon,double miles,int back=0);

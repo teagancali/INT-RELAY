@@ -6,6 +6,7 @@
 #include <picojson.h>
 #ifndef __APPLE__
 #include <winhttp.h>
+#include <shellapi.h>
 #endif
 
 namespace hud::ai {
@@ -73,6 +74,30 @@ std::string readReply(const std::string& json){
     return text.is<std::string>()?text.get<std::string>():std::string();
 }
 std::string quoted(const std::string& text){return J(text).serialize();}
+std::wstring replyText(const std::string& utf8){
+    // Not fromBytes: that is for short single lines and keeps only 320 bytes.
+    const int bytes=int(std::min<size_t>(utf8.size(),8192));
+    std::wstring out(size_t(bytes),L'\0');
+    out.resize(size_t(MultiByteToWideChar(CP_UTF8,0,utf8.data(),bytes,out.data(),bytes)));
+    return out;
+}
+Brief readBrief(const std::wstring& said){
+    Brief out;
+    for(size_t at=0,end;at<said.size();at=end+1){
+        end=said.find(L'\n',at);if(end==std::wstring::npos)end=said.size();
+        std::wstring line=said.substr(at,end-at);
+        while(!line.empty() && (line.front()<=L' ' || line.front()==L'*' || line.front()==L'#'))line.erase(line.begin());
+        while(!line.empty() && (line.back()<=L' ' || line.back()==L'*'))line.pop_back();
+        if(line.size()>260)line.resize(260);
+        if(!line.compare(0,2,L"- "))line.erase(0,2);
+        if(line.empty())continue;
+        auto after=[&](size_t n){while(n<line.size() && (line[n]==L' ' || line[n]==L'*'))++n;return line.substr(n);};
+        if(!line.compare(0,7,L"CHANGE:"))out.change=after(7);
+        else if(!line.compare(0,6,L"WATCH:"))out.watch=after(6);
+        else if(out.lines.size()<5)out.lines.push_back(line);
+    }
+    return out;
+}
 Status status(){
     auto& s=shared();
     std::lock_guard<std::mutex> guard(s.lock);
@@ -88,6 +113,28 @@ void recheck(){
     std::lock_guard<std::mutex> guard(s.lock);
     s.checked=0;
 }
+#ifndef __APPLE__
+namespace {
+std::wstring ollamaPath(){
+    wchar_t local[MAX_PATH]{};
+    const DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",local,MAX_PATH);
+    return n && n<MAX_PATH?std::wstring(local)+L"\\Programs\\Ollama\\ollama app.exe":std::wstring();
+}
+}
+bool ollamaHere(){
+    const auto path=ollamaPath();
+    return !path.empty() && GetFileAttributesW(path.c_str())!=INVALID_FILE_ATTRIBUTES;
+}
+bool startOllama(){
+    if(!ollamaHere())return false;
+    const bool started=reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr,L"open",ollamaPath().c_str(),nullptr,nullptr,SW_SHOWNORMAL))>32;
+    recheck();
+    return started;
+}
+#else
+bool ollamaHere(){return mac::ollamaApp(false);}
+bool startOllama(){const bool started=mac::ollamaApp(true);recheck();return started;}
+#endif
 void install(){
     auto& s=shared();
     {
@@ -145,7 +192,9 @@ std::string ask(const std::string& system,const std::string& prompt,int words){
         if(reply.size()+n>262144)return false;
         reply.append(data,n);return true;
     });
-    return code==200?readReply(reply):std::string();
+    auto said=code==200?readReply(reply):std::string();
+    {std::lock_guard<std::mutex> guard(s.lock);s.held.failing=said.empty();if(said.empty())s.checked=0;}
+    return said;
 }
 std::future<std::string> askLater(std::string system,std::string prompt,int words){
     return std::async(std::launch::async,[system=std::move(system),prompt=std::move(prompt),words]{return ask(system,prompt,words);});

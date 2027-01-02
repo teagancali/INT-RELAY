@@ -32,7 +32,7 @@ bool Wire::cardStep(){
     try{reply=cardTask.get();}catch(...){}
     card.waiting=false;
     if(card.watching){
-        const auto rule=assist::readWatchReply(fromBytes(reply),card.spots);
+        const auto rule=assist::readWatchReply(ai::replyText(reply),card.spots);
         if(rule)offerWatch(*rule,true);
         return true;
     }

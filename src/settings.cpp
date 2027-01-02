@@ -23,7 +23,7 @@ enum Control {
     GridWidth, GridHeight, WidthValue, HeightValue, HideStarlink, HideNorad, PublicIp, AirMap,
     GovernmentOnly, SatelliteMap, MarineMap, HideStationary, MarineCredit, ReadingList, ModePick,
     Priority, Sounds, ToggleReadings, UseUtc, ShuffleNow, SkinPick, FullMap, MapHighlights, WidgetMode, AlertsOnly,
-    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord, Clock24
+    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord, Clock24, MuteAll
 };
 static_assert(Clocks<CategoryFirst && AiText<MetricStart);
 // How the screen saver looks: the Dashboard, the map or the older wall.
@@ -34,12 +34,13 @@ constexpr UINT_PTR AiTick=10;    // Download progress on the AI page.
 wstring aiLine(const ai::Status& s){
     const double gb=1024.*1024*1024;
     wstring line=s.state==ai::State::Checking?L"Checking…":
-        s.state==ai::State::NoOllama?L"Ollama is not running. Install it (free), open it once, then come back here.":
+        s.state==ai::State::NoOllama?(ai::ollamaHere()?L"Ollama is installed but not running. Press Open Ollama.":L"Ollama is not installed yet. Start with step 1 below."):
         s.state==ai::State::Missing?L"Not installed. INTMON is running lean.":
         s.state==ai::State::Removing?L"Removing…":
         s.state==ai::State::Installed?format(L"Installed and ready. Uses %.1f GB of disk space.",s.disk/gb):
         s.total>0?format(L"Downloading… %.0f%%  (%.1f of %.1f GB). You can close this window.",100*s.done/s.total,s.done/gb,s.total/gb):
         wstring(L"Starting the download…");
+    if(s.failing && s.state==ai::State::Installed)line=L"The model is not answering. Press Open Ollama, or quit Ollama and open it again.";
     if(!s.error.empty())line+=L"\n"+s.error;
     return line;
 }
@@ -766,7 +767,11 @@ void Settings::build(){
             button(Shuffle,tr(L"Automatic shuffle"),440-switchWidth,300,switchWidth,32);
         }
         if(saver)offset=lower-61;
-        button(Animate,tr(L"Fade between readings"),20,338,420,32);
+        if(saver)button(Animate,tr(L"Fade between readings"),20,338,420,32);
+        else{
+            button(Animate,tr(L"Fade between readings"),20,338,204,32);
+            button(MuteAll,L"Mute all sound",236,338,204,32);
+        }
         if(saver)offset=lower-61;
         else button(FullMap,tr(L"Full size map"),20,376,204,32);
         if(!saver || style==MapStyle){
@@ -823,14 +828,19 @@ void Settings::build(){
         const wchar_t* action=now.state==ai::State::Downloading?L"Cancel download":ready?L"Remove the model":L"Install the model";
         auto act=button(AiAction,action,20,234,200,36);
         if(now.state==ai::State::NoOllama || now.state==ai::State::Checking || now.state==ai::State::Removing)EnableWindow(act,FALSE);
-        button(AiOllama,now.state==ai::State::NoOllama?L"Get Ollama (free)…":L"Ollama website…",232,234,208,36);
-        divider(20,286);
-        button(AiUse,L"Use the AI model in INTMON",20,300,420,32);
-        auto news=button(AiNews,L"Short summaries on the Newswire",20,338,420,32);
+        const bool openable=(now.state==ai::State::NoOllama || now.failing) && ai::ollamaHere();
+        button(AiOllama,openable?L"Open Ollama":now.state==ai::State::NoOllama?L"Get Ollama (free)…":L"Ollama website…",232,234,208,36);
+        divider(20,280);
+        button(AiUse,L"Use the AI model in INTMON",20,290,420,32);
+        auto news=button(AiNews,L"Short summaries on the Newswire",20,326,420,32);
         if(!cfg->aiEnabled)EnableWindow(news,FALSE);
-        divider(20,386);
-        text(L"The model is Qwen 3.5 (4B): about a 4 GB download, and about 5 GB of memory only while it is answering. It can be wrong, so every answer is marked AI and sits beside the real headlines.",20,400,420,70);
-        text(L"Removing the model frees its disk space. Ollama is a separate app; uninstall it the usual way if you no longer want it.",20,478,420,44);
+        divider(20,368);
+        text(L"How to set it up\n"
+             L"1. Get Ollama (free), install it and open it once. It then sits by the clock.\n"
+             L"2. Press Install the model here. It is Qwen 3.5 (4B), about 4 GB.\n"
+             L"3. Wait for Installed and ready, then turn on Use the AI model.\n"
+             L"If it stops working, press Open Ollama.",20,378,420,108);
+        text(L"It uses about 5 GB of memory while answering and can be wrong, so its answers are marked AI. Removing it frees the disk space.",20,488,420,36);
         SetTimer(window,AiTick,1000,nullptr);
     }else if(tab==AboutPage){
         auto icon=child(L"STATIC",-1,L"",20,62,48,48,SS_ICON|SS_REALSIZECONTROL);
@@ -897,6 +907,7 @@ bool Settings::checked(int id)const{
     case PublicIp:return cfg->publicIp && cfg->on(Adapter);
     case Shuffle:return display().shuffle;
     case Animate:return display().animate;
+    case MuteAll:return cfg->mute;
     case FullMap:return display().fullMap;
     case AutoUpdate:return cfg->checkUpdates;
     case AiUse:return cfg->aiEnabled;
@@ -1131,12 +1142,17 @@ void Settings::action(int id,int code){
         }
         case Shuffle:display().shuffle=!display().shuffle;break;
         case Animate:display().animate=!display().animate;break;
+        case MuteAll:cfg->mute=!cfg->mute;muteSounds(cfg->mute);break;
         case WidgetMode:cfg->windowed=!cfg->windowed;if(!cfg->windowed)cfg->widgetOff=false;break;
         case FullMap:display().fullMap=!display().fullMap;break;
         case AutoUpdate:cfg->checkUpdates=!cfg->checkUpdates;break;
         case AiUse:cfg->aiEnabled=!cfg->aiEnabled;if(!cfg->aiEnabled)ai::unload();break;
         case AiNews:cfg->aiNews=!cfg->aiNews;break;
-        case AiOllama:ShellExecuteW(window,L"open",L"https://ollama.com/download",nullptr,nullptr,SW_SHOWNORMAL);return;
+        case AiOllama:{
+            const auto now=ai::status();
+            if((now.state==ai::State::NoOllama || now.failing) && ai::startOllama())return;
+            ShellExecuteW(window,L"open",L"https://ollama.com/download",nullptr,nullptr,SW_SHOWNORMAL);return;
+        }
         case AiAction:{
             const auto now=ai::status();
             if(now.state==ai::State::Downloading)ai::cancel();

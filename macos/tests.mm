@@ -139,6 +139,23 @@ static int defaultLayout(){
     return 0;
 }
 
+// Every symbol the shared screens draw needs a Mac one.
+static int symbolsHaveMacOnes(){
+    const auto folder=[NSFileManager.defaultManager contentsOfDirectoryAtPath:@"src" error:nil];
+    auto pattern=[NSRegularExpression regularExpressionWithPattern:@"\\\\u(e[0-9a-f]{3})" options:NSRegularExpressionCaseInsensitive error:nil];
+    int seen=0;
+    for(NSString* file in folder){
+        NSString* text=[NSString stringWithContentsOfFile:[@"src" stringByAppendingPathComponent:file] encoding:NSUTF8StringEncoding error:nil];
+        for(NSTextCheckingResult* found in [pattern matchesInString:text?:@"" options:0 range:NSMakeRange(0,text.length)]){
+            const auto code=wchar_t(strtoul([text substringWithRange:[found rangeAtIndex:1]].UTF8String,nullptr,16));
+            if(!mac::knownSymbol(code)){std::cerr<<"No Mac symbol for "<<[text substringWithRange:[found rangeAtIndex:0]].UTF8String<<" in "<<file.UTF8String<<std::endl;return 1;}
+            ++seen;
+        }
+    }
+    EXPECT(seen>20); // Run from the project folder, as build.sh does.
+    return 0;
+}
+
 int runTests(){
     @autoreleasepool {
         mac::startApplication();
@@ -157,6 +174,7 @@ int runTests(){
         if(int bad=updater(restart))return bad;
         if(restart)return 0;
         char name[]="tests";char* args[]{name,nullptr};
+        if(int bad=symbolsHaveMacOnes())return bad;
         if(int bad=defaultLayout())return bad;
         if(int bad=players())return bad;
         if(int bad=sharedTests(1,args))return bad;
