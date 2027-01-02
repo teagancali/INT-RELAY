@@ -1513,7 +1513,7 @@ void Wire::footer(){
     wstring state=!settled?format(L"CONNECTING TO %d FEEDS",on):good?L"RECEIVING":L"NO CONNECTION";
     if(latestAt)state+=format(L"  ·  LATEST %ls +%d, %ls AGO",upperCase(latest).c_str(),latestCount,upperCase(ago(latestAt,utc)).c_str());
     if(busy)state+=format(L"  ·  CHECKING %d",busy);
-    text(small,state,px(18),foot,w/2,px(18),normal);
+    text(small,state,px(18),foot,w/2-px(28),px(18),normal);
     text(small,L"PRICES YAHOO FINANCE (DELAYED), COINBASE  ·  ODDS POLYMARKET  ·  SEARCHES GOOGLE TRENDS  ·  CALENDAR FOREX FACTORY  ·  AIRCRAFT ADSB.LOL  ·  SHIPPING IMF PORTWATCH",w/2,foot,w/2-px(4),px(18),faint,DT_RIGHT);
 }
 void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
@@ -1569,8 +1569,10 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     }
     // Something big enough to say on the page itself.
     if(view==NewsView || view==OsintView)if(const auto* event=urgent(c)){
-        breakingBanner(*event,{gap,y0,w-gap,y0+px(70)});
-        y0+=px(70)+gap;
+        // In a narrow window the buttons go under the headline, not beside it.
+        const int tall=MulDiv(w,96,scale)<700?px(96):px(70);
+        breakingBanner(*event,{gap,y0,w-gap,y0+tall});
+        y0+=tall+gap;
     }
     const int H=y1-y0;
     auto everything=[&](const RECT& r){
@@ -1682,7 +1684,9 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         else column(a+b+2*gap,d,{{36,list},{24,risks},{22,military},{18,official}});
     }else if(wide<650){
         // Two columns would be too narrow for a headline or a table.
-        if(!c.osint)column(0,w,{{26,everything},{19,leading},{chart(43,57),bets},{12,trends}});
+        // In a short window two readable panels beat four squashed ones.
+        if(H<px(600))column(0,w,{{55,everything},{45,c.osint?std::function<void(const RECT&)>(list):std::function<void(const RECT&)>(leading)}});
+        else if(!c.osint)column(0,w,{{26,everything},{19,leading},{chart(43,57),bets},{12,trends}});
         else column(0,w,{{24,everything},{22,list},{17,leading},{chart(37,63),bets}});
     }else{
         const int a=(w-gap)*52/100;

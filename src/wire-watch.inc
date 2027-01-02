@@ -127,9 +127,11 @@ void Wire::watchView(const RECT& all,const Config& c){
             {L"Ready-made switches",L"Easiest",L"Pick a place and flip on what you care about: military buildup, new airspace restrictions, GPS jamming, internet loss, severe weather, earthquakes, big breaking stories."},
             {L"Fill in a sentence",L"Most control",L"Build your own rules: tell me when tankers within 300 miles of Havana reach 5, then play a sound. Up to eight rules, each with its own place and number."},
             {L"Watch a place",L"No numbers to pick",L"Choose a city or draw an area on the map. INTMON learns what a normal day there looks like, about a week, then tells you when it is busier than usual."}};
+        // Narrow cards need to be taller to say the same thing.
+        const int tall=std::max(px(250),std::min<int>(px(wide<px(260)?390:250),all.bottom-all.top-px(90)));
         int x=all.left+gap;
         for(int i=0;i<3;++i){
-            const RECT card{x,all.top+gap,x+wide,all.top+gap+px(250)};
+            const RECT card{x,all.top+gap,x+wide,all.top+gap+tall};
             auto r=frame(Pane(i),card,cards[i].name,L"",amber);
             text(strong,upperCase(cards[i].short_),r.left+px(14),r.top+px(12),wide-px(28),px(18),amber);
             paragraph(body,cards[i].about,r.left+px(14),r.top+px(40),wide-px(30),r.bottom-px(46),normal);
@@ -142,9 +144,10 @@ void Wire::watchView(const RECT& all,const Config& c){
             });
             x+=wide+gap;
         }
-        text(prose,L"You can change your mind at any time. Watching happens while INTMON is open.",all.left+gap,all.top+px(272),
+        const int under=all.top+gap+tall;
+        text(prose,L"You can change your mind at any time. Watching happens while INTMON is open.",all.left+gap,under+px(12),
              all.right-all.left-2*gap,px(22),quiet);
-        button(all.left+gap,all.top+px(304),L"OR JUST SAY WHAT TO WATCH FOR",false,amber,[this]{ask=AskWatch;});
+        button(all.left+gap,under+px(44),L"OR JUST SAY WHAT TO WATCH FOR",false,amber,[this]{ask=AskWatch;});
         return;
     }
     const wchar_t* heading=c.watchSetup==1?L"Watch  ·  switches":c.watchSetup==2?L"Watch  ·  sentences":L"Watch  ·  places";

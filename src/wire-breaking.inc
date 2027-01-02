@@ -158,12 +158,13 @@ void Wire::breakingBanner(const breaking::Incident& i,const RECT& r){
                   said=L"> "+(i.reports.empty()?breaking::detail(i):i.reports.front().title),key=L"banner "+said;
     arrived(key);
     decrypt(strong,key,head,r.left+px(12),r.top+px(3),r.right-r.left-px(24),px(16),ground,animate);
-    const int x=r.left+px(12),right=r.right-px(362);
+    const bool stacked=r.bottom-r.top>px(80);
+    const int x=r.left+px(12),right=r.right-px(stacked?58:362);
     decrypt(prose,key,said,x,r.top+px(28),right-x,px(19),bright,animate);
     decrypt(mono,key,breaking::detail(i).substr(0,breaking::detail(i).find(L". ")),x,r.top+px(48),right-x,px(16),quiet,animate);
     light({r.right-px(44),r.top+px(28),r.right-px(9),r.top+px(63)},color);
-    const int theatre=i.theatre,level=int(i.level),y=r.top+px(34);
-    int bx=button(right+px(8),y,L"OPEN",true,color,[this,theatre]{opened=theatre;show(BreakingView);})+px(8);
+    const int theatre=i.theatre,level=int(i.level),y=r.top+px(stacked?69:34);
+    int bx=button(stacked?x:right+px(8),y,L"OPEN",true,color,[this,theatre]{opened=theatre;show(BreakingView);})+px(8);
     bx=button(bx,y,L"SNOOZE 1H",false,bright,[this]{
         change=[until=utcSeconds()+3600](Config& k){if(k.alertSound)sound(9);k.alertSnooze=until;};
     })+px(8);
