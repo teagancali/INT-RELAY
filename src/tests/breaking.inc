@@ -1,0 +1,107 @@
+// Custom build: breaking events. The headlines follow the night of 2 January 2027.
+static int testBreaking(){
+    using namespace breaking;
+    CHECK(tag(L"US and Israel launch new strikes on Iran").kinds&(1u<<breaking::Strike));
+    CHECK(tag(L"US and Israel launch new strikes on Iran").theatre==0);
+    CHECK(tag(L"Iran fires missiles at Israel").kinds&(1u<<breaking::Launch));
+    CHECK(tag(L"Sirens sound across Tel Aviv").kinds&(1u<<breaking::Launch));
+    CHECK(tag(L"Israel closes its airspace to all flights").kinds&(1u<<breaking::Closure));
+    CHECK(tag(L"Iran's Supreme Leader killed, state media says").kinds&(1u<<breaking::Leader));
+    CHECK(tag(L"Internet blackout across Iran").kinds&(1u<<breaking::Blackout));
+    // Other uses of the same words, and looking back.
+    CHECK(!tag(L"Israel port workers strike over pay").kinds);
+    CHECK(!tag(L"Israel and Hamas strike a deal").kinds);
+    CHECK(!tag(L"Earthquake strikes western Iran").kinds);
+    CHECK(!tag(L"How the strikes on Iran could unfold").kinds);
+    CHECK(!tag(L"One year after the attack on Israel").kinds);
+    CHECK(!tag(L"Russia tests a new missile").kinds);
+    CHECK(tag(L"JetBlue jet lands with nose gear collapsed").theatre<0);
+    CHECK(voice(L"CNBC World")==voice(L"CNBC") && voice(L"NYT Front")==voice(L"NY Times") && voice(L"Kyiv Post")!=voice(L"Kyiv Indep"));
+
+    const unsigned long long now=13000000000ull;
+    auto line=[&](const wchar_t* outlet,const wchar_t* title,unsigned long long minutes){
+        return Headline{outlet,title,wstring(L"https://example.com/")+outlet+std::to_wstring(minutes),now-minutes*60};
+    };
+    // Every outlet words it differently, and it still adds up.
+    vector<Headline> night{
+        line(L"BBC",L"US and Israel launch new strikes on Iran",40),
+        line(L"Al Jazeera",L"Explosions heard in Tehran as attack begins",38),
+        line(L"Guardian",L"Iran fires missiles at Israel",20),
+        line(L"Sky News",L"Tel Aviv sirens as Iran launches barrage",18),
+        line(L"France 24",L"Israel shuts airspace",15),
+        line(L"NPR",L"Blasts rock Isfahan",12),
+        line(L"CNBC",L"Drones intercepted over Iraq",10),
+        line(L"Fox News",L"Israel closes airspace after Iran launches missiles",8),
+        line(L"NY Times",L"Airlines cancel flights as Iran missile attack widens",5),
+        line(L"NYT Front",L"Iran missile attack widens",4),
+    };
+    auto found=breaking::find(night,now,{});
+    CHECK(found.size()==1 && found[0].level==breaking::Level::War && found[0].theatre==0);
+    CHECK(found[0].outlets==9 && found[0].reports.size()==10 && found[0].reports.front().utc==now-240);
+    // One outlet saying it over and over is still one.
+    vector<Headline> loud;
+    for(int i=0;i<12;++i)loud.push_back(line(L"BBC",L"Strikes hit Tehran",i+1));
+    CHECK(breaking::find(loud,now,{}).empty());
+    // A place that is struck every day needs more than its ordinary day.
+    vector<Headline> usual;
+    const wchar_t* who[]{L"BBC",L"Guardian",L"Sky News",L"France 24",L"NPR"};
+    for(int hour=3;hour<24;++hour)for(int i=0;i<4;++i)usual.push_back(line(who[i],L"Russian strikes hit Ukraine",unsigned(hour*60+i+5)));
+    for(int i=0;i<5;++i)usual.push_back(line(who[i],L"Russian strikes hit Ukraine",unsigned(i+5)));
+    CHECK(breaking::find(usual,now,{}).empty());
+    // Far more than that does count.
+    const wchar_t* more[]{L"CNBC",L"Fox News",L"NY Times",L"Yonhap",L"SCMP"};
+    for(int i=0;i<5;++i)usual.push_back(line(more[i],L"Russian strikes hit Ukraine",unsigned(i+20)));
+    const auto surge=breaking::find(usual,now,{});
+    CHECK(surge.size()==1 && surge[0].usual==4 && surge[0].outlets==10 && surge[0].level>=breaking::Level::Alert);
+    // One country striking another is war, even before anything else follows.
+    vector<Headline> opening{
+        line(L"Guardian",L"US and Israel launch airstrikes against Iran",150),
+        line(L"Mil Times",L"US, Israel launch new airstrikes against Iran",70),
+        line(L"Defense News",L"US, Israel launch new airstrikes against Iran",70),
+        line(L"BBC",L"Burnham urges alternative to Iran strikes by US",90),
+        line(L"NPR",L"Explosions reported in Tehran",20),
+    };
+    const auto begun=breaking::find(opening,now,{});
+    CHECK(begun.size()==1 && begun[0].level==breaking::Level::War && begun[0].outlets==5);
+    // Kinds that are off stay quiet; the person's own words speak up anywhere.
+    CHECK(breaking::find(night,now,{0,{}}).empty());
+    vector<Headline> own{line(L"BBC",L"Pipeline sabotage reported",5),line(L"NPR",L"Sabotage suspected at plant",6)};
+    const auto mine=breaking::find(own,now,{0,L"sabotage"});
+    CHECK(mine.size()==1 && mine[0].level==breaking::Level::Alert && mine[0].theatre<0);
+    // Emergencies at home: five national outlets, two local ones, or one urgent order.
+    auto home=[&](const wchar_t* outlet,const wchar_t* title,int scope){auto h=line(outlet,title,10);h.scope=scope;return h;};
+    vector<Headline> flood{
+        home(L"NPR",L"Wildfire forces evacuations outside Boulder",1),home(L"CBS News",L"Boulder wildfire evacuations grow",1),
+        home(L"ABC News",L"Thousands evacuate as Boulder wildfire spreads",1),home(L"Fox News",L"Colorado wildfire near Boulder prompts evacuations",1),
+        home(L"NBC News",L"Boulder wildfire: evacuations ordered",1),home(L"Politico",L"Senate passes budget after long night",1)};
+    const auto fire=breaking::find(flood,now,{});
+    CHECK(fire.size()==1 && fire[0].theatre==breaking::national && fire[0].level==breaking::Level::Alert && fire[0].outlets==5);
+    vector<Headline> town{home(L"Local 8",L"Evacuation order for Summerlin as brush fire nears",2)};
+    const auto nearby=breaking::find(town,now,{});
+    CHECK(nearby.size()==1 && nearby[0].theatre==breaking::local && nearby[0].level==breaking::Level::Alert);
+    CHECK(breaking::find({home(L"Local 8",L"City council approves new park",2)},now,{}).empty());
+    Memory quiet;
+    CHECK(quiet.news(fire,now).size()==1 && quiet.news(fire,now+600).empty() && quiet.news(nearby,now+600).size()==1);
+    // Said once, and again only when it gets worse.
+    Memory memory;
+    auto first=breaking::find(night,now,{});
+    CHECK(memory.news(first,now).size()==1);
+    CHECK(memory.news(first,now+60).empty());
+    first[0].by[breaking::Leader]=4;
+    CHECK(memory.news(first,now+120).empty()); // Not within half an hour of the last.
+    CHECK(memory.news(first,now+2000).size()==1);
+    CHECK(memory.news(first,now+2000+4*3600).size()==1); // Quiet for hours, so new again.
+
+    CHECK(xListId(L"https://x.com/i/lists/1234567890123456789?s=20")==L"1234567890123456789");
+    CHECK(xListId(L"1234567890")==L"1234567890" && xListId(L"https://x.com/somebody").empty() && xListId(L"12 monkeys").empty());
+    const auto posts=readXList(R"(<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"timeline":{"entries":[
+        {"content":{"tweet":{"id_str":"111","full_text":"Explosions over Amman https://t.co/abc123","created_at":"Sat Jan 02 01:24:00 +0000 2027","user":{"screen_name":"example_one"}}}},
+        {"content":{"tweet":{"id_str":"bad id","full_text":"x","created_at":"Sat Jan 02 01:24:00 +0000 2027","user":{"screen_name":"example_two"}}}}
+    ]}}}}</script></html>)");
+    CHECK(posts.size()==1 && posts[0].account==L"example_one" && posts[0].text==L"Explosions over Amman" &&
+          posts[0].link==L"https://x.com/example_one/status/111" && posts[0].utc);
+    CHECK(readXList("<html>Rate limit exceeded</html>").empty());
+    // The settings come back as they were saved, and old files get the alerts.
+    CHECK(!Config{}.mute && Config{}.alertKinds==defaultKinds && Config{}.osint && Config{}.xList.empty());
+    return 0;
+}

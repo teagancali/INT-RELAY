@@ -23,6 +23,7 @@ using namespace hud;
 #include "relay.inc"
 #include "instruments.inc"
 #include "regional.inc"
+#include "breaking.inc"
 
 static int testSkins(){
     Skin custom;
@@ -5067,6 +5068,7 @@ int main(int argc,char** argv){
     CHECK(Gdiplus::GdiplusStartup(&token,&in,nullptr)==Gdiplus::Ok);
     CHECK(testMonitorLayers()==0);
     CHECK(testWatchAndMore()==0);
+    CHECK(testBreaking()==0);
     CHECK(testRegionalFeeds()==0);
     CHECK(testMapSearch()==0);
     CHECK(testZoomAnchor()==0);

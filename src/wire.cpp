@@ -1,6 +1,7 @@
 #include "ai.hpp"
 #include "instruments.hpp"
 #include "wire.hpp"
+#include "blocks.hpp"
 #include "assist.hpp"
 #include "screensaver.hpp"
 #include <algorithm>
@@ -107,7 +108,7 @@ constexpr Foreign foreignFeeds[]{
 const std::initializer_list<const wchar_t*> fighting{
     L"STRIKES",L"AIRSTRIKE",L"AIRSTRIKES",L"ATTACK",L"ATTACKS",L"ATTACKED",L"MISSILE",L"MISSILES",L"DRONE",L"DRONES",L"WAR",L"KILLED",
     L"KILLS",L"TROOPS",L"MILITARY",L"BOMB",L"BOMBING",L"BOMBED",L"INVASION",L"SANCTIONS",L"BLOCKADE",L"NUCLEAR",L"WARSHIP",L"WARSHIPS",
-    L"CEASEFIRE",L"SHELLING",L"HOSTAGE",L"HOSTAGES",L"COUP",L"EXPLOSION",L"EXPLOSIONS",L"NAVY",L"CLASHES",L"OFFENSIVE",L"MILITANTS"};
+    L"STRIKE",L"BLAST",L"BLASTS",L"SIRENS",L"INTERCEPT",L"INTERCEPTS",L"INTERCEPTED",L"ROCKETS",L"AIRSPACE",L"CEASEFIRE",L"SHELLING",L"HOSTAGE",L"HOSTAGES",L"COUP",L"EXPLOSION",L"EXPLOSIONS",L"NAVY",L"CLASHES",L"OFFENSIVE",L"MILITANTS"};
 wstring folded(wstring s){
     CharUpperBuffW(s.data(),DWORD(s.size()));
     for(auto& ch:s)if(!iswalnum(ch))ch=L' ';
@@ -298,7 +299,7 @@ void Wire::merge(int source,vector<WireStory> list){
         if(!known.insert(story.link).second)continue;
         Item item;
         item.source=source;item.topic=s.topic;item.seen=utc;item.fresh=settled;
-        if(settled)item.came=lastCame=GetTickCount64();
+        if(settled){item.came=lastCame=GetTickCount64();arrived(story.link);}
         auto all=folded(story.title+L" "+story.brief);
         for(size_t r=0;r<std::size(regions);++r)if(mentions(all,regions[r].keys))item.regions|=1u<<r;
         item.conflict=mentions(all,fighting);
@@ -315,19 +316,6 @@ void Wire::merge(int source,vector<WireStory> list){
     }
 }
 bool Wire::decoding() const{return lastCame && GetTickCount64()-lastCame<decodeMillis;}
-// The part of a new headline still to come, in letters of about the same width,
-// so that nothing shifts. Other alphabets keep their own.
-static wstring scrambled(wstring s,size_t from,unsigned long long frame){
-    for(size_t i=from;i<s.size();++i){
-        const wchar_t c=s[i];
-        if(c<=32 || c>126)continue;
-        const wchar_t* pool=wcschr(L"il1.,:;'!|-()",c)?L"il1!|:;":wcschr(L"mwMW",c)?L"MW#%&":
-            iswlower(c)?L"abcdeghknopqsuvxyz":iswdigit(c)?L"0123456789":L"ABCDEFGHKNPRSTUVXYZ";
-        unsigned v=unsigned(i)*2654435761u^unsigned(frame)*2246822519u;v^=v>>15;v*=0x2c1b3c6du;v^=v>>13;
-        s[i]=pool[v%wcslen(pool)];
-    }
-    return s;
-}
 void Wire::note(const wstring& source,const wstring& detail){
     arrivals.insert(arrivals.begin(),{utcSeconds(),source,detail});
     if(arrivals.size()>40)arrivals.pop_back();
@@ -387,7 +375,7 @@ void Wire::digest(){
         const int n=items[lead].outlets;
         if(n<2)continue;
         const double hours=double(utc-std::min(utc,items[first].story.utc))/3600;
-        ranked.push_back({n*std::exp(-hours/9),first});
+        ranked.push_back({n*std::exp(-hours/9)*(items[first].conflict?1.5:1.),first});
     }
     std::sort(ranked.rbegin(),ranked.rend());
     top.clear();
@@ -428,7 +416,9 @@ bool Wire::step(const Config& c,bool visible){
         if(ready(s.task)){
             WireReply reply;
             try{reply=s.task.get();}catch(...){}
-            const Tick pace=visible?s.every:std::max<Tick>(900,s.every);
+            // While alerts are on, news keeps coming with the page closed.
+            const bool core=c.alertKinds && (s.topic==World || s.topic==Nation || s.topic==Conflict);
+            const Tick pace=visible?s.every:std::max<Tick>(core?180:900,s.every);
             if(!reply.answered){
                 ++s.fails;s.due=utc+std::min<Tick>(1800,60ull<<std::min(5,s.fails));
             }else{
@@ -551,6 +541,7 @@ bool Wire::step(const Config& c,bool visible){
     if(arrived)digest();
     changed|=translateStep(c,visible);
     changed|=think(c,visible);
+    changed|=breakingStep(c,visible);
     changed|=watchStep(c,visible);
     changed|=cardStep();
     if(visible)changed|=away(c);
@@ -571,6 +562,7 @@ vector<int> Wire::choose(int topic)const{
 
 #include "wire-ai.inc"
 #include "wire-watch.inc"
+#include "wire-breaking.inc"
 #include "wire-assist.inc"
 #include "wire-globe.inc"
 // ---------------------------------------------------------------- drawing
@@ -688,7 +680,7 @@ void Wire::stories(Pane id,const RECT& r,const vector<int>& list,bool tags,const
             // It resolves from the left, the rest still in green.
             const auto& title=item.story.title;
             const size_t done=std::min(title.size(),size_t(title.size()*since/decodeMillis));
-            const auto mixed=scrambled(title,done,GetTickCount64()/45);
+            const auto mixed=blocks::scrambled(title,done,GetTickCount64()/45);
             text(prose,mixed,x,line.top,right-x,row,green);
             SIZE part{};SelectObject(page,prose);GetTextExtentPoint32W(page,title.c_str(),int(done),&part);
             const int saved=SaveDC(page);
@@ -1531,7 +1523,8 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         page=CreateCompatibleDC(like);old=SelectObject(page,bitmap);
         width=w;height=h;
     }
-    hits.clear();addresses.clear();actions.clear();panes.fill({});aiSpots.clear();tips.clear();cardBox={};
+    animate=c.animate;
+    hits.clear();addresses.clear();actions.clear();lightRect={};panes.fill({});aiSpots.clear();tips.clear();cardBox={};
     fill({0,0,w,h},ground);
     const int gap=px(6);
     header({0,0,w,px(32)},c);
@@ -1561,6 +1554,11 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         hits.push_back({banner,Region,region});
         y0=banner.bottom+gap;
     }
+    // Something big enough to say on the page itself.
+    if(view==NewsView)if(const auto* event=urgent(c)){
+        breakingBanner(*event,{gap,y0,w-gap,y0+px(70)});
+        y0+=px(70)+gap;
+    }
     const int H=y1-y0;
     auto everything=[&](const RECT& r){
         auto inside=frame(Everything,r,region>=0?wstring(L"Live wire  ·  ")+regions[region].name:L"Live wire",
@@ -1581,6 +1579,8 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
             hits.push_back({tab,Filter,i});
             x=tab.right+px(4);
         }
+        // The way to the alerts and the X list, at the end of the tabs.
+        if(x+px(150)<inside.right)button(inside.right-px(146),inside.top,L"ALERTS & OSINT",false,red,[this]{opened=-1;show(BreakingView);});
         inside.top+=tabHeight+px(4);
         stories(Everything,inside,all,true,c);
     };
@@ -1625,6 +1625,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     auto trends=[&](const RECT& r){searchPane(r,c);};
     auto now=[&](const RECT& r){nowPane(r);};
     auto arrived=[&](const RECT& r){historyPane(r,c);};
+    auto list=[&](const RECT& r){postsPane(r,c);};
     const int wide=MulDiv(w,96,scale);
     featureRect={};plot={};plotPoints=0;
     // The odds keep room for their chart, whatever shares the column.
@@ -1635,6 +1636,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     if(view==GlobeView)globeView({0,y0,w,y1},c);
     else if(view==WatchView)watchView({0,y0,w,y1},c);
     else if(view==AnalysisView)analysisView({0,y0,w,y1},c);
+    else if(view==BreakingView)breakingView({0,y0,w,y1},c);
     else if(wide>=1750){
         const int a=(w-3*gap)*29/100,b=(w-3*gap)*245/1000,d=w-3*gap-a-2*b;
         // The calendar and the notices share the last row.
@@ -1647,22 +1649,26 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         else column(0,a,{{22,everything},{chart(68,32),bets},{10,pair}});
         column(a+gap,b,{{34,leading},{33,worldPart},{33,nation}});
         column(a+b+2*gap,b,{{27,conflict},{23,market},{17,cyber},{17,local},{16,trends}});
-        column(a+2*b+3*gap,d,{{29,risks},{33,military},{24,passages},{14,arrived}});
+        if(!c.osint)column(a+2*b+3*gap,d,{{29,risks},{33,military},{24,passages},{14,arrived}});
+        else column(a+2*b+3*gap,d,{{38,list},{25,risks},{21,military},{16,passages}});
     }else if(wide>=1050){
         const int a=(w-2*gap)*42/100,b=(w-2*gap)*30/100,d=w-2*gap-a-b;
         if(!aiHere)column(0,a,{{24,everything},{chart(76,24),bets}});
         else if(H<px(760))column(0,a,{{17,everything},{23,now},{chart(60,40),bets}});
         else column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
         column(a+gap,b,{{26,leading},{21,worldPart},{19,nation},{17,local},{17,trends}});
-        column(a+b+2*gap,d,{{25,risks},{26,military},{18,passages},{18,official},{13,arrived}});
+        if(!c.osint)column(a+b+2*gap,d,{{25,risks},{26,military},{18,passages},{18,official},{13,arrived}});
+        else column(a+b+2*gap,d,{{36,list},{24,risks},{22,military},{18,official}});
     }else if(wide<650){
         // Two columns would be too narrow for a headline or a table.
-        column(0,w,{{26,everything},{19,leading},{chart(43,57),bets},{12,trends}});
+        if(!c.osint)column(0,w,{{26,everything},{19,leading},{chart(43,57),bets},{12,trends}});
+        else column(0,w,{{24,everything},{22,list},{17,leading},{chart(37,63),bets}});
     }else{
         const int a=(w-gap)*52/100;
         if(aiHere)column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
         else column(0,a,{{32,everything},{chart(68,32),bets}});
-        column(a+gap,w-gap-a,{{30,leading},{26,risks},{17,military},{14,trends},{13,arrived}});
+        if(!c.osint)column(a+gap,w-gap-a,{{30,leading},{26,risks},{17,military},{14,trends},{13,arrived}});
+        else column(a+gap,w-gap-a,{{32,list},{26,leading},{25,risks},{17,military}});
     }
     drawing=-1;
     if(view==NewsView)storyCard(c);else cardLink.clear();
@@ -1813,6 +1819,7 @@ bool Wire::press(POINT p,wstring& open){
 }
 bool Wire::clear(){
     if(card.open){closeCard();return true;}
+    if(view==BreakingView){show(NewsView);return true;}
     if(filter<0 && region<0)return false;
     focusPlace(-1);filter=-1;scrolls.fill(0);
     return true;

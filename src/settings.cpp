@@ -23,7 +23,7 @@ enum Control {
     GridWidth, GridHeight, WidthValue, HeightValue, HideStarlink, HideNorad, PublicIp, AirMap,
     GovernmentOnly, SatelliteMap, MarineMap, HideStationary, MarineCredit, ReadingList, ModePick,
     Priority, Sounds, ToggleReadings, UseUtc, ShuffleNow, SkinPick, FullMap, MapHighlights, WidgetMode, AlertsOnly,
-    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord, Clock24
+    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord, Clock24, MuteAll
 };
 static_assert(Clocks<CategoryFirst && AiText<MetricStart);
 // How the screen saver looks: the Dashboard, the map or the older wall.
@@ -766,7 +766,11 @@ void Settings::build(){
             button(Shuffle,tr(L"Automatic shuffle"),440-switchWidth,300,switchWidth,32);
         }
         if(saver)offset=lower-61;
-        button(Animate,tr(L"Fade between readings"),20,338,420,32);
+        if(saver)button(Animate,tr(L"Fade between readings"),20,338,420,32);
+        else{
+            button(Animate,tr(L"Fade between readings"),20,338,204,32);
+            button(MuteAll,L"Mute all sound",236,338,204,32);
+        }
         if(saver)offset=lower-61;
         else button(FullMap,tr(L"Full size map"),20,376,204,32);
         if(!saver || style==MapStyle){
@@ -897,6 +901,7 @@ bool Settings::checked(int id)const{
     case PublicIp:return cfg->publicIp && cfg->on(Adapter);
     case Shuffle:return display().shuffle;
     case Animate:return display().animate;
+    case MuteAll:return cfg->mute;
     case FullMap:return display().fullMap;
     case AutoUpdate:return cfg->checkUpdates;
     case AiUse:return cfg->aiEnabled;
@@ -1131,6 +1136,7 @@ void Settings::action(int id,int code){
         }
         case Shuffle:display().shuffle=!display().shuffle;break;
         case Animate:display().animate=!display().animate;break;
+        case MuteAll:cfg->mute=!cfg->mute;muteSounds(cfg->mute);break;
         case WidgetMode:cfg->windowed=!cfg->windowed;if(!cfg->windowed)cfg->widgetOff=false;break;
         case FullMap:display().fullMap=!display().fullMap;break;
         case AutoUpdate:cfg->checkUpdates=!cfg->checkUpdates;break;

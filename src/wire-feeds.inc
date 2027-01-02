@@ -26,6 +26,64 @@ WireReply fetchWire(const wstring& url,bool home,bool foreign){
     }
     return reply;
 }
+wstring xListId(const wstring& typed){
+    auto at=typed.find(L"/lists/");
+    size_t from=at==wstring::npos?0:at+7,end=from;
+    while(end<typed.size() && iswdigit(typed[end]))++end;
+    const bool whole=at!=wstring::npos || end==typed.size();
+    return whole && end-from>=5 && end-from<=24?typed.substr(from,end-from):wstring();
+}
+// The page X serves for embedding a list, which needs no key. It is not a
+// documented service, so anything unexpected reads as no posts.
+vector<WirePost> readXList(const std::string& html){
+    using namespace reports;
+    vector<WirePost> out;
+    const std::string open="<script id=\"__NEXT_DATA__\" type=\"application/json\">";
+    const auto from=html.find(open);
+    const auto end=from==std::string::npos?from:html.find("</script>",from);
+    if(end==std::string::npos)return out;
+    const auto root=json(html.substr(from+open.size(),end-from-open.size()));
+    for(auto& entry:arr(at(at(at(at(root,"props"),"pageProps"),"timeline"),"entries"))){
+        const auto& tweet=at(at(entry,"content"),"tweet");
+        WirePost post;
+        post.account=str(at(tweet,"user"),"screen_name");
+        post.text=reportText(tweet,"full_text");
+        if(post.text.empty())post.text=reportText(tweet,"text");
+        const auto id=str(tweet,"id_str");
+        // "Sat Jan 02 01:20:00 +0000 2027"
+        wchar_t day[4]{},month[4]{};int date=0,h=0,m=0,s=0,year=0;
+        if(swscanf(str(tweet,"created_at").c_str(),L"%3ls %3ls %d %d:%d:%d +0000 %d",day,month,&date,&h,&m,&s,&year)!=7)continue;
+        const auto number=std::wstring_view(L"JanFebMarAprMayJunJulAugSepOctNovDec").find(month);
+        if(number==std::wstring_view::npos || number%3)continue;
+        post.utc=iso(format(L"%04d-%02d-%02dT%02d:%02d:%02dZ",year,int(number/3)+1,date,h,m,s));
+        if(!post.utc || id.empty() || id.find_first_not_of(L"0123456789")!=wstring::npos || post.account.empty() ||
+           post.account.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")!=wstring::npos)continue;
+        post.link=L"https://x.com/"+post.account+L"/status/"+id;
+        // The short links at the end say nothing.
+        for(auto link=post.text.find(L"https://t.co/");link!=wstring::npos;link=post.text.find(L"https://t.co/")){
+            auto stop=link;while(stop<post.text.size() && post.text[stop]>32)++stop;
+            post.text.erase(link,stop-link);
+        }
+        post.text=clean(post.text,300);
+        while(!post.text.empty() && post.text.back()<=L' ')post.text.pop_back();
+        if(!post.text.empty())out.push_back(std::move(post));
+    }
+    std::stable_sort(out.begin(),out.end(),[](const WirePost& a,const WirePost& b){return a.utc>b.utc;});
+    if(out.size()>80)out.resize(80);
+    return out;
+}
+vector<WirePost> fetchXList(wstring id){
+    if(xListId(id)!=id || id.empty())return {};
+    return readXList(downloadFeed(L"syndication.twitter.com",L"/srv/timeline-list/list-id/"+id));
+}
+vector<WirePost> fetchLiveReports(){
+    vector<WirePost> out;
+    for(auto& story:fetchWire(L"https://monitor-the-situation.com/api/headlines.xml",false).stories)
+        out.push_back({story.utc,L"Monitor the Situation",std::move(story.title),std::move(story.link)});
+    std::stable_sort(out.begin(),out.end(),[](const WirePost& a,const WirePost& b){return a.utc>b.utc;});
+    if(out.size()>80)out.resize(80);
+    return out;
+}
 // What people bet on, as a measure of what they expect. Read only.
 vector<WireOdds> readOdds(const string& text,int group){
     using namespace reports;

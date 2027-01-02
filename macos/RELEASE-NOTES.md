@@ -3,11 +3,24 @@
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.9.2-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INTMON-0.10.0-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INTMON-0.9.2.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
+**Windows** (10 and 11): download `INTMON-0.10.0.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
+
+## New in 0.10.0
+
+- Breaking-event alerts. INTMON counts how many outlets are reporting strikes, missiles, closures, a leader targeted or war, by region, and national and local emergencies
+- A terminal-style pop-up card for each alert, which slides in and deciphers itself, with a turning alert light, Open, Snooze and Dismiss
+- Newswire: a strip across the top for the event, and a situation page with counts by kind, reports every ten minutes, related odds and a timeline
+- Newswire: an OSINT wire of early, unverified reports beside the news. It never raises an alert by itself
+- New sounds for war, world, national and local alerts, and for snooze and dismiss
+- "Mute all sound" in Settings, General, in the tray menu and on the situation page
+- Alert settings: choose the kinds, add your own words, turn the sound off, set quiet hours or snooze
+- The news keeps being watched with the window closed to the tray, and refreshes every three minutes while alerts are on
+- A headline about a strike on a country now pins the country struck on the map
+- New posts, reports and alerts decipher into place, as new headlines do
 
 ## New in 0.9.2
 

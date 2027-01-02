@@ -38,7 +38,9 @@ bool Wire::watchStep(const Config& c,bool visible){
     snapshot.outages.clear();
     for(const auto& n:agenda.notices)if(n.tag==L"INTERNET")snapshot.outages.push_back(n.name);
     snapshot.outagesAt=agendaAt;
-    if(!want && watch::shownLevel()!=watch::Level::Quiet){watch::showLevel(watch::Level::Quiet);signal=true;}
+    // The icon shows a breaking event whether or not anything else is watched.
+    const auto floor=urgent(c)?watch::Level::Alert:watch::Level::Quiet;
+    if(!want && watch::shownLevel()!=floor){watch::showLevel(floor);signal=true;}
     if(!want || utc<watchDue)return false;
     watchDue=utc+(visible?10:60);
     // A page that was just opened must not count one reading twice.
@@ -53,7 +55,7 @@ bool Wire::watchStep(const Config& c,bool visible){
         }
         snapshot.headlinesAt=items.empty()?0:utc;
     }
-    auto highest=watch::Level::Quiet;
+    auto highest=floor;
     auto judge=[&](const wstring& key,const watch::Reading& reading,int atLeast,int action,const wstring& what,const WatchSpot& spot){
         auto& state=watchStates[key];
         struct Note {watch::State& s;watch::Level& top;~Note(){top=std::max(top,s.level);}} note{state,highest};

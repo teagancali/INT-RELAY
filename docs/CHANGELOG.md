@@ -4,6 +4,24 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 0.10.0 (2027-01-02)
+
+**New**
+
+- Breaking-event alerts. INTMON counts how many outlets are reporting strikes, missiles, closures, a leader targeted or war, by region, and national and local emergencies
+- A terminal-style pop-up card for each alert, which slides in and deciphers itself, with a turning alert light, Open, Snooze and Dismiss
+- Newswire: a strip across the top for the event, and a situation page with counts by kind, reports every ten minutes, related odds and a timeline
+- Newswire: an OSINT wire of early, unverified reports beside the news. It never raises an alert by itself
+- New sounds for war, world, national and local alerts, and for snooze and dismiss
+- "Mute all sound" in Settings, General, in the tray menu and on the situation page
+- Alert settings: choose the kinds, add your own words, turn the sound off, set quiet hours or snooze
+
+**Changed**
+
+- The news keeps being watched with the window closed to the tray, and refreshes every three minutes while alerts are on
+- A headline about a strike on a country now pins the country struck on the map
+- New posts, reports and alerts decipher into place, as new headlines do
+
 ## 0.9.2 (2026-12-31)
 
 **Changed**

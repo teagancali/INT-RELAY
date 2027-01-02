@@ -553,6 +553,14 @@ struct Config : DisplayOptions {
     // lets clicks pass through it.
     int widgetX=-32768,widgetY=-32768,widgetScale=0;
     bool widgetLocked=false;
+    // Breaking events. One bit for each kind in breaking.hpp; on from the start.
+    unsigned alertKinds=(1u<<0)|(1u<<1)|(1u<<2)|(1u<<3)|(1u<<5)|(1u<<7)|(1u<<8);
+    bool mute=false;                       // No sound at all, whatever else is set.
+    bool alertSound=true,alertQuiet=false; // Quiet: no sound or pop-up from 10 PM to 7 AM.
+    Tick alertSnooze=0;
+    wstring alertWords;  // The person's own words, comma separated.
+    bool osint=true;     // The OSINT wire beside the news: unchecked early reports.
+    wstring xList;       // A public X list to read into it instead of the built-in one.
     Tick wireSeen=0; // When the Newswire was last looked at.
     bool checkUpdates=true; // Look for a newer release when the app opens.
     wstring updateAsked; // The version already offered at launch. Settings still has it.

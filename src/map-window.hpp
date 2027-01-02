@@ -2,6 +2,8 @@
 #include "screensaver.hpp"
 #include "map-search.hpp"
 #include "map-details.hpp"
+#include "alert-card.hpp"
+#include <optional>
 #include <functional>
 #include <future>
 #include <memory>
@@ -137,7 +139,7 @@ private:
     void undoPanels();
     // Custom build: chips in the title bar. Layouts on the Readings page,
     // saved places on the Map page, with a plus for adding another.
-    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName,NewArea,NewNote,NewCountry,NewTrend,NewQuestion,NewWatch};
+    enum Naming {NotNaming,NewLayout,LayoutName,NewView,NewCity,PlaceName,NewArea,NewNote,NewCountry,NewTrend,NewQuestion,NewWatch,NewList,NewWords};
     struct Chip {int id;RECT box;wstring title;const wchar_t* glyph=nullptr;bool active=false,changed=false;};
     vector<Chip> chips;
     HWND nameBox=nullptr;
@@ -276,6 +278,14 @@ private:
     POINT toolGrab{},toolStart{};
     int toolX=-1,toolY=-1;
     void tickWire();
+public:
+    // With the window closed to the tray: keep reading, so that alerts still
+    // come. True when the icon or a pop-up needs attention.
+    bool watchAway(Config& c);
+    std::optional<Alarm> takeAlarm();
+    void showSituation(int theatre);
+private:
+    bool wasAlarming=false;
     void tickStrips();
     void pages(HDC dc);
     bool analysisShown() const;

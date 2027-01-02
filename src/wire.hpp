@@ -1,6 +1,8 @@
 #pragma once
 #include "hud.hpp"
 #include "watch.hpp"
+#include "breaking.hpp"
+#include "alert-card.hpp"
 #include <array>
 #include <cmath>
 #include <functional>
@@ -81,6 +83,14 @@ wstring tidyReply(const std::string& reply,int reports);
 WireReply fetchWire(const wstring& url,bool home,bool foreign=false);
 vector<WireGate> fetchGates();
 vector<WireCraft> fetchMilitary();
+// A post from a public X list. Nothing here has been checked by anyone.
+struct WirePost {Tick utc=0;wstring account,text,link;};
+// The list's number, from its address or the number itself. Empty otherwise.
+wstring xListId(const wstring& typed);
+vector<WirePost> readXList(const std::string& html);
+vector<WirePost> fetchXList(wstring id);
+// Automated reports from monitor-the-situation.com's public feed. Unchecked too.
+vector<WirePost> fetchLiveReports();
 vector<WireQuote> fetchQuotes();
 
 // The column of a world picture that a globe facing this longitude starts
@@ -91,7 +101,7 @@ inline int globeColumnAt(double longitude,int columns){
 }
 struct Wire {
     enum Topic {World,Nation,Local,Conflict,Markets,Cyber,TopicCount};
-    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,Searches,History,PaneCount};
+    enum Pane {Everything,Reader,Top,WorldPane,NationPane,LocalPane,ConflictPane,MarketPane,CyberPane,Risk,Military,Gates,Odds,Calendar,Notices,Now,Searches,History,Posts,PaneCount};
     static const wchar_t* topicName(int topic);
     static COLORREF topicColor(int topic);
     struct Source {
@@ -118,6 +128,16 @@ struct Wire {
     struct RiskRow {int score=0,day=0,recent=0,outlets=0,conflict=0;std::array<int,24> hours{};};
     vector<Source> sources;
     unsigned long long lastCame=0;
+    bool animate=true;           // As the settings have it, at the last drawing.
+    // When each new post, report or alert came in, so that it deciphers into place.
+    std::map<wstring,unsigned long long> appeared;
+    void arrived(const wstring& key);
+    float deciphered(const wstring& key) const; // 0 to 1.
+    void decrypt(HFONT font,const wstring& key,const wstring& text,int x,int y,int w,int h,COLORREF ink,bool animate);
+    RECT lightRect{};            // Where the turning alert light is.
+    COLORREF lightColor=0;
+    void light(const RECT& r,COLORREF color);
+    bool spinLight();            // Turns it without drawing the page again.
     vector<Item> items; // Newest first.
     vector<int> top;    // Leading reports of the most widely covered stories.
     vector<RiskRow> risk;
@@ -165,13 +185,15 @@ struct Wire {
     void focusPlace(int place);
     int focusedPlace()const{return region;}
     bool hot() const {return hovered>=0;}
+    // A breaking event nobody has waved away yet.
+    bool alarming(const Config& c)const{return urgent(c)!=nullptr;}
     // Three pages share this surface.
-    enum View {NewsView,WatchView,AnalysisView,GlobeView};
+    enum View {NewsView,WatchView,AnalysisView,GlobeView,BreakingView};
     int view=NewsView;
     void show(int next){if(next!=view){closeCard();view=next;hovered=-1;scrolls.fill(0);}}
     // Left by a click for the window to carry out.
     std::function<void(Config&)> change;
-    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch};
+    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch,AskList,AskWords};
     // The card over the page, for the helpers that answer back.
     void question(const wstring& asked);
     void watchSentence(const wstring& said,const Config& c);
@@ -180,6 +202,8 @@ struct Wire {
     int ask=Nothing;             // Something only the map can do.
     vector<wstring> menu;std::function<void(int)> picked; // A list to offer.
     bool signal=false;           // The icon or a pop-up needs attention.
+    std::optional<Alarm> popup;  // A breaking event for the alert card.
+    void showSituation(int theatre){show(BreakingView);opened=theatre;scrolls.fill(0);}
     bool jumpWanted=false;WatchSpot jump;
 private:
     enum HitKind {Story,Filter,Region,Address,Market,MarketGroup,Act};
@@ -263,6 +287,27 @@ private:
     double globeTiltBuilt=-100;
 public:
 private:
+    // Breaking events, and the X list shown beside them.
+    vector<breaking::Incident> incidents;
+    breaking::Memory alarm;
+    Tick breakingDue=0;
+    std::map<int,int> dismissed; // Theatre to the level that was waved away.
+    int opened=-1;               // The theatre the breaking page shows.
+    vector<WirePost> posts,feed; // From the X list, and from the live reports feed.
+    std::future<vector<WirePost>> postsTask,liveTask;
+    Tick liveDue=0,liveAt=0;
+    wstring postsFor;Tick postsAt=0,postsDue=0;bool postsFailed=false;
+    bool breakingStep(const Config& c,bool visible);
+    const breaking::Incident* urgent(const Config& c)const; // For the banner.
+    void breakingBanner(const breaking::Incident& i,const RECT& r);
+    void breakingView(const RECT& r,const Config& c);
+    // Flat blocks and thin frames, in the terminal style of the alert card.
+    int blockText(const wstring& s,int x,int y,int cell,COLORREF color); // Returns the right edge.
+    static int blockWidth(const wstring& s,int cell);
+    void frame(const RECT& r,COLORREF color);
+    void meter(const RECT& r,int value,int most,COLORREF color);
+    void columns(const RECT& r,const vector<int>& values,COLORREF color);
+    void postsPane(const RECT& r,const Config& c);
     watch::Snapshot snapshot;
     std::map<wstring,watch::State> watchStates;
     Tick watchDue=0,watchCounted=0,agendaAt=0;

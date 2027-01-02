@@ -177,6 +177,7 @@ Instrument aprsPositions(string_view packets,const Config& c,Tick utc);
 Instrument readAprs(const Config& c,Tick utc);
 void readUps(Instrument& v);
 void sound(int kind);
+void muteSounds(bool mute); // Silences every sound above.
 struct EnergyMeter {
     struct Totals {double session=0,day=0,month=0;};
     std::array<Totals,4> wh{};

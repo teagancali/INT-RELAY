@@ -432,6 +432,12 @@ bool loadConfig(const wstring& path, Config& c){
     flag("openReadings",c.openReadings);flag("panelsLocked",c.panelsLocked);
     flag("blackMap",c.blackMap);flag("tidyMap",c.tidyMap);flag("mapLog",c.mapLog);flag("openNews",c.openNews);flag("militaryMap",c.militaryMap);flag("jammingMap",c.jammingMap);flag("globeDrawn",c.globeDrawn);flag("aiEnabled",c.aiEnabled);flag("aiNews",c.aiNews);flag("storyIndex",c.storyIndex);
     c.wireOff=longText(obj,"wireOff");
+    c.alertKinds=unsigned(std::clamp(num(obj,"alertKinds",double(c.alertKinds)),0.,511.));
+    flag("mute",c.mute);flag("alertSound",c.alertSound);flag("alertQuiet",c.alertQuiet);flag("osint",c.osint);
+    c.alertSnooze=Tick(std::max(0.,num(obj,"alertSnooze",0)));
+    c.alertWords=str(obj,"alertWords").substr(0,120);
+    c.xList=str(obj,"xList").substr(0,24);
+    if(c.xList.find_first_not_of(L"0123456789")!=wstring::npos)c.xList.clear();
     flag("satelliteImage",c.satelliteImage);
     loadWatch(obj,c);
     flag("nightMode",c.nightMode);flag("nightAuto",c.nightAuto);flag("nightRed",c.nightRed);
@@ -653,6 +659,8 @@ bool saveConfig(const wstring& path,const Config& c){
     obj["openReadings"]=Json(c.openReadings);obj["panelsLocked"]=Json(c.panelsLocked);
     obj["blackMap"]=Json(c.blackMap);obj["tidyMap"]=Json(c.tidyMap);obj["mapLog"]=Json(c.mapLog);obj["openNews"]=Json(c.openNews);
     obj["wireOff"]=Json(utf8(c.wireOff));
+    obj["alertKinds"]=Json(double(c.alertKinds));obj["mute"]=Json(c.mute);obj["alertSound"]=Json(c.alertSound);obj["alertQuiet"]=Json(c.alertQuiet);obj["osint"]=Json(c.osint);
+    obj["alertSnooze"]=Json(double(c.alertSnooze));obj["alertWords"]=Json(utf8(c.alertWords));obj["xList"]=Json(utf8(c.xList));
     obj["nightMode"]=Json(c.nightMode);obj["nightAuto"]=Json(c.nightAuto);obj["nightRed"]=Json(c.nightRed);
     obj["checkUpdates"]=Json(c.checkUpdates);obj["updateAsked"]=Json(utf8(c.updateAsked));
     obj["panelLayout"]=Json(utf8(c.panelLayout));

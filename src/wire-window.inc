@@ -35,13 +35,29 @@ void MapWindow::drawWire(){
         ReleaseDC(window,dc);
     }
     InvalidateRect(window,&area,FALSE);
-    if(prefs->animate && (wire->moving() || wire->decoding() || wire->view==Wire::GlobeView))SetTimer(window,StripTimer,16,nullptr);
+    if(prefs->animate && (wire->moving() || wire->decoding() || wire->view==Wire::GlobeView || !IsRectEmpty(&wire->lightRect)))SetTimer(window,StripTimer,16,nullptr);
     else KillTimer(window,StripTimer);
 }
 void MapWindow::drawSoon(){
     if(wireDirty || !news || !window)return;
     wireDirty=true;
     SetTimer(window,StripTimer,16,nullptr);
+}
+bool MapWindow::watchAway(Config& c){
+    if(!wire)wire=std::make_shared<Wire>();
+    wire->step(c,false);
+    if(wire->change){wire->change(c);wire->change=nullptr;}
+    wire->jumpWanted=false; // There is no map to turn.
+    return std::exchange(wire->signal,false);
+}
+std::optional<Alarm> MapWindow::takeAlarm(){
+    return wire?std::exchange(wire->popup,std::nullopt):std::optional<Alarm>{};
+}
+void MapWindow::showSituation(int theatre){
+    if(!window || !wire)return;
+    act(NewsPage);
+    wire->showSituation(theatre);
+    drawWire();InvalidateRect(window,nullptr,FALSE);
 }
 // Feeds keep coming in on the other pages too, only less often, so that the
 // page is already full when it opens.
@@ -58,6 +74,11 @@ void MapWindow::tickWire(){
     const bool changed=wire->step(*prefs,visible);
     if(wire->change){edit(std::move(wire->change),false);wire->change=nullptr;}
     if(std::exchange(wire->signal,false))PostMessageW(host,mapEvent,WatchSignal,0);
+    // A red mark beside Newswire, seen from the map and the Dashboard too.
+    if(const bool now=wire->alarming(*prefs);now!=wasAlarming){
+        wasAlarming=now;
+        RECT r{0,0,side,height};InvalidateRect(window,&r,FALSE);
+    }
     if(std::exchange(wire->jumpWanted,false)){
         const auto spot=wire->jump;
         act(MapPage);
@@ -82,7 +103,7 @@ void MapWindow::tickStrips(){
     // New headlines resolve over about a second.
     static ULONGLONG resolved=0;
     static bool resolving=false;
-    const bool now=prefs->animate && wire->view==Wire::NewsView && wire->decoding();
+    const bool now=prefs->animate && (wire->view==Wire::NewsView || wire->view==Wire::BreakingView) && wire->decoding();
     // One more drawing after the last letter, to leave the words finished.
     if((now && GetTickCount64()-resolved>=50) || (resolving && !now)){
         resolved=GetTickCount64();resolving=now;drawWire();return;
@@ -92,6 +113,12 @@ void MapWindow::tickStrips(){
     if(wire->view==Wire::GlobeView && GetTickCount64()-turned>=15){
         turned=GetTickCount64();
         if(wire->spin(*prefs)){InvalidateRect(window,&area,FALSE);return;}
+    }
+    // The alert light turns.
+    static ULONGLONG spun=0;
+    if(prefs->animate && GetTickCount64()-spun>=60 && wire->spinLight()){
+        spun=GetTickCount64();
+        RECT r=wire->lightRect;OffsetRect(&r,area.left,area.top);InvalidateRect(window,&r,FALSE);
     }
     // The featured odds move about twenty-five times a second.
     static ULONGLONG beaten=0;
@@ -123,7 +150,8 @@ void MapWindow::pages(HDC dc){
     };
     page(MapPage,listed-px(144),L"\ue774",tr(L"Map"),!readings && focus==Count);
     page(ReadingsPage,listed-px(108),L"\ue9d2",tr(L"Dashboard"),readings && !news);
-    page(NewsPage,listed-px(72),L"\ue12a",L"Newswire",news && wire->view==Wire::NewsView);
+    page(NewsPage,listed-px(72),L"\ue12a",L"Newswire",news && (wire->view==Wire::NewsView || wire->view==Wire::BreakingView));
+    if(wasAlarming)pill(dc,{side-px(28),listed-px(59),side-px(18),listed-px(49)},px(5),RGB(255,88,69));
     // Watch and Analysis share a row. Analysis needs the AI model.
     const bool both=analysisShown();
     auto half=[&](int id,int left,int right,const wchar_t* name,bool active){

@@ -2579,6 +2579,8 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(asked==Wire::AddSearchPlace)beginNaming(NewTrend,{},L"Country or US state, then press Enter");
             if(asked==Wire::AskQuestion)beginNaming(NewQuestion,{},L"Ask about the dashboard, then Enter");
             if(asked==Wire::AskWatch)beginNaming(NewWatch,{},L"e.g. tankers near Taiwan, then Enter");
+            if(asked==Wire::AskList)beginNaming(NewList,{},L"Paste the list link, then Enter");
+            if(asked==Wire::AskWords)beginNaming(NewWords,prefs->alertWords,L"Words, comma separated, then Enter");
             if(!address.empty())openReport(window,address);
             return 0;
         }
