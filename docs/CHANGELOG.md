@@ -4,6 +4,10 @@ INTMON was called INT RELAY up to and including 0.8.0.
 
 How the numbers work: the last number goes up for fixes (0.5.1) and the middle one for new features (0.6.0). Version 1.0.0 is saved for when it feels finished. Change it in `src/version.h` and in the download links in the README, and add an entry here.
 
+## 1.0.1 (2027-01-02)
+
+- OSINTwire now reads a public X list out of the box. Put in your own list to read that instead, and Remove to go back
+
 ## 1.0.0 (2027-01-02)
 
 **New**

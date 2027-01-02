@@ -3,11 +3,15 @@
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INTMON-1.0.0-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INTMON-1.0.1-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INTMON-1.0.0.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
+**Windows** (10 and 11): download `INTMON-1.0.1.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
+
+## New in 1.0.1
+
+- OSINTwire now reads a public X list out of the box. Put in your own list to read that instead, and Remove to go back
 
 ## New in 1.0.0
 

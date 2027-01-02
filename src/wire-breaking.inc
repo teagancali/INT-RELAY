@@ -12,8 +12,8 @@ COLORREF levelColor(breaking::Level level){
 const wchar_t* levelWord(breaking::Level level){
     return level==breaking::Level::War?L"WAR ALERT":level==breaking::Level::Alert?L"ALERT":L"WATCH";
 }
-// The public X list read into the OSINTwire for everyone. It belongs on an
-// account of the project's own: the number leads to whoever keeps the list.
+// The public X list read into the OSINTwire for everyone who has not put in
+// their own. The number leads to whoever keeps the list.
 constexpr const wchar_t* houseList=L"";
 wstring listFor(const Config& c){return !c.osint?wstring():c.xList.empty()?wstring(houseList):c.xList;}
 COLORREF dimmed(COLORREF c,int percent){return RGB(GetRValue(c)*percent/100,GetGValue(c)*percent/100,GetBValue(c)*percent/100);}
@@ -351,8 +351,8 @@ void Wire::breakingView(const RECT& all,const Config& c){
     if(c.alertSnooze>utc)row(format(L"Snoozed for %llu more min",(c.alertSnooze-utc+59)/60),L"WAKE",true,[](Config& k){k.alertSnooze=0;});
     if(sy+px(22)<=s.bottom){
         int bx=button(sx,sy,c.alertWords.empty()?wstring(L"+ MY WORDS"):wstring(L"CHANGE MY WORDS"),false,amber,[this]{ask=AskWords;})+px(8);
-        // Until the app carries its own list, one can be pasted in here.
-        if(!*houseList){
+        // A list of one's own takes the place of the built-in one; Remove goes back.
+        {
             bx=button(bx,sy,c.xList.empty()?L"+ OSINT LIST":L"CHANGE LIST",false,amber,[this]{ask=AskList;})+px(8);
             if(!c.xList.empty() && bx+px(70)<sr)button(bx,sy,L"REMOVE",false,quiet,[this]{change=[](Config& k){k.xList.clear();};});
         }

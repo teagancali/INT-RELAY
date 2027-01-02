@@ -287,7 +287,7 @@ void Wire::osintView(const RECT& all,const Config& c){
     int bx=button(r.left+px(9),y,L"BACK TO NEWSWIRE",false,quiet,[this]{show(NewsView);})+px(8);
     bx=button(bx,y,osintPaused?format(L"RESUME  ·  %d NEW",waiting):wstring(L"PAUSE"),osintPaused,amber,[this]{
         osintPaused=!osintPaused;osintHeld=osintPaused?allPosts():vector<WirePost>{};scrolls[Posts]=0;})+px(8);
-    if(!*houseList)button(bx,y,c.xList.empty()?L"+ OSINT LIST":L"CHANGE LIST",false,green,[this]{ask=AskList;});
+    button(bx,y,c.xList.empty()?L"+ OSINT LIST":L"CHANGE LIST",false,green,[this]{ask=AskList;});
     y+=px(28);
     int tx=r.left+px(9);
     for(int i=0;i<int(std::size(osintTabs));++i){
