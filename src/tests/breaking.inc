@@ -120,6 +120,6 @@ static int testBreaking(){
     ]}}}}</script>)");
     CHECK(shown.size()==2 && shown[0].text==L"Smoke & fire" && shown[0].video && !shown[0].media.empty() && shown[1].media.empty());
     // The settings come back as they were saved, and old files get the alerts.
-    CHECK(!Config{}.mute && Config{}.alertKinds==defaultKinds && Config{}.osint && Config{}.xList.empty());
+    CHECK(!Config{}.mute && Config{}.alertKinds==defaultKinds && Config{}.osint && !Config{}.situation && !Config{}.postSound && Config{}.xList.empty());
     return 0;
 }

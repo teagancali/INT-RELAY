@@ -285,6 +285,7 @@ public:
     std::optional<Alarm> takeAlarm();
     void showSituation(int theatre);
     void dismissAlarm(int theatre,int level); // The card's Dismiss takes the banner with it.
+    bool alarmDismissed(int theatre,int level)const; // And the banner's takes the card.
 private:
     bool wasAlarming=false;
     void tickStrips();

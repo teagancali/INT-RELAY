@@ -287,13 +287,25 @@ void Wire::osintView(const RECT& all,const Config& c){
     int bx=button(r.left+px(9),y,L"BACK TO NEWSWIRE",false,quiet,[this]{show(NewsView);})+px(8);
     bx=button(bx,y,osintPaused?format(L"RESUME  ·  %d NEW",waiting):wstring(L"PAUSE"),osintPaused,amber,[this]{
         osintPaused=!osintPaused;osintHeld=osintPaused?allPosts():vector<WirePost>{};scrolls[Posts]=0;})+px(8);
-    button(bx,y,c.xList.empty()?L"+ OSINT LIST":L"CHANGE LIST",false,green,[this]{ask=AskList;});
+    button(bx,y,c.xList.empty()?L"+ MY LIST":L"CHANGE LIST",false,green,[this]{ask=AskList;});
     y+=px(28);
     int tx=r.left+px(9);
     for(int i=0;i<int(std::size(osintTabs));++i){
         SIZE size{};SelectObject(page,strong);GetTextExtentPoint32W(page,osintTabs[i],int(wcslen(osintTabs[i])),&size);
         if(tx+size.cx+px(18)>r.right-px(6)){tx=r.left+px(9);y+=px(26);}
         tx=button(tx,y,osintTabs[i],osintTab==i,amber,[this,i]{osintTab=i;scrolls[Posts]=0;})+px(6);
+    }
+    // Two switches: a sound for each new post, and the second source.
+    {
+        auto toggle=[&](const wchar_t* word,bool on,std::function<void()> act){
+            SIZE size{};SelectObject(page,strong);GetTextExtentPoint32W(page,word,int(wcslen(word)),&size);
+            if(tx+size.cx+px(18)>r.right-px(6)){tx=r.left+px(9);y+=px(26);}
+            tx=button(tx,y,word,on,green,std::move(act))+px(6);
+        };
+        toggle(c.postSound?L"POST SOUND: ON":L"POST SOUND: OFF",c.postSound,[this]{
+            change=[](Config& k){k.postSound=!k.postSound;if(k.postSound)sound(10);};});
+        toggle(c.situation?L"MONITOR THE SITUATION: ON":L"MONITOR THE SITUATION: OFF",c.situation,[this]{
+            change=[](Config& k){k.situation=!k.situation;};});
     }
     y+=px(30);
     r.top=y;

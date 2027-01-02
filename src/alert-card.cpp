@@ -142,6 +142,7 @@ void AlertCard::tick(){
     hovered=PtInRect(&area,cursor)!=0;
     if(!hovered && !leaving)shown+=now-ticked;
     ticked=now;
+    if(!leaving && stale && stale())leaving=now;
     if(!leaving && shown>(alarm.level>=3?45000u:25000u))leaving=now;
     float in=moving?eased(float(now-born)/480):1,out=0;
     if(leaving){

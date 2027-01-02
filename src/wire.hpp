@@ -240,6 +240,7 @@ struct Wire {
     std::optional<Alarm> popup;  // A breaking event for the alert card.
     // Waved away, on the card or the banner, until it gets worse.
     void dismiss(int theatre,int level){dismissed[theatre]=level;}
+    bool isDismissed(int theatre,int level)const{const auto it=dismissed.find(theatre);return it!=dismissed.end() && it->second>=level;}
     void showSituation(int theatre){show(BreakingView);opened=theatre;scrolls.fill(0);}
     bool jumpWanted=false;WatchSpot jump;
 private:

@@ -355,7 +355,7 @@ size_t Instrument::pick(Tick utc,int* firstLine) const{
     return size_t(elapsed/4)%count;
 }
 // The longer calls, made from a few notes each, as whole WAV files in memory:
-// 4 an alert, 5 war, 6 a national emergency, 7 a local one, 8 dismiss, 9 snooze.
+// 4 an alert, 5 war, 6 a national emergency, 7 a local one, 8 dismiss, 9 snooze, 10 a new post.
 static const vector<uint8_t>& callTone(int kind){
     struct Note {double hz,start,length,loud;};
     static const auto build=[](double seconds,std::initializer_list<Note> notes){
@@ -388,12 +388,14 @@ static const vector<uint8_t>& callTone(int kind){
     static const auto local=build(.75,{{659.3,0,.14,6500},{659.3,.17,.14,6500},{987.8,.34,.3,4800}});
     static const auto dismiss=build(.25,{{1046.5,0,.07,3800},{698.5,.06,.12,3800}});
     static const auto snooze=build(.6,{{880,0,.14,3800},{659.3,.13,.14,3400},{440,.26,.28,3000}});
+    static const auto post=build(.24,{{1318.5,0,.07,2600},{1760,.06,.12,2200}});
     switch(kind){
     case 5:return alarm;
     case 6:return national;
     case 7:return local;
     case 8:return dismiss;
     case 9:return snooze;
+    case 10:return post;
     default:return chime;
     }
 }

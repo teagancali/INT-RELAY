@@ -17,6 +17,7 @@ struct AlertCard {
     HWND window=nullptr;
     std::function<void(int theatre)> openApp;
     std::function<void()> snooze,dismiss;
+    std::function<bool()> stale; // Snoozed or dismissed somewhere else.
     ~AlertCard(){close();}
     void show(const Alarm& alarm,bool animate=true);
     void close();

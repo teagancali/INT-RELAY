@@ -26,7 +26,7 @@ and OSINTwire early reports, for Mac and Windows. **Free, open source, no accoun
 
 <a href="docs/images/osintwire.png"><img src="docs/images/osintwire.png" alt="OSINTwire page with live posts, posting pace, prediction odds and risk watch"></a>
 
-<sub>Shown with the built-in public reports and no list added. The reports are unverified; add a public X list under Alerts &amp; OSINT to read its posts too.</sub>
+<sub>Shown with the optional Monitor the Situation reports switched on. OSINTwire reads a built-in X list, or your own; everything on it is unverified.</sub>
 
 **Breaking-event alerts** for war, major national events and emergencies near you. The pop-up appears whichever page you are on, with Open, Snooze and Dismiss, and you can mute it or set quiet hours.
 

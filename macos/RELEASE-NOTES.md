@@ -12,6 +12,13 @@
 ## New in 1.0.1
 
 - OSINTwire now reads a public X list out of the box. Put in your own list to read that instead, and Remove to go back
+- Monitor the Situation's automated reports are now a switch, on the OSINTwire and under Alerts & OSINT, and start off
+- OSINTwire can make a small sound for each new post. It is off until you turn it on, and follows Mute all sound and quiet hours
+
+## Fixed in 1.0.1
+- Snooze and Dismiss on the alert banner also close the pop-up
+- The time on the Air Traffic panel is no longer cut off
+- Long satellite numbers no longer crowd the Satellites panel
 
 ## New in 1.0.0
 

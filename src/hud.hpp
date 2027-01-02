@@ -560,6 +560,8 @@ struct Config : DisplayOptions {
     Tick alertSnooze=0;
     wstring alertWords;  // The person's own words, comma separated.
     bool osint=true;     // The OSINT wire beside the news: unchecked early reports.
+    bool situation=false; // Monitor the Situation's automated reports, beside the list.
+    bool postSound=false; // A small sound as each new OSINTwire post comes in.
     wstring xList;       // A public X list to read into it instead of the built-in one.
     Tick wireSeen=0; // When the Newswire was last looked at.
     bool checkUpdates=true; // Look for a newer release when the app opens.

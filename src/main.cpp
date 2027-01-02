@@ -917,6 +917,9 @@ struct App {
             if(config.alertSound)sound(8);
             monitor.dismissAlarm(theatre,level);
         };
+        card.stale=[this,theatre=alarm->theatre,level=alarm->level]{
+            return utcSeconds()<config.alertSnooze || monitor.alarmDismissed(theatre,level);
+        };
         card.openApp=[this](int theatre){
             if(!monitor.window && !openMap())return;
             ShowWindow(monitor.window,SW_RESTORE);SetForegroundWindow(monitor.window);
@@ -1365,7 +1368,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             }
             // The window closed to the tray takes its clock with it, so alerts are read from here.
             if(a.mode==SaverCommand::Tray && !a.monitor.window &&
-               (a.config.alertKinds || !a.config.alertWords.empty() || watch::wanted(a.config))){
+               (a.config.alertKinds || !a.config.alertWords.empty() || a.config.postSound || watch::wanted(a.config))){
                 if(a.monitor.watchAway(a.config))a.showWatch();
             }
             if(a.mapping() && IsIconic(a.monitor.window) && !a.settings.window)return 0;

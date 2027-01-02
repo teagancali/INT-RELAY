@@ -14,7 +14,7 @@ const wchar_t* levelWord(breaking::Level level){
 }
 // The public X list read into the OSINTwire for everyone who has not put in
 // their own. The number leads to whoever keeps the list.
-constexpr const wchar_t* houseList=L"";
+constexpr const wchar_t* houseList=L"2009217441419939863";
 wstring listFor(const Config& c){return !c.osint?wstring():c.xList.empty()?wstring(houseList):c.xList;}
 COLORREF dimmed(COLORREF c,int percent){return RGB(GetRValue(c)*percent/100,GetGValue(c)*percent/100,GetBValue(c)*percent/100);}
 
@@ -85,6 +85,9 @@ bool Wire::breakingStep(const Config& c,bool visible){
     bool changed=false;
     const auto list=listFor(c);
     if(postsFor!=list){postsFor=list;posts.clear();postsAt=postsDue=0;postsFailed=false;osintLines.clear();osintHeld.clear();osintPaused=false;changed=true;}
+    // Something newer than everything already there; the first load is not news.
+    const auto newer=[](const vector<WirePost>& next,const vector<WirePost>& had){return !had.empty() && next.front().utc>had.front().utc;};
+    bool fresh=false;
     if(ready(postsTask)){
         vector<WirePost> next;
         try{next=postsTask.get();}catch(...){}
@@ -92,24 +95,27 @@ bool Wire::breakingStep(const Config& c,bool visible){
         if(stale)next.clear();
         postsFailed=!stale && next.empty();
         // A refusal keeps what was already there.
-        if(!next.empty()){for(const auto& n:next)arrived(n.link);posts=std::move(next);postsAt=utc;note(L"OSINTWIRE",format(L"%d posts",int(posts.size())));}
+        if(!next.empty()){fresh|=newer(next,posts);for(const auto& n:next)arrived(n.link);posts=std::move(next);postsAt=utc;note(L"OSINTWIRE",format(L"%d posts",int(posts.size())));}
         postsDue=stale?0:utc+(postsFailed?600:35);changed=true;
     }
-    if(visible && !postsFor.empty() && !postsTask.valid() && utc>=postsDue){
+    // With the sound on the posts are read even with the page out of sight.
+    const bool listening=visible || c.postSound;
+    if(listening && !postsFor.empty() && !postsTask.valid() && utc>=postsDue){
         postsDue=utc+600;
         try{postsTaskFor=postsFor;postsTask=std::async(std::launch::async,fetchXList,postsFor);}catch(...){}
     }
-    if(!c.osint && (!feed.empty() || liveDue)){feed.clear();liveDue=0;changed=true;}
+    if(!(c.osint && c.situation) && (!feed.empty() || liveDue)){feed.clear();liveAt=liveDue=0;changed=true;}
     if(ready(liveTask)){
         vector<WirePost> next;
         try{next=liveTask.get();}catch(...){}
-        if(c.osint && !next.empty()){for(const auto& n:next)arrived(n.link);feed=std::move(next);liveAt=utc;}
-        if(c.osint){liveDue=utc+60;changed=true;}
+        if(c.osint && c.situation && !next.empty()){fresh|=newer(next,feed);for(const auto& n:next)arrived(n.link);feed=std::move(next);liveAt=utc;}
+        if(c.osint && c.situation){liveDue=utc+60;changed=true;}
     }
-    if(visible && c.osint && !liveTask.valid() && utc>=liveDue){
+    if(listening && c.osint && c.situation && !liveTask.valid() && utc>=liveDue){
         liveDue=utc+600;
         try{liveTask=std::async(std::launch::async,fetchLiveReports);}catch(...){}
     }
+    if(fresh && c.postSound && !quietNow(c))sound(10);
     if(utc<breakingDue)return changed;
     breakingDue=utc+15;
     vector<breaking::Headline> all;
@@ -227,7 +233,7 @@ void Wire::breakingView(const RECT& all,const Config& c){
     const auto utc=utcSeconds();
     // The alert switches take the height they need, with the posts or the story
     // above them giving it up. What still does not fit is reached by scrolling.
-    const int pitch=px(25),rows=13+int(c.alertSnooze>utcSeconds());
+    const int pitch=px(25),rows=15+int(c.alertSnooze>utcSeconds());
     const int need=px(34)+rows*pitch+(c.alertWords.empty()?0:px(18));
     const int middle=all.top+(all.bottom-all.top)*55/100;
     const int alertsTop=std::max<int>(all.top+px(150),std::min<int>(narrow?all.bottom:middle+gap/2,all.bottom-need));
@@ -345,6 +351,8 @@ void Wire::breakingView(const RECT& all,const Config& c){
         row(breaking::kindName(kind),on?L"ON":L"OFF",on,[kind](Config& k){k.alertKinds^=1u<<kind;});
     }
     row(L"OSINTwire (unverified)",c.osint?L"ON":L"OFF",c.osint,[](Config& k){k.osint=!k.osint;});
+    row(L"Monitor the Situation reports",c.situation?L"ON":L"OFF",c.situation,[](Config& k){k.situation=!k.situation;});
+    row(L"Sound for new posts",c.postSound?L"ON":L"OFF",c.postSound,[](Config& k){k.postSound=!k.postSound;if(k.postSound)sound(10);});
     row(L"Mute all sound",c.mute?L"ON":L"OFF",c.mute,[](Config& k){k.mute=!k.mute;muteSounds(k.mute);});
     row(L"Play a sound",c.alertSound?L"ON":L"OFF",c.alertSound,[](Config& k){k.alertSound=!k.alertSound;});
     row(L"Quiet 10 PM to 7 AM",c.alertQuiet?L"ON":L"OFF",c.alertQuiet,[](Config& k){k.alertQuiet=!k.alertQuiet;});
@@ -353,7 +361,7 @@ void Wire::breakingView(const RECT& all,const Config& c){
         int bx=button(sx,sy,c.alertWords.empty()?wstring(L"+ MY WORDS"):wstring(L"CHANGE MY WORDS"),false,amber,[this]{ask=AskWords;})+px(8);
         // A list of one's own takes the place of the built-in one; Remove goes back.
         {
-            bx=button(bx,sy,c.xList.empty()?L"+ OSINT LIST":L"CHANGE LIST",false,amber,[this]{ask=AskList;})+px(8);
+            bx=button(bx,sy,c.xList.empty()?L"+ MY LIST":L"CHANGE LIST",false,amber,[this]{ask=AskList;})+px(8);
             if(!c.xList.empty() && bx+px(70)<sr)button(bx,sy,L"REMOVE",false,quiet,[this]{change=[](Config& k){k.xList.clear();};});
         }
         sy+=px(26);

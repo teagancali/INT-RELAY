@@ -7,6 +7,14 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 ## 1.0.1 (2027-01-02)
 
 - OSINTwire now reads a public X list out of the box. Put in your own list to read that instead, and Remove to go back
+- Monitor the Situation's automated reports are now a switch, on the OSINTwire and under Alerts & OSINT, and start off
+- OSINTwire can make a small sound for each new post. It is off until you turn it on, and follows Mute all sound and quiet hours
+
+**Fixed**
+
+- Snooze and Dismiss on the alert banner also close the pop-up
+- The time on the Air Traffic panel is no longer cut off
+- Long satellite numbers no longer crowd the Satellites panel
 
 ## 1.0.0 (2027-01-02)
 
