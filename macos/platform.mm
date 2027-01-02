@@ -289,7 +289,13 @@ bool ollamaApp(bool open){
 void play(const void* pcm,size_t size){
     dispatch_async(dispatch_get_main_queue(),^{
         static NSSound* tone;
-        if(tone.playing)return;
+        static size_t playing=0;
+        // A longer call takes over from a shorter sound, never the other way.
+        if(tone.playing){
+            if(size<=playing)return;
+            [tone stop];
+        }
+        playing=size;
         tone=[[NSSound alloc] initWithData:[NSData dataWithBytes:pcm length:size]];
         [tone play];
     });

@@ -155,14 +155,14 @@ void MapWindow::pages(HDC dc){
         label(dc,active?bold:normal,name,r,active?ink:text);
     };
     page(MapPage,listed-px(180),L"\ue774",tr(L"Map"),!readings && focus==Count);
-    page(ReadingsPage,listed-px(144),L"\ue9d2",tr(L"Dashboard"),readings && !news);
-    page(NewsPage,listed-px(108),L"\ue12a",L"Newswire",news && (wire->view==Wire::NewsView || wire->view==Wire::BreakingView));
-    page(OsintPage,listed-px(72),L"\ue701",L"OSINTwire",news && wire->view==Wire::OsintView);
-    if(wasAlarming)pill(dc,{side-px(28),listed-px(95),side-px(18),listed-px(85)},px(5),RGB(255,88,69));
+    page(ReadingsPage,listed-px(36),L"\ue9d2",tr(L"Dashboard"),readings && !news);
+    page(NewsPage,listed-px(144),L"\ue12a",L"Newswire",news && (wire->view==Wire::NewsView || wire->view==Wire::BreakingView));
+    page(OsintPage,listed-px(108),L"\ue701",L"OSINTwire",news && wire->view==Wire::OsintView);
+    if(wasAlarming)pill(dc,{side-px(28),listed-px(131),side-px(18),listed-px(121)},px(5),RGB(255,88,69));
     // Watch and Analysis share a row. Analysis needs the AI model.
     const bool both=analysisShown();
     auto half=[&](int id,int left,int right,const wchar_t* name,bool active){
-        RECT r{left,listed-px(36),right,listed-px(2)};
+        RECT r{left,listed-px(72),right,listed-px(38)};
         if(active || hover==id || cursor==id)pill(dc,r,px(8),active?selected:over);
         label(dc,active?bold:normal,name,r,active?ink:text,DT_CENTER);
     };

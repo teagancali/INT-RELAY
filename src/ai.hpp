@@ -44,6 +44,9 @@ std::wstring replyText(const std::string& utf8);
 // The OSINTwire briefing, read from a reply: up to five points and two labelled lines.
 struct Brief {std::vector<std::wstring> lines;std::wstring change,watch;};
 Brief readBrief(const std::wstring& reply);
+// Turns the post numbers after each point into who wrote them. Once any point
+// names a post, those that name none are left out as unsupported.
+void cite(Brief& brief,const std::vector<std::wstring>& accounts);
 // Text safe to place in a request.
 std::string quoted(const std::string& text);
 

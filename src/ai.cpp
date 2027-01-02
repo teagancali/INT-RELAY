@@ -1,5 +1,6 @@
 // Custom build: the optional AI model, served by Ollama on this computer.
 #include "ai.hpp"
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -97,6 +98,48 @@ Brief readBrief(const std::wstring& said){
         else if(out.lines.size()<5)out.lines.push_back(line);
     }
     return out;
+}
+namespace {
+// Takes "[2]" or "[1,4]" out of a line, and says whose posts those were.
+std::wstring credit(std::wstring& line,const std::vector<std::wstring>& accounts){
+    std::vector<std::wstring> who;
+    for(size_t open=line.find(L'[');open!=std::wstring::npos;open=line.find(L'[',open)){
+        const size_t close=line.find(L']',open);
+        if(close==std::wstring::npos)break;
+        const auto inside=line.substr(open+1,close-open-1);
+        if(inside.empty() || inside.find_first_not_of(L"0123456789, ")!=std::wstring::npos){open=close;continue;}
+        for(size_t at=0,n=0;at<=inside.size();++at){
+            if(at<inside.size() && inside[at]>=L'0' && inside[at]<=L'9'){n=std::min<size_t>(n*10+size_t(inside[at]-L'0'),100000);continue;}
+            if(n && n<=accounts.size()){
+                const auto& a=accounts[n-1];
+                const auto name=a.find(L' ')==std::wstring::npos?L"@"+a:a;
+                if(std::find(who.begin(),who.end(),name)==who.end())who.push_back(name);
+            }
+            n=0;
+        }
+        line.erase(open,close-open+1);
+    }
+    while(!line.empty() && (line.back()<=L' ' || line.back()==L'.'))line.pop_back();
+    for(auto at=line.find(L" .");at!=std::wstring::npos;at=line.find(L" .",at))line.erase(at,1);
+    std::wstring out;
+    for(size_t i=0;i<who.size() && i<2;++i)out+=(i?L", ":L"")+who[i];
+    return out;
+}
+}
+void cite(Brief& brief,const std::vector<std::wstring>& accounts){
+    std::vector<std::wstring> backed,bare;
+    for(auto line:brief.lines){
+        const auto who=credit(line,accounts);
+        if(line.empty())continue;
+        if(who.empty())bare.push_back(line+L".");
+        else backed.push_back(line+L".  "+who);
+    }
+    brief.lines=backed.empty()?bare:backed;
+    for(auto* words:{&brief.change,&brief.watch}){
+        const auto who=credit(*words,accounts);
+        if(words->size()<6 && (words->rfind(L"one")!=std::wstring::npos || words->rfind(L"ONE")!=std::wstring::npos))words->clear();
+        if(!words->empty())*words+=who.empty()?std::wstring(L"."):L".  "+who;
+    }
 }
 Status status(){
     auto& s=shared();

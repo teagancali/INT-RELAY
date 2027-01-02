@@ -354,8 +354,17 @@ size_t Instrument::pick(Tick utc,int* firstLine) const{
     if(kind==Table && !points.empty() && !points.front().sources.empty())return size_t(elapsed/18)%count;
     return size_t(elapsed/4)%count;
 }
+static vector<uint8_t> wavFile(const vector<double>& mix,int rate){
+    vector<uint8_t> out(44+mix.size()*2);
+    auto put=[&](size_t at,uint32_t v,int bytes){for(int b=0;b<bytes;++b)out[at+b]=uint8_t(v>>(8*b));};
+    memcpy(out.data(),"RIFF",4);put(4,uint32_t(out.size()-8),4);memcpy(out.data()+8,"WAVEfmt ",8);
+    put(16,16,4);put(20,1,2);put(22,1,2);put(24,uint32_t(rate),4);put(28,uint32_t(rate*2),4);put(32,2,2);put(34,16,2);
+    memcpy(out.data()+36,"data",4);put(40,uint32_t(mix.size()*2),4);
+    for(size_t i=0;i<mix.size();++i)put(44+i*2,uint16_t(int16_t(std::max(-32767.,std::min(32767.,mix[i])))),2);
+    return out;
+}
 // The longer calls, made from a few notes each, as whole WAV files in memory:
-// 4 an alert, 5 war, 6 a national emergency, 7 a local one, 8 dismiss, 9 snooze, 10 a new post.
+// 4 an alert (at home too), 5 war, 8 dismiss, 9 snooze, 10 a new post.
 static const vector<uint8_t>& callTone(int kind){
     struct Note {double hz,start,length,loud;};
     static const auto build=[](double seconds,std::initializer_list<Note> notes){
@@ -370,29 +379,49 @@ static const vector<uint8_t>& callTone(int kind){
         }
         const size_t echo=size_t(.085*rate);
         for(size_t i=echo;i<mix.size();++i)mix[i]+=.28*mix[i-echo];
-        vector<uint8_t> out(44+mix.size()*2);
-        auto put=[&](size_t at,uint32_t v,int bytes){for(int b=0;b<bytes;++b)out[at+b]=uint8_t(v>>(8*b));};
-        memcpy(out.data(),"RIFF",4);put(4,uint32_t(out.size()-8),4);memcpy(out.data()+8,"WAVEfmt ",8);
-        put(16,16,4);put(20,1,2);put(22,1,2);put(24,rate,4);put(28,rate*2,4);put(32,2,2);put(34,16,2);
-        memcpy(out.data()+36,"data",4);put(40,uint32_t(mix.size()*2),4);
-        for(size_t i=0;i<mix.size();++i)put(44+i*2,uint16_t(int16_t(std::max(-32767.,std::min(32767.,mix[i])))),2);
-        return out;
+        return wavFile(mix,rate);
     };
-    static const auto chime=build(.95,{{880,0,.17,6500},{1174.7,.12,.17,6500},{1760,.24,.55,5600},{880,.24,.55,1800}});
-    static const auto alarm=build(2.15,{
-        {932.3,0,.19,7600},{466.2,0,.19,2600},{698.5,.2,.2,7600},{349.2,.2,.2,2600},
-        {932.3,.42,.19,7600},{466.2,.42,.19,2600},{698.5,.62,.2,7600},{349.2,.62,.2,2600},
-        {932.3,.84,.19,7600},{466.2,.84,.19,2600},{698.5,1.04,.2,7600},{349.2,1.04,.2,2600},
-        {932.3,1.3,.7,6800},{1397,1.3,.7,3000},{233.1,1.3,.7,3000}});
-    static const auto national=build(1.15,{{587.3,0,.18,7000},{880,.16,.24,7000},{587.3,.48,.18,6000},{880,.64,.4,6000},{293.7,.64,.4,2000}});
-    static const auto local=build(.75,{{659.3,0,.14,6500},{659.3,.17,.14,6500},{987.8,.34,.3,4800}});
+    // The alert: a wire machine typing, then two dry tones. War sends the tones twice.
+    static const auto wireCall=[](int pairs){
+        constexpr int rate=44100,keys=6;
+        constexpr double pace=.08,turn=keys*pace+.06,between=.6,tau=6.283185307179586;
+        vector<double> dry(size_t((turn+(pairs-1)*between+.6)*rate),0);
+        auto add=[&](double start,double length,auto&& voice){
+            for(int i=0;i<int(length*rate);++i){
+                const size_t at=size_t(start*rate)+i;
+                if(at>=dry.size())break;
+                const double t=double(i)/rate;
+                dry[at]+=voice(t)*std::min(1.,t/.002)*std::min(1.,(length-t)/.015);
+            }
+        };
+        uint32_t seed=7;
+        for(int k=0;k<keys;++k){
+            double last=0;
+            add(k*pace,.03,[&](double t){
+                seed=seed*1664525u+1013904223u;
+                const double n=double(seed>>8)/8388608.-1,edge=n-last;last=n;
+                return .5*(edge*std::exp(-420*t)+.5*std::sin(tau*2100*t)*std::exp(-300*t));
+            });
+        }
+        for(int p=0;p<pairs;++p)for(double second:{0.,.24})add(turn+p*between+second,.16,[&](double t){
+            const double w=tau*620*t;
+            return (std::sin(w)+.5*std::sin(1.5*w)+.15*std::sin(3*w))/3;
+        });
+        vector<double> mix=dry;
+        for(const auto& [delay,gain]:{std::pair<double,double>{.031,.12},{.061,.07}})
+            for(size_t i=size_t(delay*rate);i<mix.size();++i)mix[i]+=gain*dry[i-size_t(delay*rate)];
+        double peak=0;
+        for(double v:mix)peak=std::max(peak,std::abs(v));
+        for(double& v:mix)v*=14700/std::max(peak,1e-9);
+        return wavFile(mix,rate);
+    };
+    static const auto chime=wireCall(1);
+    static const auto alarm=wireCall(2);
     static const auto dismiss=build(.25,{{1046.5,0,.07,3800},{698.5,.06,.12,3800}});
     static const auto snooze=build(.6,{{880,0,.14,3800},{659.3,.13,.14,3400},{440,.26,.28,3000}});
     static const auto post=build(.24,{{1318.5,0,.07,2600},{1760,.06,.12,2200}});
     switch(kind){
     case 5:return alarm;
-    case 6:return national;
-    case 7:return local;
     case 8:return dismiss;
     case 9:return snooze;
     case 10:return post;
@@ -408,7 +437,8 @@ void sound(int kind){
 #ifdef __APPLE__
         mac::play(tone.data(),tone.size());
 #else
-        PlaySoundW(reinterpret_cast<LPCWSTR>(tone.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT);
+        // The blip for a new post never cuts off a call.
+        PlaySoundW(reinterpret_cast<LPCWSTR>(tone.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT|(kind==10?SND_NOSTOP:0));
 #endif
         return;
     }

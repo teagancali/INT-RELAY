@@ -144,7 +144,8 @@ struct Wire {
     void osintView(const RECT& r,const Config& c);
     bool briefStep(const Config& c,bool visible);
     std::future<std::string> osintTask;
-    vector<wstring> osintLines;
+    vector<wstring> osintLines,osintSources; // Sources: who wrote each numbered post asked about.
+    std::string osintAsked,osintDone;        // The posts asked about, and those last answered.
     wstring osintChange,osintWatch,jumpLink; // jumpLink: to open in the browser.
     Tick osintBriefAt=0,osintBriefDue=0;
     WirePost viewing;             // The picture open large, if it has a link.

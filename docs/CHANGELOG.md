@@ -9,9 +9,13 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 - OSINTwire now reads a public X list out of the box. Put in your own list to read that instead, and Remove to go back
 - Monitor the Situation's automated reports are now a switch, on the OSINTwire and under Alerts & OSINT, and start off
 - OSINTwire can make a small sound for each new post. It is off until you turn it on, and follows Mute all sound and quiet hours
+- AI analysis on the OSINTwire: shorter points that name the account they came from, points with no source left out, opinions skipped, and no rewrite while the posts are unchanged
+- The sidebar now reads Map, Newswire, OSINTwire, Watch and Analysis, then Dashboard
+- A new alert sound: a wire machine typing, then two tones. War alerts sound the tones twice
 
 **Fixed**
 
+- Alerts keep arriving promptly on a Mac with the window closed: macOS no longer puts the app to sleep
 - Snooze and Dismiss on the alert banner also close the pop-up
 - The time on the Air Traffic panel is no longer cut off
 - Long satellite numbers no longer crowd the Satellites panel

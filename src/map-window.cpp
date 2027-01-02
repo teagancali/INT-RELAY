@@ -653,7 +653,7 @@ int MapWindow::hit(POINT p) const {
         return -1;
     }
     if(p.y>=listed-px(180) && p.y<listed)
-        return p.y<listed-px(144)?MapPage:p.y<listed-px(108)?ReadingsPage:p.y<listed-px(72)?NewsPage:p.y<listed-px(36)?OsintPage:
+        return p.y<listed-px(144)?MapPage:p.y<listed-px(108)?NewsPage:p.y<listed-px(72)?OsintPage:p.y>=listed-px(36)?ReadingsPage:
                analysisShown() && p.x>=side/2?AnalysisPage:WatchPage;
     if(auto all=allButton();!news && PtInRect(&all,p))return AllButton;
     if(news)return p.x>=side-px(9) && limit?int(ScrollThumb):wireRow(p);
@@ -2108,8 +2108,9 @@ void MapWindow::key(UINT k){
         return;
     }
     if(k!=VK_UP && k!=VK_DOWN && k!=VK_HOME && k!=VK_END && k!=VK_TAB)return;
-    vector<int> stops{MapPage,ReadingsPage,NewsPage,OsintPage,WatchPage};
+    vector<int> stops{MapPage,NewsPage,OsintPage,WatchPage};
     if(analysisShown())stops.push_back(AnalysisPage);
+    stops.push_back(ReadingsPage);
     if(!news)stops.push_back(AllButton);
     for(auto r:rows)stops.push_back(r.overlay?r.overlay:r.id==Count?GroupButton+r.group:RowButton+r.id);
     int lastReading=int(stops.size())-1;

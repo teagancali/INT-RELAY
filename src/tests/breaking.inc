@@ -100,6 +100,16 @@ static int testBreaking(){
     CHECK(memory.news(first,now+2000+4*3600).size()==1); // Quiet for hours, so new again.
 
     CHECK(xListId(L"https://x.com/i/lists/1234567890123456789?s=20")==L"1234567890123456789");
+    {
+        auto brief=ai::readBrief(L"- A bridge was hit [2].\n- An invented thing.\n- Sirens heard [1, 2] [9]\nCHANGE: New strikes [1].\nWATCH: none");
+        ai::cite(brief,{L"first",L"Monitor the Situation"});
+        CHECK(brief.lines.size()==2 && brief.lines[0]==L"A bridge was hit.  Monitor the Situation");
+        CHECK(brief.lines[1]==L"Sirens heard.  @first, Monitor the Situation");
+        CHECK(brief.change==L"New strikes.  @first" && brief.watch.empty());
+        auto plain=ai::readBrief(L"- No numbers at all\nWATCH: Talks on Tuesday [40]");
+        ai::cite(plain,{L"first"});
+        CHECK(plain.lines.size()==1 && plain.lines[0]==L"No numbers at all." && plain.watch==L"Talks on Tuesday.");
+    }
     CHECK(xListId(L"1234567890")==L"1234567890" && xListId(L"https://x.com/somebody").empty() && xListId(L"12 monkeys").empty());
     const auto posts=readXList(R"(<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"timeline":{"entries":[
         {"content":{"tweet":{"id_str":"111","full_text":"Explosions over Amman https://t.co/abc123","created_at":"Sat Jan 02 01:24:00 +0000 2027","user":{"screen_name":"example_one"}}}},

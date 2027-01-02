@@ -96,7 +96,7 @@ bool Wire::breakingStep(const Config& c,bool visible){
         postsFailed=!stale && next.empty();
         // A refusal keeps what was already there.
         if(!next.empty()){fresh|=newer(next,posts);for(const auto& n:next)arrived(n.link);posts=std::move(next);postsAt=utc;note(L"OSINTWIRE",format(L"%d posts",int(posts.size())));}
-        postsDue=stale?0:utc+(postsFailed?600:35);changed=true;
+        postsDue=stale?0:utc+(postsFailed?300:60);changed=true;
     }
     // With the sound on the posts are read even with the page out of sight.
     const bool listening=visible || c.postSound;
@@ -198,7 +198,7 @@ void Wire::postsPane(const RECT& all,const Config& c){
         return;
     }
     if(list.empty()){
-        text(mono,postsFailed?L"NOT ANSWERING. TRYING AGAIN IN TEN MINUTES.":L"WAITING FOR THE FIRST POSTS…",x,r.top,w,px(26),faint);
+        text(mono,postsFailed?L"NOT ANSWERING. TRYING AGAIN IN FIVE MINUTES.":L"WAITING FOR THE FIRST POSTS…",x,r.top,w,px(26),faint);
         return;
     }
     depth[Posts]=std::max(0,int(list.size())-1);
