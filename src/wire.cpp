@@ -1601,9 +1601,11 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
             return int(size.cx)+px(18);
         };
         const wchar_t* label=x+wide(L"ALERTS & OSINT")<=inside.right-px(4)?L"ALERTS & OSINT":L"ALERTS";
-        if(x+wide(label)>inside.right-px(4)){inside.top+=tabHeight+px(4);x=inside.left+px(6);}
-        button(inside.right-wide(label)-px(4),inside.top,label,false,red,[this]{opened=-1;show(BreakingView);});
-        inside.top+=std::max(tabHeight,px(22))+px(4);
+        // With no room after the tabs it sits in the title bar, which every size has.
+        const bool beside=x+wide(label)<=inside.right-px(4);
+        button(beside?inside.right-wide(label)-px(4):r.left+px(11)+wide(L"LIVE WIRE"),beside?inside.top:r.top+px(1),
+               label,false,red,[this]{opened=-1;show(BreakingView);});
+        inside.top+=tabHeight+px(4);
         stories(Everything,inside,all,true,c);
     };
     auto subject=[&](Pane id,int topic,const RECT& r){
