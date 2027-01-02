@@ -88,7 +88,7 @@ bool Wire::breakingStep(const Config& c,bool visible){
         postsFailed=next.empty();
         // A refusal keeps what was already there.
         if(!next.empty()){for(const auto& n:next)arrived(n.link);posts=std::move(next);postsAt=utc;note(L"OSINT WIRE",format(L"%d posts",int(posts.size())));}
-        postsDue=utc+(postsFailed?600:120);changed=true;
+        postsDue=utc+(postsFailed?600:35);changed=true;
     }
     if(visible && !postsFor.empty() && !postsTask.valid() && utc>=postsDue){
         postsDue=utc+600;
@@ -99,7 +99,7 @@ bool Wire::breakingStep(const Config& c,bool visible){
         vector<WirePost> next;
         try{next=liveTask.get();}catch(...){}
         if(c.osint && !next.empty()){for(const auto& n:next)arrived(n.link);feed=std::move(next);liveAt=utc;}
-        if(c.osint){liveDue=utc+120;changed=true;}
+        if(c.osint){liveDue=utc+60;changed=true;}
     }
     if(visible && c.osint && !liveTask.valid() && utc>=liveDue){
         liveDue=utc+600;
