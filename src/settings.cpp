@@ -830,16 +830,16 @@ void Settings::build(){
         if(now.state==ai::State::NoOllama || now.state==ai::State::Checking || now.state==ai::State::Removing)EnableWindow(act,FALSE);
         const bool openable=(now.state==ai::State::NoOllama || now.failing) && ai::ollamaHere();
         button(AiOllama,openable?L"Open Ollama":now.state==ai::State::NoOllama?L"Get Ollama (free)…":L"Ollama website…",232,234,208,36);
-        divider(20,286);
-        button(AiUse,L"Use the AI model in INTMON",20,300,420,32);
-        auto news=button(AiNews,L"Short summaries on the Newswire",20,338,420,32);
+        divider(20,280);
+        button(AiUse,L"Use the AI model in INTMON",20,290,420,32);
+        auto news=button(AiNews,L"Short summaries on the Newswire",20,326,420,32);
         if(!cfg->aiEnabled)EnableWindow(news,FALSE);
-        divider(20,386);
+        divider(20,368);
         text(L"How to set it up\n"
              L"1. Get Ollama (free), install it and open it once. It then sits by the clock.\n"
              L"2. Press Install the model here. It is Qwen 3.5 (4B), about 4 GB.\n"
              L"3. Wait for Installed and ready, then turn on Use the AI model.\n"
-             L"If it stops working, press Open Ollama.",20,398,420,88);
+             L"If it stops working, press Open Ollama.",20,378,420,108);
         text(L"It uses about 5 GB of memory while answering and can be wrong, so its answers are marked AI. Removing it frees the disk space.",20,488,420,36);
         SetTimer(window,AiTick,1000,nullptr);
     }else if(tab==AboutPage){
