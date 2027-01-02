@@ -3,8 +3,8 @@
 namespace {
 bool quietNow(const Config& c){
     if(!c.alertQuiet)return false;
-    SYSTEMTIME t{};GetLocalTime(&t);
-    return t.wHour>=22 || t.wHour<7;
+    const auto t=blocks::localNow();
+    return t.tm_hour>=22 || t.tm_hour<7;
 }
 COLORREF levelColor(breaking::Level level){
     return level==breaking::Level::War?red:level==breaking::Level::Alert?RGB(255,124,92):amber;

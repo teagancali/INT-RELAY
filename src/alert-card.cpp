@@ -108,7 +108,7 @@ void AlertCard::render(int w,int h,unsigned long long ms){
 }
 void AlertCard::show(const Alarm& next,bool animate){
     alarm=next;moving=animate;
-    if(alarm.time.empty()){SYSTEMTIME t{};GetLocalTime(&t);alarm.time=format(L"%02d:%02d",t.wHour,t.wMinute);}
+    if(alarm.time.empty()){const auto t=blocks::localNow();alarm.time=format(L"%02d:%02d",t.tm_hour,t.tm_min);}
     static bool registered=false;
     if(!registered){
         WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpfnWndProc=procedure;

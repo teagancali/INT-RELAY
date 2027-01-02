@@ -4,6 +4,7 @@
 #include "hud.hpp"
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <cwctype>
 
 namespace hud::blocks {
@@ -22,6 +23,12 @@ inline const unsigned char* glyph(wchar_t ch){
     if(ch>=L'A' && ch<=L'Z')return letters[ch-L'A'];
     if(ch>=L'0' && ch<=L'9')return digits[ch-L'0'];
     return nullptr;
+}
+// The time on this computer's clock, on Windows and Mac alike.
+inline std::tm localNow(){
+    const std::time_t now=std::time(nullptr);
+    const auto* t=std::localtime(&now);
+    return t?*t:std::tm{};
 }
 inline void rect(HDC dc,int left,int top,int right,int bottom,COLORREF color){
     const RECT r{left,top,right,bottom};
