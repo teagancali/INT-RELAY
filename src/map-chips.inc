@@ -424,7 +424,7 @@ void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint
     naming=what;notice.clear();
     int left=view.right+px(24);
     SendMessageW(nameBox,WM_SETFONT,WPARAM(normal),FALSE);
-    SendMessageW(nameBox,EM_SETLIMITTEXT,what==NewQuestion||what==NewWatch||what==NewList||what==NewWords?199:40,0);
+    SendMessageW(nameBox,EM_SETLIMITTEXT,what==NewList?300:what==NewQuestion||what==NewWatch||what==NewWords?199:40,0);
     SetWindowTextW(nameBox,value.c_str());
     SendMessageW(nameBox,EM_SETCUEBANNER,TRUE,LPARAM(hint));
     SetWindowPos(nameBox,HWND_TOP,left,px(9),std::max(px(60),std::min(px(250),titleRight()-px(32)-left)),top-px(17),SWP_SHOWWINDOW);
@@ -435,8 +435,8 @@ void MapWindow::beginNaming(Naming what,const wstring& value,const wchar_t* hint
 void MapWindow::endNaming(bool accept){
     if(naming==NotNaming)return;
     const auto what=std::exchange(naming,NotNaming);
-    wchar_t text[200]{};
-    GetWindowTextW(nameBox,text,what==NewQuestion||what==NewWatch||what==NewList||what==NewWords?200:64);
+    wchar_t text[301]{};
+    GetWindowTextW(nameBox,text,what==NewList?301:what==NewQuestion||what==NewWatch||what==NewWords?200:64);
     ShowWindow(nameBox,SW_HIDE);
     if(GetFocus()==nameBox)SetFocus(window);
     RECT bar{0,0,width,top};InvalidateRect(window,&bar,FALSE);
@@ -467,9 +467,17 @@ void MapWindow::endNaming(bool accept){
     }
     if(!accept || name.empty())return;
     if(what==NewList){
-        const auto id=xListId(name);
-        if(id.empty())notice=L"That is not a link to a list";
-        else edit([id](Config& c){c.xList=id;},true);
+        wstring why;
+        const auto address=sourceAddress(name,&why);
+        if(address.empty())notice=why;
+        else{
+            Config trial=prefs?*prefs:Config{};
+            if(!addSource(trial,address))notice=L"Eight sources of your own is the most. Remove one in Settings";
+            else{
+                edit([address](Config& c){addSource(c,address);},true);
+                notice=L"Added "+sourceName(address)+L". Manage it in Settings, Sources";
+            }
+        }
         if(news)drawWire();
         return;
     }

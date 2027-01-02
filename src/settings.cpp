@@ -17,13 +17,13 @@ namespace hud {
 namespace {
 constexpr COLORREF bg=RGB(22,23,27),panel=RGB(39,41,47),fg=RGB(237,238,241),muted=RGB(176,182,191);
 enum Control {
-    GeneralTab=100, Readings, WidgetTab, SaverTab, AiTab, AboutTab, Done, ColorPick, Bright, Level, Corner, Monitor, Scale, Margin,
+    GeneralTab=100, Readings, WidgetTab, SaverTab, AiTab, SourcesTab, AboutTab, Done, ColorPick, Bright, Level, Corner, Monitor, Scale, Margin,
     Shuffle, Animate, Meter, Graph, UnitC, UnitF, City, Search, Matches, Selected, Status, DefaultColor,
     Warning, SwitchInterval, TrackLaunches, SpaceXOnly, HideEmpty, Radius, LanguagePick, Startup, NowPlaying,
     GridWidth, GridHeight, WidthValue, HeightValue, HideStarlink, HideNorad, PublicIp, AirMap,
     GovernmentOnly, SatelliteMap, MarineMap, HideStationary, MarineCredit, ReadingList, ModePick,
     Priority, Sounds, ToggleReadings, UseUtc, ShuffleNow, SkinPick, FullMap, MapHighlights, WidgetMode, AlertsOnly,
-    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Clocks, Update=95, AutoUpdate, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord, Clock24, MuteAll
+    TabRule, TestSaver, LocationHeading, NewsFeeds, Credits, OriginalProject, StylePick, LayoutPick, EditLayout, Update=95, AutoUpdate, Clocks, CategoryFirst=170, HeadingFirst=190, ModesFirst=230, BandsFirst=234, MetricStart=400, InspectStart=600, AiUse=360, AiNews, AiAction, AiOllama, AiText, BrandWord, Clock24, MuteAll, HouseSource=900, SituationSource, SourceBox, SourceAdd, SourceSwitch=910, SourceDrop=930, Suggested=960
 };
 static_assert(Clocks<CategoryFirst && AiText<MetricStart);
 // How the screen saver looks: the Dashboard, the map or the older wall.
@@ -638,7 +638,7 @@ void Settings::build(){
         }
         choose(mon,selected);
     };
-    const wchar_t* sections[]={L"General",L"Readings",L"Widget",L"Screen Saver",L"AI",L"About"};
+    const wchar_t* sections[]={L"General",L"Readings",L"Widget",L"Screen Saver",L"AI",L"Sources",L"About"};
     static_assert(std::size(sections)==PageCount && AboutTab-GeneralTab+1==PageCount);
     for(int i=0;i<PageCount;++i){
         int span=(layoutWidth-16)/PageCount;
@@ -842,6 +842,33 @@ void Settings::build(){
              L"If it stops working, press Open Ollama.",20,378,420,108);
         text(L"It uses about 5 GB of memory while answering and can be wrong, so its answers are marked AI. Removing it frees the disk space.",20,488,420,36);
         SetTimer(window,AiTick,1000,nullptr);
+    }else if(tab==SourcesPage){
+        auto title=child(L"STATIC",-1,L"OSINTwire sources",20,60,420,22,SS_NOPREFIX);
+        SendMessageW(title,WM_SETFONT,WPARAM(heading),0);
+        text(L"What the OSINTwire reads. Posts are unverified.",20,82,420,22);
+        button(HouseSource,L"Built-in X list",20,108,420,32);
+        divider(20,148);
+        text(L"Open source reporting",20,156,420,22);
+        int cell=0;
+        auto choice=[&](int id,const wstring& name){
+            button(id,name,20+(cell%2)*213,178+(cell/2)*28,207,26);++cell;
+        };
+        for(int i=0;i<int(std::size(suggestedSources));++i)choice(Suggested+i,suggestedSources[i].name);
+        choice(SituationSource,L"Monitor the Situation");
+        divider(20,320);
+        text(L"Added by you",20,326,420,22);
+        int mine=0;
+        for(size_t i=0;i<cfg->sources.size() && mine<int(maxSources);++i){
+            const auto& source=cfg->sources[i];
+            if(suggestedSource(source.address))continue;
+            const int x=20+(mine%2)*213,y=350+(mine/2)*32;++mine;
+            button(SourceSwitch+int(i),sourceName(source.address),x,y,171,28);
+            button(SourceDrop+int(i),L"\u00d7",x+175,y,32,28);
+        }
+        if(!mine)text(L"Nothing yet.",20,350,420,22);
+        child(L"EDIT",SourceBox,L"",20,482,330,24,ES_AUTOHSCROLL|WS_BORDER|WS_TABSTOP);
+        button(SourceAdd,L"Add",358,478,82,32);
+        text(sourceNote.empty()?L"Paste an X list link or an RSS feed address.":sourceNote,20,510,420,20);
     }else if(tab==AboutPage){
         auto icon=child(L"STATIC",-1,L"",20,62,48,48,SS_ICON|SS_REALSIZECONTROL);
         SendMessageW(icon,STM_SETICON,WPARAM(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(100),IMAGE_ICON,px(48),px(48),LR_SHARED)),0);
@@ -896,6 +923,11 @@ bool Settings::checked(int id)const{
     if(tab==ReadingsPage && !optionAvailable(*cfg,id))return false;
     if(id>=ModesFirst && id<BandsFirst)return cfg->radioModes&(1u<<(id-ModesFirst));
     if(id>=BandsFirst && id<BandsFirst+3)return cfg->radioBands&(1u<<(id-BandsFirst));
+    if(id>=SourceSwitch && id<SourceDrop){const size_t at=size_t(id-SourceSwitch);return at<cfg->sources.size() && cfg->sources[at].on;}
+    if(id>=Suggested && id<Suggested+int(std::size(suggestedSources))){
+        const auto& s=suggestedSources[id-Suggested];
+        return std::any_of(cfg->sources.begin(),cfg->sources.end(),[&](const PostSource& p){return p.address==s.address && p.on;});
+    }
     switch(id){
     case AlertsOnly:return cfg->alertsOnly;
     case UseUtc:return cfg->useUtc;
@@ -908,6 +940,8 @@ bool Settings::checked(int id)const{
     case Shuffle:return display().shuffle;
     case Animate:return display().animate;
     case MuteAll:return cfg->mute;
+    case HouseSource:return cfg->houseOn;
+    case SituationSource:return cfg->situation;
     case FullMap:return display().fullMap;
     case AutoUpdate:return cfg->checkUpdates;
     case AiUse:return cfg->aiEnabled;
@@ -1001,6 +1035,30 @@ void Settings::action(int id,int code){
     }
     if(id==EditLayout && code==BN_CLICKED){
         PostMessageW(owner,editSaverMsg,0,0);
+        return;
+    }
+    if(code==BN_CLICKED && tab==SourcesPage && id>=HouseSource && id<Suggested+int(std::size(suggestedSources))){
+        const size_t at=size_t(id>=SourceDrop?id-SourceDrop:id-SourceSwitch);
+        sourceNote.clear();
+        if(id==HouseSource)cfg->houseOn=!cfg->houseOn;
+        else if(id==SituationSource)cfg->situation=!cfg->situation;
+        else if(id>=Suggested){
+            const auto& s=suggestedSources[id-Suggested];
+            const auto at=std::find_if(cfg->sources.begin(),cfg->sources.end(),[&](const PostSource& p){return p.address==s.address;});
+            if(at!=cfg->sources.end() && at->on)cfg->sources.erase(at);else addSource(*cfg,s.address);
+        }
+        else if(id==SourceAdd){
+            wchar_t typed[320]{};GetWindowTextW(GetDlgItem(window,SourceBox),typed,320);
+            wstring why;
+            const auto address=sourceAddress(typed,&why);
+            if(address.empty())sourceNote=why;
+            else if(!addSource(*cfg,address))sourceNote=L"Eight sources is the most. Remove one first.";
+            else sourceNote=L"Added "+sourceName(address)+L".";
+        }else if(id>=SourceDrop){if(at<cfg->sources.size())cfg->sources.erase(cfg->sources.begin()+at);}
+        else if(id>=SourceSwitch){if(at<cfg->sources.size())cfg->sources[at].on=!cfg->sources[at].on;}
+        else return;
+        SendMessageW(owner,changedMsg,0,0);
+        build();SetFocus(GetDlgItem(window,SourcesTab));
         return;
     }
     if(id==NewsFeeds && code==BN_CLICKED){
@@ -1214,11 +1272,11 @@ void Settings::paintItem(const DRAWITEMSTRUCT& item){
     bool tabButton=id>=GeneralTab&&id<=AboutTab,active=tabButton&&id==GeneralTab+tab;
     if(category)active=id==CategoryFirst+activeCategory;
     if(id==UnitC||id==UnitF)active=checked(id);
-    bool toggle=id==AiUse||id==AiNews||(id>=HideStarlink&&id<=HideStationary)||id==NowPlaying||id==Startup||id==UseUtc||id==Clock24||id==AlertsOnly||id==FullMap||id==Clocks||id==AutoUpdate||id==WidgetMode||(id>=Shuffle&&id<=Graph)||(id>=TrackLaunches&&id<=HideEmpty)||(id>=MetricStart&&id<InspectStart)||id==Priority||id==Sounds||(id>=ModesFirst&&id<BandsFirst+3);
+    bool toggle=id==HouseSource||id==SituationSource||(id>=SourceSwitch&&id<SourceDrop)||(id>=Suggested&&id<Suggested+64)||id==AiUse||id==AiNews||(id>=HideStarlink&&id<=HideStationary)||id==NowPlaying||id==Startup||id==UseUtc||id==Clock24||id==AlertsOnly||id==FullMap||id==Clocks||id==AutoUpdate||id==WidgetMode||(id>=Shuffle&&id<=Graph)||(id>=TrackLaunches&&id<=HideEmpty)||(id>=MetricStart&&id<InspectStart)||id==Priority||id==Sounds||(id>=ModesFirst&&id<BandsFirst+3);
     bool readingRow=id>=InspectStart && id<InspectStart+ReadingEnd;
     auto metric=readingRow?Metric(id-InspectStart):Count;
     bool locked=readingRow && cfg->locks[metric];
-    bool solid=id==AiAction||id==AiOllama||id==TestSaver||id==EditLayout||id==Update||id==Credits||id==OriginalProject||id==NewsFeeds||id==Done||id==Search||id==ToggleReadings||id==ColorPick||
+    bool solid=id==AiAction||id==AiOllama||id==TestSaver||id==EditLayout||id==Update||id==Credits||id==OriginalProject||id==NewsFeeds||id==SourceAdd||(id>=SourceDrop&&id<SourceDrop+64)||id==Done||id==Search||id==ToggleReadings||id==ColorPick||
                id==DefaultColor||id==ShuffleNow||id==UnitC||id==UnitF;
     constexpr COLORREF accent=fg;
     fill(dc,r,bg);

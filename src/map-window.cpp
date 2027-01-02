@@ -653,7 +653,7 @@ int MapWindow::hit(POINT p) const {
         return -1;
     }
     if(p.y>=listed-px(180) && p.y<listed)
-        return p.y<listed-px(144)?MapPage:p.y<listed-px(108)?NewsPage:p.y<listed-px(72)?OsintPage:p.y>=listed-px(36)?ReadingsPage:
+        return p.y<listed-px(144)?MapPage:p.y<listed-px(108)?OsintPage:p.y<listed-px(72)?NewsPage:p.y>=listed-px(36)?ReadingsPage:
                analysisShown() && p.x>=side/2?AnalysisPage:WatchPage;
     if(auto all=allButton();!news && PtInRect(&all,p))return AllButton;
     if(news)return p.x>=side-px(9) && limit?int(ScrollThumb):wireRow(p);
@@ -2108,7 +2108,7 @@ void MapWindow::key(UINT k){
         return;
     }
     if(k!=VK_UP && k!=VK_DOWN && k!=VK_HOME && k!=VK_END && k!=VK_TAB)return;
-    vector<int> stops{MapPage,NewsPage,OsintPage,WatchPage};
+    vector<int> stops{MapPage,OsintPage,NewsPage,WatchPage};
     if(analysisShown())stops.push_back(AnalysisPage);
     stops.push_back(ReadingsPage);
     if(!news)stops.push_back(AllButton);
@@ -2581,7 +2581,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(asked==Wire::AddSearchPlace)beginNaming(NewTrend,{},L"Country or US state, then press Enter");
             if(asked==Wire::AskQuestion)beginNaming(NewQuestion,{},L"Ask about the dashboard, then Enter");
             if(asked==Wire::AskWatch)beginNaming(NewWatch,{},L"e.g. tankers near Taiwan, then Enter");
-            if(asked==Wire::AskList)beginNaming(NewList,{},L"Paste the list link, then Enter");
+            if(asked==Wire::AskList)beginNaming(NewList,{},L"X list or RSS link, then Enter");
             if(asked==Wire::AskSettings)PostMessageW(host,mapEvent,MapAiSettings,0);
             if(asked==Wire::AskWords)beginNaming(NewWords,prefs->alertWords,L"Words, comma separated, then Enter");
             if(!address.empty())openReport(window,address);

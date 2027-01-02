@@ -73,8 +73,11 @@ Tick published(const wstring& date){
     // RFC 822. Respect explicit offsets including Japan Standard Time.
     auto d=date.find(L',');
     if(d==wstring::npos)return 0;
-    int day,year,h,m,s;wchar_t month[4]{},zone[8]{};
-    if(swscanf(date.c_str()+d+1,L"%d %3ls %d %d:%d:%d %7ls",&day,month,&year,&h,&m,&s,zone)!=7)return 0;
+    int day,year,h=0,m=0,s=0;wchar_t month[4]{},zone[8]{};
+    // Some official feeds give the day alone. It counts from that day's start.
+    const int got=swscanf(date.c_str()+d+1,L"%d %3ls %d %d:%d:%d %7ls",&day,month,&year,&h,&m,&s,zone);
+    if(got==3)wcscpy_s(zone,L"GMT");
+    else if(got!=7)return 0;
     wstring suffix=L"Z";
     for(auto [name,offset]:{std::pair{L"EST",L"-0500"},{L"EDT",L"-0400"},{L"CST",L"-0600"},{L"CDT",L"-0500"},
                             {L"MST",L"-0700"},{L"MDT",L"-0600"},{L"PST",L"-0800"},{L"PDT",L"-0700"}})

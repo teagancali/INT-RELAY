@@ -12,10 +12,13 @@ COLORREF levelColor(breaking::Level level){
 const wchar_t* levelWord(breaking::Level level){
     return level==breaking::Level::War?L"WAR ALERT":level==breaking::Level::Alert?L"ALERT":L"WATCH";
 }
-// The public X list read into the OSINTwire for everyone who has not put in
-// their own. The number leads to whoever keeps the list.
-constexpr const wchar_t* houseList=L"2009217441419939863";
-wstring listFor(const Config& c){return !c.osint?wstring():c.xList.empty()?wstring(houseList):c.xList;}
+vector<wstring> sourcesOn(const Config& c){
+    vector<wstring> out;
+    if(!c.osint)return out;
+    if(c.houseOn && *houseList)out.push_back(houseList);
+    for(const auto& source:c.sources)if(source.on)out.push_back(source.address);
+    return out;
+}
 COLORREF dimmed(COLORREF c,int percent){return RGB(GetRValue(c)*percent/100,GetGValue(c)*percent/100,GetBValue(c)*percent/100);}
 
 }
@@ -83,26 +86,94 @@ void Wire::columns(const RECT& r,const vector<int>& values,COLORREF color){
 bool Wire::breakingStep(const Config& c,bool visible){
     const auto utc=utcSeconds();
     bool changed=false;
-    const auto list=listFor(c);
-    if(postsFor!=list){postsFor=list;posts.clear();postsAt=postsDue=0;postsFailed=false;osintLines.clear();osintHeld.clear();osintPaused=false;changed=true;}
+    const auto wanted=sourcesOn(c);
+    wstring key;
+    for(const auto& a:wanted)key+=a+L"\n";
     // Something newer than everything already there; the first load is not news.
     const auto newer=[](const vector<WirePost>& next,const vector<WirePost>& had){return !had.empty() && next.front().utc>had.front().utc;};
+    const auto isWanted=[&](const wstring& a){return std::find(wanted.begin(),wanted.end(),a)!=wanted.end();};
+    const auto gather=[&]{
+        posts.clear();
+        for(const auto& a:wanted)if(const auto at=kept.find(a);at!=kept.end())posts.insert(posts.end(),at->second.posts.begin(),at->second.posts.end());
+        std::stable_sort(posts.begin(),posts.end(),[](const WirePost& a,const WirePost& b){return a.utc>b.utc;});
+        if(posts.size()>200)posts.resize(200);
+        postsFailed=posts.empty() && !wanted.empty() && std::all_of(wanted.begin(),wanted.end(),[&](const auto& a){return silent.count(a)>0;});
+        postsLate=std::any_of(wanted.begin(),wanted.end(),[&](const auto& a){return silent.count(a)>0;});
+        postsAt=0;
+        for(const auto& a:wanted)if(const auto at=kept.find(a);at!=kept.end())postsAt=std::max(postsAt,at->second.read);
+    };
+    if(postsFile.empty()){
+        // What was there last time shows at once, and counts as read then.
+        postsFile=settingsPath(true);
+        postsFile=postsFile.substr(0,postsFile.find_last_of(L"\\/")+1)+L"osintwire.json";
+        kept=loadPosts(postsFile);
+        for(const auto& [address,source]:kept){
+            if(source.read<=utc && source.read+60>utc){
+                sourceDue[address]=source.read+(address.rfind(L"https://",0)!=0?xSpacing:120);
+            }
+            for(const auto& p:source.posts)arrived(p.link);
+        }
+        // Closing and opening again must not spend X's limit any faster.
+        if(FILE* f=_wfopen((postsFile+L".read").c_str(),L"rb")){
+            char text[32]{};
+            const auto got=fread(text,1,sizeof(text)-1,f);fclose(f);
+            const Tick last=got?Tick(std::strtoll(text,nullptr,10)):0;
+            if(last>0 && last<=utc)xDue=last+xSpacing;
+        }
+        postsFor=L"?";
+    }
+    if(postsFor!=key){
+        postsFor=key;
+        // A source that was removed takes its posts with it. One switched off keeps them.
+        for(auto it=kept.begin();it!=kept.end();){
+            const bool known=it->first==houseList || std::any_of(c.sources.begin(),c.sources.end(),[&](const auto& s){return s.address==it->first;});
+            it=known?std::next(it):kept.erase(it);
+        }
+        gather();
+        osintLines.clear();osintHeld.clear();osintPaused=false;changed=true;
+    }
     bool fresh=false;
     if(ready(postsTask)){
-        vector<WirePost> next;
-        try{next=postsTask.get();}catch(...){}
-        const bool stale=postsTaskFor!=postsFor;
-        if(stale)next.clear();
-        postsFailed=!stale && next.empty();
-        // A refusal keeps what was already there.
-        if(!next.empty()){fresh|=newer(next,posts);for(const auto& n:next)arrived(n.link);posts=std::move(next);postsAt=utc;note(L"OSINTWIRE",format(L"%d posts",int(posts.size())));}
-        postsDue=stale?0:utc+(postsFailed?300:60);changed=true;
+        SourceReply reply;
+        try{reply=postsTask.get();}catch(...){}
+        auto& next=reply.posts;
+        const auto& from=postsTaskFor;
+        const bool x=from.rfind(L"https://",0)!=0,failed=!reply.answered;
+        if(isWanted(from)){
+            // A refusal keeps what was already there.
+            if(!failed){
+                // The first reading after opening is not news.
+                if(!heard.insert(from).second && !next.empty())fresh|=newer(next,kept[from].posts);
+                for(const auto& n:next)arrived(n.link);
+                kept[from]={utc,std::move(next)};silent.erase(from);misses[from]=0;
+                savePosts(postsFile,kept);
+                sourceDue[from]=utc+(x?(from==houseList?xSpacing:120):120);
+            }else{
+                // One lost reading is retried at once, then less and less often.
+                const int n=std::min(++misses[from],4);
+                if(n>1)silent.insert(from);
+                sourceDue[from]=utc+std::min((x?unsigned(xSpacing):60u)<<(n-1),x?300u:600u);
+            }
+            gather();
+            if(!failed)note(L"OSINTWIRE",format(L"%d posts",int(posts.size())));
+            changed=true;
+        }
     }
     // With the sound on the posts are read even with the page out of sight.
     const bool listening=visible || c.postSound;
-    if(listening && !postsFor.empty() && !postsTask.valid() && utc>=postsDue){
-        postsDue=utc+600;
-        try{postsTaskFor=postsFor;postsTask=std::async(std::launch::async,fetchXList,postsFor);}catch(...){}
+    if(listening && !postsTask.valid()){
+        const auto next=pickSource(wanted,sourceDue,xDue,xExtra,utc);
+        if(!next.empty()){
+            if(next.rfind(L"https://",0)!=0){
+                xDue=utc+xSpacing;xExtra=next!=houseList;
+                if(FILE* f=_wfopen((postsFile+L".read").c_str(),L"wb")){
+                    const auto text=std::to_string(utc);
+                    fwrite(text.data(),1,text.size(),f);fclose(f);
+                }
+            }
+            sourceDue[next]=utc+600;
+            try{postsTaskFor=next;postsTask=std::async(std::launch::async,fetchSource,next);}catch(...){}
+        }
     }
     if(!(c.osint && c.situation) && (!feed.empty() || liveDue)){feed.clear();liveAt=liveDue=0;changed=true;}
     if(ready(liveTask)){
@@ -185,7 +256,7 @@ void Wire::postsPane(const RECT& all,const Config& c){
     for(const auto& p:feed)list.push_back(&p);
     std::stable_sort(list.begin(),list.end(),[](const WirePost* a,const WirePost* b){return a->utc>b->utc;});
     const Tick at=std::max(postsAt,liveAt);
-    auto r=frame(Posts,all,L"OSINTWIRE",!wanted?wstring():postsFailed?wstring(L"PART OF IT IS NOT ANSWERING"):
+    auto r=frame(Posts,all,L"OSINTWIRE",!wanted?wstring():postsFailed || postsLate?wstring(L"PART OF IT IS NOT ANSWERING"):
                  list.empty()?wstring(L"READING…"):L"UNVERIFIED  ·  "+upperCase(ago(at,utc))+L" AGO",amber);
     const int x=r.left+px(9),w=r.right-r.left-px(18);
     if(wanted && r.bottom-r.top>px(80)){
@@ -198,7 +269,7 @@ void Wire::postsPane(const RECT& all,const Config& c){
         return;
     }
     if(list.empty()){
-        text(mono,postsFailed?L"NOT ANSWERING. TRYING AGAIN IN FIVE MINUTES.":L"WAITING FOR THE FIRST POSTS…",x,r.top,w,px(26),faint);
+        text(mono,postsFailed?L"NOT ANSWERING. TRYING AGAIN SOON.":L"WAITING FOR THE FIRST POSTS…",x,r.top,w,px(26),faint);
         return;
     }
     depth[Posts]=std::max(0,int(list.size())-1);
@@ -213,7 +284,7 @@ void Wire::postsPane(const RECT& all,const Config& c){
         fill({r.left+px(2),y+px(5),r.left+px(6),y+px(9)},young?amber:faint);
         text(mono,clockText(t.wHour,t.wMinute),x,y,px(58),px(16),young?green:quiet);
         // An X name has no spaces; the reports feed is named in full.
-        text(small,(p.account.find(L' ')==wstring::npos?L"@"+p.account:p.account)+(p.media.empty()?L"":p.video?L"  ▶ VIDEO":L"  ▣ PHOTO"),x+px(62),y,w-px(62),px(16),ice);
+        text(small,(p.account.find_first_of(L" .")==wstring::npos?L"@"+p.account:p.account)+(p.media.empty()?L"":p.video?L"  ▶ VIDEO":L"  ▣ PHOTO"),x+px(62),y,w-px(62),px(16),ice);
         const float read=animate?deciphered(p.link):1.f;
         const int end=paragraph(prose,read<1?blocks::scrambled(p.text,size_t(p.text.size()*read),GetTickCount64()/45):p.text,
                                 x,y+px(17),w,std::min<int>(r.bottom,y+px(17)+px(52)),read<1?green:normal);
@@ -361,8 +432,7 @@ void Wire::breakingView(const RECT& all,const Config& c){
         int bx=button(sx,sy,c.alertWords.empty()?wstring(L"+ MY WORDS"):wstring(L"CHANGE MY WORDS"),false,amber,[this]{ask=AskWords;})+px(8);
         // A list of one's own takes the place of the built-in one; Remove goes back.
         {
-            bx=button(bx,sy,c.xList.empty()?L"+ MY LIST":L"CHANGE LIST",false,amber,[this]{ask=AskList;})+px(8);
-            if(!c.xList.empty() && bx+px(70)<sr)button(bx,sy,L"REMOVE",false,quiet,[this]{change=[](Config& k){k.xList.clear();};});
+            bx=button(bx,sy,L"+ ADD SOURCE",false,amber,[this]{ask=AskList;})+px(8);
         }
         sy+=px(26);
     }

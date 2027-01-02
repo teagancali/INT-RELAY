@@ -2803,7 +2803,7 @@ static int testHiddenSettings(){
         dialog.newVersion=L"v9.9.9";dialog.build();
         CHECK(button(L"Update to v9.9.9") && !button(L"Check for updates"));
         dialog.newVersion.clear();dialog.build();
-        CHECK(Settings::PageCount==6 && button(L"AI") && button(L"About") && button(L"Screen Saver") && button(L"General") && button(L"Readings") && button(L"Widget"));
+        CHECK(Settings::PageCount==7 && button(L"AI") && button(L"Sources") && button(L"About") && button(L"Screen Saver") && button(L"General") && button(L"Readings") && button(L"Widget"));
         CHECK(!button(L"Location") && !button(L"Launches") && !button(L"Aircraft") && !button(L"Marine") && !button(L"Satellites"));
         CHECK(button(L"Search") && FindWindowExW(dialog.window,nullptr,L"EDIT",nullptr));
         auto utc=FindWindowExW(dialog.window,nullptr,L"BUTTON",L"Use UTC (Zulu)");

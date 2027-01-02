@@ -101,6 +101,26 @@ static int testBreaking(){
 
     CHECK(xListId(L"https://x.com/i/lists/1234567890123456789?s=20")==L"1234567890123456789");
     {
+        ai::Brief talk;
+        talk.lines={L"No verified event was reported in these posts [1]",L"Posts contain only opinions and jokes [2]"};
+        talk.change=L"Only opinions in the posts [1]";
+        ai::cite(talk,{L"first",L"second"});
+        CHECK(talk.lines.size()==1 && talk.lines[0].find(L'@')==wstring::npos && talk.change.empty());
+    }
+    {
+        // A day-old headline is past the last slot of the day: it once wrote over the memory next to it.
+        const unsigned long long now=2000000000ULL;
+        vector<breaking::Headline> old;
+        for(int n=0;n<40;++n)old.push_back({L"Outlet "+std::to_wstring(n),L"Missile strikes hit Tehran, Iran",L"https://example.com/"+std::to_wstring(n),now-24*3600-n*80,0});
+        CHECK(breaking::find(old,now,{~0u,{}}).empty());
+    }
+    {
+        ai::Brief tail;
+        tail.lines={L"Explosions heard [1]"};tail.watch=L"More strikes expected; none. [1]";
+        ai::cite(tail,{L"first"});
+        CHECK(tail.watch==L"More strikes expected.  @first");
+    }
+    {
         auto brief=ai::readBrief(L"- A bridge was hit [2].\n- An invented thing.\n- Sirens heard [1, 2] [9]\nCHANGE: New strikes [1].\nWATCH: none");
         ai::cite(brief,{L"first",L"Monitor the Situation"});
         CHECK(brief.lines.size()==2 && brief.lines[0]==L"A bridge was hit.  Monitor the Situation");
@@ -109,6 +129,56 @@ static int testBreaking(){
         auto plain=ai::readBrief(L"- No numbers at all\nWATCH: Talks on Tuesday [40]");
         ai::cite(plain,{L"first"});
         CHECK(plain.lines.size()==1 && plain.lines[0]==L"No numbers at all." && plain.watch==L"Talks on Tuesday.");
+    }
+    {
+        auto untidy=ai::readBrief(L"- Missiles were intercepted; [1]\nWATCH: Embassy threatened; number [1].");
+        ai::cite(untidy,{L"first"});
+        CHECK(untidy.lines[0]==L"Missiles were intercepted.  @first" && untidy.watch==L"Embassy threatened.  @first");
+    }
+    {
+        auto muddle=ai::readBrief(L"WATCH: Retaliation expected [1]; none stated as threatened ; WATCH: New offensive requested [1].");
+        ai::cite(muddle,{L"first"});
+        CHECK(muddle.watch==L"New offensive requested.  @first");
+    }
+    {
+        wstring why;
+        CHECK(sourceAddress(L" https://x.com/i/lists/1234567890123456789?s=20 ")==L"1234567890123456789");
+        CHECK(sourceAddress(L"example.com/feed")==L"https://example.com/feed" && sourceAddress(L"http://example.com/rss")==L"https://example.com/rss");
+        CHECK(sourceAddress(L"@somebody",&why).empty() && !why.empty() && sourceAddress(L"https://x.com/somebody").empty() && sourceAddress(L"two words").empty());
+        CHECK(sourceName(L"https://www.example.com/feed")==L"example.com" && sourceName(suggestedSources[0].address)==suggestedSources[0].name);
+        Config c;
+        for(int i=0;i<int(maxSources);++i)CHECK(addSource(c,format(L"https://example.com/%d",i)));
+        CHECK(!addSource(c,L"https://example.com/more") && addSource(c,suggestedSources[0].address) && c.sources.back().on);c.sources.pop_back();
+        CHECK( addSource(c,L"https://example.com/0") && c.sources.size()==maxSources);
+    }
+    {
+        const wstring file=L"osintwire-test.json";
+        SavedPosts saved;
+        saved[L"123"]={1000,{{utcSeconds(),L"a",L"kept \u201cquoted\u201d",L"https://x.com/a/status/1",L"",false},{1,L"b",L"too old",L"",L"",false}}};
+        savePosts(file,saved);
+        const auto back=loadPosts(file);
+        CHECK(back.size()==1 && back.at(L"123").read==1000 && back.at(L"123").posts.size()==1 && back.at(L"123").posts[0].text==L"kept \u201cquoted\u201d");
+        DeleteFileW(file.c_str());
+        CHECK(loadPosts(file).empty());
+    }
+    {
+        // Fifteen minutes with two added lists: X answers no more than 30 reads.
+        const vector<wstring> wanted{houseList,L"111",L"222",L"https://example.com/feed"};
+        std::map<wstring,Tick> due,count;Tick xDue=0,lastRead=0,gap=1000;bool extra=false;
+        int reads=0;
+        for(Tick t=1000;t<1900;++t){
+            const auto next=pickSource(wanted,due,xDue,extra,t);
+            if(next.empty())continue;
+            ++count[next];
+            if(next.rfind(L"https://",0)!=0){
+                ++reads;xDue=t+xSpacing;extra=next!=houseList;
+                if(lastRead)gap=std::min(gap,t-lastRead);
+                lastRead=t;
+            }
+            due[next]=t+(next==houseList?xSpacing:120);
+        }
+        CHECK(reads<=26 && reads>=25 && gap>=xSpacing);
+        CHECK(count[houseList]>=11 && count[L"111"]>=5 && count[L"222"]>=5 && count[L"https://example.com/feed"]>=7);
     }
     CHECK(xListId(L"1234567890")==L"1234567890" && xListId(L"https://x.com/somebody").empty() && xListId(L"12 monkeys").empty());
     const auto posts=readXList(R"(<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"timeline":{"entries":[
@@ -130,6 +200,6 @@ static int testBreaking(){
     ]}}}}</script>)");
     CHECK(shown.size()==2 && shown[0].text==L"Smoke & fire" && shown[0].video && !shown[0].media.empty() && shown[1].media.empty());
     // The settings come back as they were saved, and old files get the alerts.
-    CHECK(!Config{}.mute && Config{}.alertKinds==defaultKinds && Config{}.osint && !Config{}.situation && !Config{}.postSound && Config{}.xList.empty());
+    CHECK(!Config{}.mute && Config{}.alertKinds==defaultKinds && Config{}.osint && !Config{}.situation && !Config{}.postSound && Config{}.houseOn && Config{}.sources.empty());
     return 0;
 }

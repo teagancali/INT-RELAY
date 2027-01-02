@@ -18,15 +18,15 @@ and OSINTwire early reports, for Mac and Windows. **Free, open source, no accoun
 
 </div>
 
-![INTMON dashboard with news, Deep Space Network, space stations, satellites, air traffic, day and night and flight restrictions](docs/images/mac-dashboard.png)
+![INTMON dashboard in motion: news, Deep Space Network, space stations, satellites, air traffic, day and night and flight restrictions](docs/images/dashboard.gif)
 
 ## New in 1.0
 
 **OSINTwire** is a page of early, unverified reports as they are posted: photos and video, how fast posts are coming, related Polymarket odds, Risk watch and an optional AI analysis by a model on your own computer.
 
-<a href="docs/images/osintwire.png"><img src="docs/images/osintwire.png" alt="OSINTwire page with live posts, posting pace, prediction odds and risk watch"></a>
+<a href="docs/images/osintwire.gif"><img src="docs/images/osintwire.gif" alt="OSINTwire page in motion with live posts, posting pace, prediction odds and risk watch"></a>
 
-<sub>Shown with the optional Monitor the Situation reports switched on. OSINTwire reads a built-in X list, or your own; everything on it is unverified.</sub>
+<sub>OSINTwire reads a built-in X list out of the box. Add your own X lists and RSS feeds, and turn sources on or off, in Settings. Everything on it is unverified, and the AI summary can be wrong.</sub>
 
 **Breaking-event alerts** for war, major national events and emergencies near you. The pop-up appears whichever page you are on, with Open, Snooze and Dismiss, and you can mute it or set quiet hours.
 

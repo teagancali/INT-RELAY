@@ -209,7 +209,7 @@ vector<Incident> find(const vector<Headline>& all,unsigned long long utc,const O
             c.now.insert(who);
             for(int k=0;k<KindCount;++k)if(kinds&(1u<<k))c.kind[k].insert(who);
             if((kinds&((1u<<Strike)|(1u<<Launch))) && powers(folded(h.title))>=2)c.between.insert(who);
-        }else if(age>=2*recent)c.blocks[age/recent].insert(who); // The hours between may be this same event.
+        }else if(age>=2*recent && age/recent<std::size(c.blocks))c.blocks[age/recent].insert(who); // The hours between may be this same event.
         if(age<6*hour)c.reports.push_back(h);
     }
     vector<Incident> out;

@@ -90,7 +90,145 @@ vector<WirePost> readXList(const std::string& html){
 }
 vector<WirePost> fetchXList(wstring id){
     if(xListId(id)!=id || id.empty())return {};
-    return readXList(downloadFeed(L"syndication.twitter.com",L"/srv/timeline-list/list-id/"+id));
+    const auto path=L"/srv/timeline-list/list-id/"+id;
+    // The same page is served from a second address. Each try counts against
+    // X's limit, so a failure moves the next reading there instead of asking twice.
+    static std::atomic<unsigned> second{0};
+    auto out=readXList(downloadFeed(second%2?L"syndication.x.com":L"syndication.twitter.com",path));
+    if(out.empty())++second;
+    return out;
+}
+wstring pickSource(const vector<wstring>& wanted,const std::map<wstring,Tick>& due,Tick xDue,bool lastExtra,Tick utc){
+    const wstring* best=nullptr;const wstring* house=nullptr;Tick longest=0;
+    for(const auto& a:wanted){
+        const auto at=due.find(a);
+        const Tick when=at==due.end()?0:at->second;
+        const bool x=a.rfind(L"https://",0)!=0;
+        if(when>utc || (x && utc<xDue))continue;
+        if(a==houseList){house=&a;continue;}
+        if(!best || when<longest){best=&a;longest=when;}
+    }
+    // The built-in list goes first, but never shuts the others out.
+    if(house && (!best || lastExtra || best->rfind(L"https://",0)==0))return *house;
+    return best?*best:wstring();
+}
+namespace {
+std::string savedBytes(const wstring& s){
+    std::string out(size_t(WideCharToMultiByte(CP_UTF8,0,s.data(),int(s.size()),nullptr,0,nullptr,nullptr)),'\0');
+    if(!out.empty())WideCharToMultiByte(CP_UTF8,0,s.data(),int(s.size()),out.data(),int(out.size()),nullptr,nullptr);
+    return out;
+}
+wstring savedWords(const std::string& s){
+    wstring out(size_t(MultiByteToWideChar(CP_UTF8,0,s.data(),int(s.size()),nullptr,0)),L'\0');
+    if(!out.empty())MultiByteToWideChar(CP_UTF8,0,s.data(),int(s.size()),out.data(),int(out.size()));
+    return out;
+}
+}
+void savePosts(const wstring& path,const SavedPosts& all){
+    picojson::object root;
+    for(const auto& [address,source]:all){
+        picojson::array posts;
+        for(const auto& p:source.posts){
+            picojson::object item;
+            item["utc"]=picojson::value(double(p.utc));item["account"]=picojson::value(savedBytes(p.account));
+            item["text"]=picojson::value(savedBytes(p.text));item["link"]=picojson::value(savedBytes(p.link));
+            item["media"]=picojson::value(savedBytes(p.media));item["video"]=picojson::value(p.video);
+            posts.push_back(picojson::value(item));
+        }
+        picojson::object entry;
+        entry["read"]=picojson::value(double(source.read));entry["posts"]=picojson::value(posts);
+        root[savedBytes(address)]=picojson::value(entry);
+    }
+    const auto bytes=picojson::value(root).serialize();
+    // Written beside it first, so a crash never leaves half a file.
+    const auto next=path+L".new";
+    FILE* f=_wfopen(next.c_str(),L"wb");
+    if(!f)return;
+    const bool whole=fwrite(bytes.data(),1,bytes.size(),f)==bytes.size();
+    if(fclose(f)==0 && whole)MoveFileExW(next.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING);
+    else DeleteFileW(next.c_str());
+}
+SavedPosts loadPosts(const wstring& path){
+    SavedPosts all;
+    FILE* f=_wfopen(path.c_str(),L"rb");
+    if(!f)return all;
+    std::string bytes(4*1024*1024,'\0');
+    bytes.resize(fread(bytes.data(),1,bytes.size(),f));
+    fclose(f);
+    picojson::value root;
+    if(!picojson::parse(root,bytes).empty() || !root.is<picojson::object>())return all;
+    const auto utc=utcSeconds();
+    const auto number=[](const picojson::value& v,const char* key){
+        return v.get(key).is<double>()?Tick(std::clamp(v.get(key).get<double>(),0.,1e11)):Tick(0);};
+    const auto words=[](const picojson::value& v,const char* key){
+        return v.get(key).is<std::string>()?savedWords(v.get(key).get<std::string>()):wstring();};
+    for(const auto& [address,entry]:root.get<picojson::object>()){
+        if(!entry.is<picojson::object>() || !entry.get("posts").is<picojson::array>())continue;
+        SourcePosts source;source.read=number(entry,"read");
+        for(const auto& item:entry.get("posts").get<picojson::array>()){
+            if(!item.is<picojson::object>() || source.posts.size()>=200)continue;
+            WirePost p{number(item,"utc"),words(item,"account"),words(item,"text"),words(item,"link"),words(item,"media"),
+                       item.get("video").is<bool>() && item.get("video").get<bool>()};
+            if(p.utc+7*86400>utc && !p.text.empty())source.posts.push_back(std::move(p));
+        }
+        if(!source.posts.empty())all[savedWords(address)]=std::move(source);
+    }
+    return all;
+}
+wstring sourceAddress(const wstring& typed,wstring* why){
+    auto say=[&](const wchar_t* words){if(why)*why=words;return wstring();};
+    wstring s=typed;
+    s.erase(0,std::min(s.find_first_not_of(L" \t\r\n"),s.size()));
+    while(!s.empty() && s.back()<=L' ')s.pop_back();
+    if(s.empty() || s.size()>300)return say(L"Paste an X list link or an RSS feed address");
+    const bool digits=s.find_first_not_of(L"0123456789")==wstring::npos;
+    if(digits || s.find(L"/lists/")!=wstring::npos){
+        const auto id=xListId(s);
+        return id.empty()?say(L"That is not a link to a list"):id;
+    }
+    if(s.rfind(L"feed://",0)==0)s.replace(0,7,L"https://");
+    else if(s.rfind(L"http://",0)==0)s.replace(0,7,L"https://");
+    else if(s.find(L"://")==wstring::npos && s.find(L'.')!=wstring::npos && s.find(L' ')==wstring::npos)s=L"https://"+s;
+    wstring host=s.size()>8?s.substr(8,s.find_first_of(L"/?#",8)-8):wstring();
+    for(auto& c:host)c=wchar_t(towlower(c));
+    if(host.rfind(L"www.",0)==0)host.erase(0,4);
+    // X shows only old posts for one account, without a paid key.
+    if(s[0]==L'@' || host==L"x.com" || host==L"twitter.com")
+        return say(L"X only gives old posts for one account. Add it to a list and paste the list");
+    if(s.rfind(L"https://",0)!=0 || s.find(L' ')!=wstring::npos || !reportUrl(s))
+        return say(L"Paste an X list link or an RSS feed address");
+    return s;
+}
+wstring sourceName(const wstring& address){
+    for(const auto& s:suggestedSources)if(address==s.address)return s.name;
+    if(address.rfind(L"https://",0)!=0)
+        return L"X list "+(address.size()>6?L"\u2026"+address.substr(address.size()-6):address);
+    auto host=address.substr(8,address.find_first_of(L"/?#",8)-8);
+    if(host.rfind(L"www.",0)==0)host.erase(0,4);
+    return host;
+}
+bool addSource(Config& c,const wstring& address){
+    if(address==houseList){c.houseOn=true;return true;}
+    for(auto& source:c.sources)if(source.address==address){source.on=true;return true;}
+    if(!suggestedSource(address) && size_t(std::count_if(c.sources.begin(),c.sources.end(),
+        [](const PostSource& s){return !suggestedSource(s.address);}))>=maxSources)return false;
+    c.sources.push_back({address,true});
+    return true;
+}
+SourceReply fetchSource(wstring address){
+    SourceReply reply;
+    auto& out=reply.posts;
+    if(address.rfind(L"https://",0)!=0){out=fetchXList(address);reply.answered=!out.empty();return reply;}
+    const auto name=sourceName(address);
+    // The feed was chosen by name, so nothing is held back for its language.
+    // A week of it: some of these write a few times a week.
+    auto read=fetchWire(address,true,true);
+    reply.answered=read.answered;
+    for(auto& story:read.stories)
+        out.push_back({story.utc,name,std::move(story.title),std::move(story.link)});
+    std::stable_sort(out.begin(),out.end(),[](const WirePost& a,const WirePost& b){return a.utc>b.utc;});
+    if(out.size()>40)out.resize(40);
+    return reply;
 }
 vector<WirePost> fetchLiveReports(){
     vector<WirePost> out;

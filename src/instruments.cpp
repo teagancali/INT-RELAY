@@ -363,29 +363,17 @@ static vector<uint8_t> wavFile(const vector<double>& mix,int rate){
     for(size_t i=0;i<mix.size();++i)put(44+i*2,uint16_t(int16_t(std::max(-32767.,std::min(32767.,mix[i])))),2);
     return out;
 }
-// The longer calls, made from a few notes each, as whole WAV files in memory:
-// 4 an alert (at home too), 5 war, 8 dismiss, 9 snooze, 10 a new post.
+// Every sound the app makes, as whole WAV files in memory.
 static const vector<uint8_t>& callTone(int kind){
-    struct Note {double hz,start,length,loud;};
-    static const auto build=[](double seconds,std::initializer_list<Note> notes){
-        constexpr int rate=22050;
-        vector<double> mix(size_t(seconds*rate),0);
-        for(const auto& note:notes)for(int i=0;i<int(note.length*rate);++i){
-            const size_t at=size_t(note.start*rate)+i;
-            if(at>=mix.size())break;
-            const double t=double(i)/rate,w=t*360*deg*note.hz,
-                         shape=std::min(1.,t/.006)*std::min(1.,(note.length-t)/.03)*std::exp(-2.2*t/note.length);
-            mix[at]+=note.loud*shape*(std::sin(w)+.28*std::sin(2*w)+.14*std::sin(3*w));
-        }
-        const size_t echo=size_t(.085*rate);
-        for(size_t i=echo;i<mix.size();++i)mix[i]+=.28*mix[i-echo];
-        return wavFile(mix,rate);
-    };
-    // The alert: a wire machine typing, then two dry tones. War sends the tones twice.
-    static const auto wireCall=[](int pairs){
-        constexpr int rate=44100,keys=6;
-        constexpr double pace=.08,turn=keys*pace+.06,between=.6,tau=6.283185307179586;
-        vector<double> dry(size_t((turn+(pairs-1)*between+.6)*rate),0);
+    // One voice for the whole app: a wire machine's keys, then dry tones.
+    struct Tone {double at,hz,loud;};
+    static const auto wire=[](int keys,double pace,double lead,std::initializer_list<Tone> tones,double peakAt){
+        constexpr int rate=44100;
+        constexpr double tau=6.283185307179586,held=.16;
+        const double turn=keys?(keys-1)*pace+lead:0;
+        double last=turn+keys*.01;
+        for(const auto& t:tones)last=std::max(last,turn+t.at+held);
+        vector<double> dry(size_t((last+.12)*rate),0);
         auto add=[&](double start,double length,auto&& voice){
             for(int i=0;i<int(length*rate);++i){
                 const size_t at=size_t(start*rate)+i;
@@ -396,31 +384,37 @@ static const vector<uint8_t>& callTone(int kind){
         };
         uint32_t seed=7;
         for(int k=0;k<keys;++k){
-            double last=0;
+            double before=0;
             add(k*pace,.03,[&](double t){
                 seed=seed*1664525u+1013904223u;
-                const double n=double(seed>>8)/8388608.-1,edge=n-last;last=n;
+                const double n=double(seed>>8)/8388608.-1,edge=n-before;before=n;
                 return .5*(edge*std::exp(-420*t)+.5*std::sin(tau*2100*t)*std::exp(-300*t));
             });
         }
-        for(int p=0;p<pairs;++p)for(double second:{0.,.24})add(turn+p*between+second,.16,[&](double t){
-            const double w=tau*620*t;
-            return (std::sin(w)+.5*std::sin(1.5*w)+.15*std::sin(3*w))/3;
+        for(const auto& tone:tones)add(turn+tone.at,held,[&](double t){
+            const double w=tau*tone.hz*t;
+            return tone.loud*(std::sin(w)+.5*std::sin(1.5*w)+.15*std::sin(3*w))/3;
         });
         vector<double> mix=dry;
         for(const auto& [delay,gain]:{std::pair<double,double>{.031,.12},{.061,.07}})
             for(size_t i=size_t(delay*rate);i<mix.size();++i)mix[i]+=gain*dry[i-size_t(delay*rate)];
-        double peak=0;
-        for(double v:mix)peak=std::max(peak,std::abs(v));
-        for(double& v:mix)v*=14700/std::max(peak,1e-9);
+        double top=0;
+        for(double v:mix)top=std::max(top,std::abs(v));
+        for(double& v:mix)v*=peakAt/std::max(top,1e-9);
         return wavFile(mix,rate);
     };
-    static const auto chime=wireCall(1);
-    static const auto alarm=wireCall(2);
-    static const auto dismiss=build(.25,{{1046.5,0,.07,3800},{698.5,.06,.12,3800}});
-    static const auto snooze=build(.6,{{880,0,.14,3800},{659.3,.13,.14,3400},{440,.26,.28,3000}});
-    static const auto post=build(.24,{{1318.5,0,.07,2600},{1760,.06,.12,2200}});
+    static const auto heads=wire(2,.08,.1,{{0,620,1}},9000);                 // 0 a heads-up
+    static const auto tick=wire(2,.07,.1,{{0,465,1}},8000);                  // 1 something on a panel
+    static const auto key=wire(1,0,0,{},6000);                               // 2 the focus moved
+    static const auto chime=wire(6,.08,.14,{{0,620,1},{.24,620,1}},14700);   // 3, 4 an alert
+    static const auto alarm=wire(6,.08,.14,{{0,620,1},{.24,620,1},{.6,620,1},{.84,620,1}},14700); // 5 war
+    static const auto dismiss=wire(1,0,.08,{{0,415,.8}},7000);               // 8
+    static const auto snooze=wire(2,.08,.1,{{0,620,1},{.2,465,1}},9000);     // 9
+    static const auto post=wire(3,.06,.09,{{0,620,.5}},6000);                // 10 a new post
     switch(kind){
+    case 0:return heads;
+    case 1:return tick;
+    case 2:return key;
     case 5:return alarm;
     case 8:return dismiss;
     case 9:return snooze;
@@ -432,38 +426,13 @@ static std::atomic<bool> silent{false};
 void muteSounds(bool mute){silent=mute;}
 void sound(int kind){
     if(silent)return;
-    if(kind>=4){
-        const auto& tone=callTone(kind);
+    const auto& tone=callTone(kind);
 #ifdef __APPLE__
-        mac::play(tone.data(),tone.size());
+    mac::play(tone.data(),tone.size());
 #else
-        // The blip for a new post never cuts off a call.
-        PlaySoundW(reinterpret_cast<LPCWSTR>(tone.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT|(kind==10?SND_NOSTOP:0));
-#endif
-        return;
-    }
-    // One tiny PCM buffer per tone. Never touch system volume or the microphone.
-    struct Wave {char riff[4];uint32_t length;char fmt[8];uint32_t size;uint16_t type,channels;
-        uint32_t rate,bytes;uint16_t align,bits;char data[4];uint32_t count;int16_t pcm[5292];};
-    static const auto tones=[]{
-        std::array<Wave,4> out{};
-        for(int i=0;i<4;i++){
-            auto& w=out[i];memcpy(w.riff,"RIFF",4);w.length=sizeof(w)-8;memcpy(w.fmt,"WAVEfmt ",8);
-            w.size=16;w.type=w.channels=1;w.rate=22050;w.bytes=44100;w.align=2;w.bits=16;
-            memcpy(w.data,"data",4);w.count=uint32_t((i==3?5292:1764)*sizeof(int16_t));
-            w.length=36+w.count;
-            for(int n=0;n<1764;n++){
-                double t=n/22050.,f=i==0?660:i==1 || i==3?1100:440;
-                w.pcm[n]=short((i==2?370:1050)*std::sin(t*360*deg*f)*std::sin(180*deg*n/1764));
-                if(i==3)w.pcm[n+3528]=w.pcm[n]; // The second pip of an alert.
-            }
-        }
-        return out;
-    }();
-#ifdef __APPLE__
-    mac::play(&tones[kind],sizeof(Wave));
-#else
-    PlaySoundW(reinterpret_cast<LPCWSTR>(&tones[kind]),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT|SND_NOSTOP);
+    // A small sound never cuts off a call.
+    const bool small=kind<3 || kind==10;
+    PlaySoundW(reinterpret_cast<LPCWSTR>(tone.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT|(small?SND_NOSTOP:0));
 #endif
 }
 #include "receipts.inc"
@@ -857,6 +826,13 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             if(found==result.end() || found->second.empty()){
                 if(sampled && views.count(id) && !views[id].offline && utc<expires[id])continue;
                 notices[id]=c.tr(id==Iss?L"No visible pass":id==TrainsSky?L"No group pass":L"No reports");
+                // No pass to show can last for days. The panel says so
+                // instead of leaving a hole in the Dashboard.
+                if(id==Iss && !c.browsingMap){
+                    auto& card=views[id];card={};
+                    card.offline=true;card.headline=notices[id];card.caption=spec.source;card.legend=L"\u2014";
+                    continue;
+                }
                 if(!views.count(id) || views[id].offline || id==Alerts || id==Lightning || id==Wildfires || id==Dsn || id==FlightRestrictions || id==Aprs || id==Parks || id==RoadCameras || id==AirEmergency)views.erase(id);
                 continue;
             }
@@ -1042,7 +1018,7 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
         bool refreshing=c.browsingMap && mapSource(id) && c.on(id) && expires[id] &&
             utc>=expires[id] && utc<expires[id]+30 && std::any_of(tasks.begin(),tasks.end(),
                 [&](const auto& task){return task.feed==channel(id).feed && task.work.valid();});
-        if((v.offline && id!=requested && !c.locks[id]) || (expires[id] && utc>=expires[id] && !v.offline && !refreshing && !keepLate(c,id,utc))){
+        if((v.offline && id!=requested && id!=Iss && !c.locks[id]) || (expires[id] && utc>=expires[id] && !v.offline && !refreshing && !keepLate(c,id,utc))){
             it=views.erase(it);continue;
         }
         if(v.alertUntil && utc>v.alertUntil)v.warning=false;

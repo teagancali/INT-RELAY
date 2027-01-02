@@ -441,7 +441,10 @@ void OrbitCatalog::passes(const Place& p,Tick utc,PassData& data){
     struct Pass {Tick start=0,end=0;double peak=0,az=0;};
     auto pass=[&](const Orbit& o,Tick from,int hours,bool visible){
         Pass a;
-        for(Tick t=from;t<from+hours*3600;t+=a.start?10:30){
+        // A pass can clear the line for under a minute. Looking for one you can
+        // see on fixed ten-second marks gives the same answer whenever you ask.
+        const Tick first=visible?from+(10-from%10)%10:from,step=visible?10:30;
+        for(Tick t=first;t<from+hours*3600;t+=a.start?10:step){
             Observer viewer(p,t);
             Satellite v;double r[3]{};
             if(!propagate(o,t,r))break;
