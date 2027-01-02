@@ -1593,8 +1593,15 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
             x=tab.right+px(4);
         }
         // The way to the alerts and the X list, at the end of the tabs.
-        if(x+px(150)<inside.right)button(inside.right-px(146),inside.top,L"ALERTS & OSINT",false,red,[this]{opened=-1;show(BreakingView);});
-        inside.top+=tabHeight+px(4);
+        // Always there: when nothing is breaking this is the only way to the alerts.
+        auto wide=[&](const wchar_t* name){
+            SIZE size{};SelectObject(page,strong);GetTextExtentPoint32W(page,name,lstrlenW(name),&size);
+            return int(size.cx)+px(18);
+        };
+        const wchar_t* label=x+wide(L"ALERTS & OSINT")<=inside.right-px(4)?L"ALERTS & OSINT":L"ALERTS";
+        if(x+wide(label)>inside.right-px(4)){inside.top+=tabHeight+px(4);x=inside.left+px(6);}
+        button(inside.right-wide(label)-px(4),inside.top,label,false,red,[this]{opened=-1;show(BreakingView);});
+        inside.top+=std::max(tabHeight,px(22))+px(4);
         stories(Everything,inside,all,true,c);
     };
     auto subject=[&](Pane id,int topic,const RECT& r){

@@ -224,7 +224,13 @@ void Wire::breakingView(const RECT& all,const Config& c){
     const breaking::Incident* shown=nullptr;
     for(const auto& i:incidents)if(!shown || i.theatre==opened)shown=&i;
     const auto utc=utcSeconds();
-    const RECT left{all.left+gap,all.top,split-gap/2,all.bottom};
+    // The alert switches take the height they need, with the posts or the story
+    // above them giving it up. What still does not fit is reached by scrolling.
+    const int pitch=px(25),rows=13+int(c.alertSnooze>utcSeconds());
+    const int need=px(34)+rows*pitch+(c.alertWords.empty()?0:px(18));
+    const int middle=all.top+(all.bottom-all.top)*55/100;
+    const int alertsTop=std::max<int>(all.top+px(150),std::min<int>(narrow?all.bottom:middle+gap/2,all.bottom-need));
+    const RECT left{all.left+gap,all.top,split-gap/2,narrow?alertsTop-gap:all.bottom};
     auto r=frame(Everything,left,shown?L"Situation  ·  "+wstring(breaking::theatreName(shown->theatre)):wstring(L"Situation"),
                  L"FROM NEWS OUTLETS, LAST 6 HOURS",shown?levelColor(shown->level):green);
     const int x=r.left+px(10),w=r.right-r.left-px(20);
@@ -319,17 +325,19 @@ void Wire::breakingView(const RECT& all,const Config& c){
             y+=px(20);
         }
     }
-    if(narrow)return;
-    const int middle=all.top+(all.bottom-all.top)*55/100;
-    postsPane({split+gap/2,all.top,all.right-gap,middle-gap/2},c);
-    auto s=frame(Calendar,{split+gap/2,middle+gap/2,all.right-gap,all.bottom},L"Alerts",L"TELL ME ABOUT",red);
+    if(!narrow)postsPane({split+gap/2,all.top,all.right-gap,alertsTop-gap},c);
+    auto s=frame(Calendar,{narrow?all.left+gap:split+gap/2,alertsTop,all.right-gap,all.bottom},L"Alerts",L"TELL ME ABOUT",red);
     const int sx=s.left+px(10),sr=s.right-px(10);
     int sy=s.top+px(4);
+    depth[Calendar]=std::max<int>(0,rows-std::max<int>(1,(s.bottom-sy)/pitch));
+    scrolls[Calendar]=std::clamp(scrolls[Calendar],0,depth[Calendar]);
+    int passed=scrolls[Calendar];
     auto row=[&](const wstring& name,const wstring& state,bool on,std::function<void(Config&)> apply){
-        if(sy+px(24)>s.bottom)return;
+        if(passed>0){--passed;return;}
+        if(sy+px(22)>s.bottom)return;
         text(prose,name,sx,sy,sr-sx-px(76),px(22),on?bright:normal);
         button(sr-px(70),sy,state,on,on?green:quiet,[this,apply]{change=apply;breakingDue=0;});
-        sy+=px(25);
+        sy+=pitch;
     };
     for(int kind:{breaking::War,breaking::Strike,breaking::Launch,breaking::Closure,breaking::Leader,breaking::Blackout,breaking::National,breaking::Local}){
         const bool on=c.alertKinds&(1u<<kind);
@@ -340,7 +348,7 @@ void Wire::breakingView(const RECT& all,const Config& c){
     row(L"Play a sound",c.alertSound?L"ON":L"OFF",c.alertSound,[](Config& k){k.alertSound=!k.alertSound;});
     row(L"Quiet 10 PM to 7 AM",c.alertQuiet?L"ON":L"OFF",c.alertQuiet,[](Config& k){k.alertQuiet=!k.alertQuiet;});
     if(c.alertSnooze>utc)row(format(L"Snoozed for %llu more min",(c.alertSnooze-utc+59)/60),L"WAKE",true,[](Config& k){k.alertSnooze=0;});
-    if(sy+px(24)<=s.bottom){
+    if(sy+px(22)<=s.bottom){
         int bx=button(sx,sy,c.alertWords.empty()?wstring(L"+ MY WORDS"):wstring(L"CHANGE MY WORDS"),false,amber,[this]{ask=AskWords;})+px(8);
         // Until the app carries its own list, one can be pasted in here.
         if(!*houseList){
