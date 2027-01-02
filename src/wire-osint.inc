@@ -148,13 +148,16 @@ void Wire::paceChart(){
     const COLORREF color=now>before*3/2 && now>=5?red:amber;
     // The count of the last ten minutes, in blocks.
     const wstring count=std::to_wstring(now);
-    const int cell=px(6),x=r.left+px(12),top=r.top+px(10);
+    // A short panel, as on a laptop screen, draws the count smaller to leave room for the bars.
+    const bool low=r.bottom-r.top<px(140);
+    const int cell=px(low?4:6),x=r.left+px(12),top=r.top+px(low?6:10);
     blocks::text(page,count,x,top,cell,color);
     const int tx=x+std::max(blocks::width(count,cell),px(30))+px(14);
     text(strong,L"POSTS IN 10 MINUTES",tx,top,r.right-tx-px(8),px(18),bright);
-    text(mono,!before?wstring(L"NOTHING IN THE 10 BEFORE"):now==before?wstring(L"SAME AS THE 10 BEFORE"):format(L"%ls %d FROM THE 10 BEFORE",now>=before?L"▲ UP":L"▼ DOWN",std::abs(now-before)),
-         tx,top+px(22),r.right-tx-px(8),px(18),color);
-    const int left=r.left+px(12),right=r.right-px(12),foot=r.bottom-px(22),head=top+px(52),high=foot-head;
+    const bool tight=r.right-tx<px(200);
+    text(mono,!before?wstring(L"NOTHING IN THE 10 BEFORE"):now==before?wstring(L"SAME AS THE 10 BEFORE"):format(tight?L"%ls %d ON BEFORE":L"%ls %d FROM THE 10 BEFORE",now>=before?L"▲ UP":L"▼ DOWN",std::abs(now-before)),
+         tx,top+px(low?18:22),r.right-tx-px(8),px(18),color);
+    const int left=r.left+px(12),right=r.right-px(12),foot=r.bottom-px(low?18:22),head=top+px(low?40:52),high=foot-head;
     if(high<px(14))return;
     int most=1;for(int v:bars)most=std::max(most,v);
     const int step=px(6),scan=animate?int(ms%2400)*(right-left)/2400:-px(40);
@@ -170,8 +173,8 @@ void Wire::paceChart(){
             fill({a,y+1,std::max(a+1,b),y+step-1},ink);
         }
     }
-    text(small,L"1 HOUR AGO",left,r.bottom-px(19),px(90),px(16),faint);
-    text(small,L"NOW",right-px(60),r.bottom-px(19),px(60),px(16),faint,DT_RIGHT);
+    text(small,L"1 HOUR AGO",left,foot+px(low?1:3),px(90),px(16),faint);
+    text(small,L"NOW",right-px(60),foot+px(low?1:3),px(60),px(16),faint,DT_RIGHT);
 }
 // Why the model is not at work, and the one thing that would put it right.
 int Wire::aiHelp(int x,int y,int w,int bottom,const wchar_t* what){
@@ -339,7 +342,7 @@ void Wire::osintView(const RECT& all,const Config& c){
     }
     // ---- the briefing and the pace
     if(!narrow){
-        const int high=all.bottom-all.top,paceHigh=std::min(px(170),high*22/100);
+        const int high=all.bottom-all.top,paceHigh=std::min(px(170),std::max(high*22/100,three?px(126):0));
         const int riskHigh=!three && high>px(700)?std::min(px(150),high*17/100):0;
         const int oddsHigh=!three && high>px(620)?std::min(px(272),high*31/100):0;
         const int side=three?split2-gap/2:all.right-gap;

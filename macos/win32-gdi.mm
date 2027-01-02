@@ -580,12 +580,21 @@ int DrawTextW(HDC dc,LPCWSTR s,int n,RECT* area,UINT flags){
         for(auto c:text){drawIcon(cg,f,c,CGRectMake(box.left,box.top,box.right-box.left,box.bottom-box.top),dc->s.text);break;}
     }else{
         ink(cg,dc->s.text);
-        for(size_t i=0;i<rows.size();++i,y+=step){
+        // Wrapped text that runs out of room says so on its last whole line, as Windows does.
+        const size_t fits=(flags&DT_END_ELLIPSIS) && (flags&DT_WORDBREAK) && !(flags&(DT_SINGLELINE|DT_NOCLIP)) && step>0?
+            size_t(std::max<LONG>(0,area->bottom-area->top)/step):0;
+        const size_t shown=fits && rows.size()>fits?fits:rows.size();
+        for(size_t i=0;i<shown;++i,y+=step){
             if(y>=area->bottom && !(flags&DT_NOCLIP))break;
             const auto r=rows[i];
             if(r.to<=r.from)continue;
             const Line* l=&line(f,text.data()+r.from,r.to-r.from,extra);
             if((flags&DT_END_ELLIPSIS) && l->width>width+.5)l=&cut(f,text.data()+r.from,r.to-r.from,width,extra);
+            if(i+1==shown && shown<rows.size()){
+                const std::wstring more=text.substr(r.from,r.to-r.from)+L'\u2026';
+                l=&line(f,more.data(),more.size(),extra);
+                if(l->width>width+.5)l=&cut(f,more.data(),more.size(),width,extra);
+            }
             double x=box.left;
             if(flags&DT_RIGHT)x=box.right-l->width;
             else if(flags&DT_CENTER)x=box.left+std::floor((width-l->width)*.5);
