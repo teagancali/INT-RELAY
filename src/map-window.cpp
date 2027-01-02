@@ -24,7 +24,7 @@ constexpr COLORREF canvas=RGB(0,0,0),rail=RGB(0,0,0),ink=RGB(239,238,240),
     text=RGB(209,205,208),muted=RGB(149,144,147),over=RGB(43,40,42),selected=RGB(48,45,48);
 constexpr int modeActions=4; // Quick controls above the preset divider.
 enum { ReportLinkItem=700,MenuItem=1000,PanelButton=1,FileButton,ModeButton,Minimize,Maximize,Close,WidgetButton,SaverButton,SettingsButton,
-       MapPage,ReadingsPage,ScrollThumb,WatchPage,AnalysisPage,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,MilitaryButton,JammingButton,InfoEdge,InfoBottom,InfoCorner,LogEdge,LogBottom,LogCorner,RailEdge,AllButton,WorldButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
+       MapPage,ReadingsPage,ScrollThumb,WatchPage,AnalysisPage,Density,Age,ReturnHome,ReportThumb,TopoButton,WaterButton,ViewButton,NewsPage,OsintPage,MilitaryButton,JammingButton,InfoEdge,InfoBottom,InfoCorner,LogEdge,LogBottom,LogCorner,RailEdge,AllButton,WorldButton,GroupButton=40,RowButton=100,SwitchButton=RowButton+ReadingEnd,
        ChipFirst=600,ChipLast=650,ChipAdd=651,ChipLock=652,ChipMenu=653,ChipAddMenu=654,ChipReplay=655,ReplayPlay=656,ReplayTrack=657,ReplayClose=658,ChipNight=659,ViewLocal=660,ViewNational=661,ViewWorld=662,ChipPlaces=663,ChipFull=664,PanelMenu=665,ToolMeasure=666,ToolCircle,ToolDraw,ToolNote,ToolSatellite,ToolGlobe,ToolClear,ToolBack,ChipAI,SkyEarlier,SkyLater,SkyHome,SkyClose,SkyDate,ChipCountries,ChipEnd=699};
 static_assert(SwitchButton+ReadingEnd<=ChipFirst && WorldButton<GroupButton);
 constexpr int OpenPlace=200; // Menu commands for the saved places.
@@ -413,7 +413,7 @@ void MapWindow::layout(){
         SetTimer(window,ClockTimer,200,nullptr);
     };
     top=px(44);side=collapsed?0:px(railWidth);
-    listed=top+px(152);first=news?listed:listed+px(36);last=height-px(55);
+    listed=top+px(188);first=news?listed:listed+px(36);last=height-px(55);
     int margin=px(17);
     area={side+margin,top+px(40),width-margin,height-margin};
     raised=0;
@@ -652,8 +652,8 @@ int MapWindow::hit(POINT p) const {
         }
         return -1;
     }
-    if(p.y>=listed-px(144) && p.y<listed)
-        return p.y<listed-px(108)?MapPage:p.y<listed-px(72)?ReadingsPage:p.y<listed-px(36)?NewsPage:
+    if(p.y>=listed-px(180) && p.y<listed)
+        return p.y<listed-px(144)?MapPage:p.y<listed-px(108)?ReadingsPage:p.y<listed-px(72)?NewsPage:p.y<listed-px(36)?OsintPage:
                analysisShown() && p.x>=side/2?AnalysisPage:WatchPage;
     if(auto all=allButton();!news && PtInRect(&all,p))return AllButton;
     if(news)return p.x>=side-px(9) && limit?int(ScrollThumb):wireRow(p);
@@ -762,8 +762,8 @@ void MapWindow::act(int id){
         return;
     }
     if(id==PanelButton){collapsed=!collapsed;layout();}
-    else if(id==NewsPage || id==WatchPage || id==AnalysisPage){
-        if(wire)wire->show(id==WatchPage?Wire::WatchView:id==AnalysisPage?Wire::AnalysisView:Wire::NewsView);
+    else if(id==NewsPage || id==OsintPage || id==WatchPage || id==AnalysisPage){
+        if(wire)wire->show(id==WatchPage?Wire::WatchView:id==AnalysisPage?Wire::AnalysisView:id==OsintPage?Wire::OsintView:Wire::NewsView);
         showNews(true);layout();drawWire();InvalidateRect(window,nullptr,FALSE);return;
     }
     else if(id==MapPage || id==ReadingsPage){
@@ -1030,7 +1030,7 @@ void MapWindow::chrome(HDC dc){
 #endif
     drawStrips(dc);
     if(news){
-        if(!collapsed){pages(dc);wireRail(dc);footer(dc);}
+        if(!collapsed){pages(dc);wireRail(dc);footer(dc);pageTip(dc);}
         return;
     }
     // The row with the slider and the city, which can be the title bar.
@@ -1229,6 +1229,7 @@ void MapWindow::chrome(HDC dc){
     if(limit)pill(dc,thumb,px(2),dragging?muted:RGB(72,69,74));
     RestoreDC(dc,saved);
     footer(dc);
+    pageTip(dc);
 }
 void MapWindow::drawStrips(HDC dc){
     if(IsRectEmpty(&stripBox))return;
@@ -2107,7 +2108,7 @@ void MapWindow::key(UINT k){
         return;
     }
     if(k!=VK_UP && k!=VK_DOWN && k!=VK_HOME && k!=VK_END && k!=VK_TAB)return;
-    vector<int> stops{MapPage,ReadingsPage,NewsPage,WatchPage};
+    vector<int> stops{MapPage,ReadingsPage,NewsPage,OsintPage,WatchPage};
     if(analysisShown())stops.push_back(AnalysisPage);
     if(!news)stops.push_back(AllButton);
     for(auto r:rows)stops.push_back(r.overlay?r.overlay:r.id==Count?GroupButton+r.group:RowButton+r.id);
@@ -2121,7 +2122,7 @@ void MapWindow::key(UINT k){
     else if(i==count)i=back?count-1:0;
     else i=(i+(back?-1:1)+count)%count;
     cursor=stops[i];
-    if(cursor==MapPage || cursor==ReadingsPage || cursor==NewsPage || cursor==WatchPage || cursor==AnalysisPage)scroll(0);
+    if(cursor==MapPage || cursor==ReadingsPage || cursor==NewsPage || cursor==OsintPage || cursor==WatchPage || cursor==AnalysisPage)scroll(0);
     for(auto r:rows)if(cursor==(r.overlay?r.overlay:r.id==Count?GroupButton+r.group:RowButton+r.id)){
         if(r.y<offset)scroll(r.y-px(34));
         if(first+r.y-offset+px(31)>last)scroll(first+r.y+px(31)-last);
@@ -2580,6 +2581,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(asked==Wire::AskQuestion)beginNaming(NewQuestion,{},L"Ask about the dashboard, then Enter");
             if(asked==Wire::AskWatch)beginNaming(NewWatch,{},L"e.g. tankers near Taiwan, then Enter");
             if(asked==Wire::AskList)beginNaming(NewList,{},L"Paste the list link, then Enter");
+            if(asked==Wire::AskSettings)PostMessageW(host,mapEvent,MapAiSettings,0);
             if(asked==Wire::AskWords)beginNaming(NewWords,prefs->alertWords,L"Words, comma separated, then Enter");
             if(!address.empty())openReport(window,address);
             return 0;

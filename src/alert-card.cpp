@@ -156,6 +156,7 @@ void AlertCard::tick(){
     UpdateLayeredWindow(window,nullptr,&at,&size,dc,&zero,0,&alpha,ULW_ALPHA);
 }
 void AlertCard::click(POINT p){
+    if(leaving)return; // Already on its way out.
     const int theatre=alarm.theatre;
     if(PtInRect(&closeBox,p)){if(dismiss)dismiss();leaving=GetTickCount64();return;}
     if(PtInRect(&snoozeBox,p)){if(snooze)snooze();leaving=GetTickCount64();return;}

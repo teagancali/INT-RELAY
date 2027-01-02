@@ -168,6 +168,17 @@ Tag tag(const wstring& title,const wstring& words){
     for(const auto& w:split(words))if(s.find(w)!=wstring::npos)out.kinds|=1u<<Custom;
     return out;
 }
+unsigned long long subjects(const wstring& text){
+    static const Words each[]{{L"IRAN",L"IRANIAN",L"IRANS",L"TEHRAN",L"KHAMENEI",L"IRGC"},{L"ISRAEL",L"ISRAELI",L"ISRAELS",L"TEL AVIV",L"NETANYAHU",L"IDF"},
+        {L"GAZA",L"HAMAS"},{L"HEZBOLLAH",L"LEBANON",L"BEIRUT"},{L"HORMUZ"},{L"SAUDI",L"RIYADH"},{L"IRAQ",L"BAGHDAD"},{L"YEMEN",L"HOUTHI",L"HOUTHIS"},
+        {L"SYRIA",L"DAMASCUS"},{L"RUSSIA",L"RUSSIAN",L"MOSCOW",L"PUTIN",L"KREMLIN"},{L"UKRAINE",L"UKRAINIAN",L"KYIV",L"ZELENSKY",L"ZELENSKYY"},
+        {L"CHINA",L"CHINESE",L"BEIJING"},{L"TAIWAN",L"TAIPEI"},{L"NORTH KOREA",L"PYONGYANG",L"KIM JONG UN"},{L"PAKISTAN",L"PAKISTANI"},{L"INDIA",L"INDIAN"},
+        {L"VENEZUELA",L"MADURO"},{L"CUBA",L"CUBAN",L"HAVANA"},{L"NATO"},{L"OIL",L"CRUDE",L"OPEC"},{L"NUCLEAR",L"URANIUM"},{L"CEASEFIRE",L"CEASE FIRE"}};
+    const auto s=folded(text);
+    unsigned long long out=0;
+    for(size_t i=0;i<std::size(each);++i)if(any(s,each[i]))out|=1ull<<i;
+    return out;
+}
 wstring voice(const wstring& outlet){
     auto s=folded(outlet);
     const std::pair<const wchar_t*,const wchar_t*> same[]{{L" CNBC ",L"CNBC"},{L" NPR ",L"NPR"},{L" CBS ",L"CBS"},{L" BBC ",L"BBC"},

@@ -26,6 +26,8 @@ struct Tag {unsigned kinds=0;int theatre=-1;};
 Tag tag(const wstring& title,const wstring& words={});
 const wchar_t* theatreName(int theatre);
 int theatreCount();
+// Who and where a line is about, a bit for each. Matches the odds to the posts.
+unsigned long long subjects(const wstring& text);
 // "CNBC World" and "CNBC" are one voice.
 wstring voice(const wstring& outlet);
 

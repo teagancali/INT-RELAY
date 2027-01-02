@@ -276,6 +276,16 @@ std::vector<uint32_t> radarImage(const std::string& body){
         return pixels;
     }
 }
+bool ollamaApp(bool open){
+    @autoreleasepool{
+        NSString* path=@"/Applications/Ollama.app";
+        if(![NSFileManager.defaultManager fileExistsAtPath:path])
+            path=[NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Ollama.app"];
+        if(![NSFileManager.defaultManager fileExistsAtPath:path])return false;
+        if(open)[NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:path]];
+        return true;
+    }
+}
 void play(const void* pcm,size_t size){
     dispatch_async(dispatch_get_main_queue(),^{
         static NSSound* tone;

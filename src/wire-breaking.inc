@@ -12,7 +12,7 @@ COLORREF levelColor(breaking::Level level){
 const wchar_t* levelWord(breaking::Level level){
     return level==breaking::Level::War?L"WAR ALERT":level==breaking::Level::Alert?L"ALERT":L"WATCH";
 }
-// The public X list read into the OSINT wire for everyone. It belongs on an
+// The public X list read into the OSINTwire for everyone. It belongs on an
 // account of the project's own: the number leads to whoever keeps the list.
 constexpr const wchar_t* houseList=L"";
 wstring listFor(const Config& c){return !c.osint?wstring():c.xList.empty()?wstring(houseList):c.xList;}
@@ -48,8 +48,11 @@ void Wire::light(const RECT& r,COLORREF color){
     blocks::beacon(page,(r.left+r.right)/2,(r.top+r.bottom)/2,std::max(2,int(r.right-r.left)/7),color,GetTickCount64());
 }
 bool Wire::spinLight(){
-    if(!page || card.open || IsRectEmpty(&lightRect))return false;
-    light(lightRect,lightColor);GdiFlush();
+    if(!page || card.open || (IsRectEmpty(&lightRect) && IsRectEmpty(&paceRect)))return false;
+    if(!IsRectEmpty(&lightRect))light(lightRect,lightColor);
+    if(!IsRectEmpty(&paceRect)){drawing=-1;paceChart();}
+    if(!IsRectEmpty(&dotRect))fill(dotRect,GetTickCount64()/600%2?green:RGB(30,92,58));
+    GdiFlush();
     return true;
 }
 // A thin frame, like a terminal window's.
@@ -81,18 +84,20 @@ bool Wire::breakingStep(const Config& c,bool visible){
     const auto utc=utcSeconds();
     bool changed=false;
     const auto list=listFor(c);
-    if(postsFor!=list){postsFor=list;posts.clear();postsAt=postsDue=0;postsFailed=false;changed=true;}
+    if(postsFor!=list){postsFor=list;posts.clear();postsAt=postsDue=0;postsFailed=false;osintLines.clear();osintHeld.clear();osintPaused=false;changed=true;}
     if(ready(postsTask)){
         vector<WirePost> next;
         try{next=postsTask.get();}catch(...){}
-        postsFailed=next.empty();
+        const bool stale=postsTaskFor!=postsFor;
+        if(stale)next.clear();
+        postsFailed=!stale && next.empty();
         // A refusal keeps what was already there.
-        if(!next.empty()){for(const auto& n:next)arrived(n.link);posts=std::move(next);postsAt=utc;note(L"OSINT WIRE",format(L"%d posts",int(posts.size())));}
-        postsDue=utc+(postsFailed?600:35);changed=true;
+        if(!next.empty()){for(const auto& n:next)arrived(n.link);posts=std::move(next);postsAt=utc;note(L"OSINTWIRE",format(L"%d posts",int(posts.size())));}
+        postsDue=stale?0:utc+(postsFailed?600:35);changed=true;
     }
     if(visible && !postsFor.empty() && !postsTask.valid() && utc>=postsDue){
         postsDue=utc+600;
-        try{postsTask=std::async(std::launch::async,fetchXList,postsFor);}catch(...){}
+        try{postsTaskFor=postsFor;postsTask=std::async(std::launch::async,fetchXList,postsFor);}catch(...){}
     }
     if(!c.osint && (!feed.empty() || liveDue)){feed.clear();liveDue=0;changed=true;}
     if(ready(liveTask)){
@@ -173,9 +178,13 @@ void Wire::postsPane(const RECT& all,const Config& c){
     for(const auto& p:feed)list.push_back(&p);
     std::stable_sort(list.begin(),list.end(),[](const WirePost* a,const WirePost* b){return a->utc>b->utc;});
     const Tick at=std::max(postsAt,liveAt);
-    auto r=frame(Posts,all,L"OSINT WIRE",!wanted?wstring():postsFailed?wstring(L"PART OF IT IS NOT ANSWERING"):
+    auto r=frame(Posts,all,L"OSINTWIRE",!wanted?wstring():postsFailed?wstring(L"PART OF IT IS NOT ANSWERING"):
                  list.empty()?wstring(L"READING…"):L"UNVERIFIED  ·  "+upperCase(ago(at,utc))+L" AGO",amber);
     const int x=r.left+px(9),w=r.right-r.left-px(18);
+    if(wanted && r.bottom-r.top>px(80)){
+        button(x,r.top+px(3),L"OPEN OSINTWIRE",false,amber,[this]{show(OsintView);});
+        r.top+=px(29);
+    }
     if(!wanted){
         const int y=paragraph(prose,L"Early reports from open sources, beside the news. None of it is checked by INTMON, counted as a news outlet, or able to raise an alert.",x,r.top+px(6),w,r.bottom,normal)+px(8);
         if(y+px(22)<=r.bottom)button(x,y,L"TURN IT ON",false,green,[this]{change=[](Config& k){k.osint=true;};});
@@ -197,7 +206,7 @@ void Wire::postsPane(const RECT& all,const Config& c){
         fill({r.left+px(2),y+px(5),r.left+px(6),y+px(9)},young?amber:faint);
         text(mono,clockText(t.wHour,t.wMinute),x,y,px(58),px(16),young?green:quiet);
         // An X name has no spaces; the reports feed is named in full.
-        text(small,p.account.find(L' ')==wstring::npos?L"@"+p.account:p.account,x+px(62),y,w-px(62),px(16),ice);
+        text(small,(p.account.find(L' ')==wstring::npos?L"@"+p.account:p.account)+(p.media.empty()?L"":p.video?L"  ▶ VIDEO":L"  ▣ PHOTO"),x+px(62),y,w-px(62),px(16),ice);
         const float read=animate?deciphered(p.link):1.f;
         const int end=paragraph(prose,read<1?blocks::scrambled(p.text,size_t(p.text.size()*read),GetTickCount64()/45):p.text,
                                 x,y+px(17),w,std::min<int>(r.bottom,y+px(17)+px(52)),read<1?green:normal);
@@ -326,7 +335,7 @@ void Wire::breakingView(const RECT& all,const Config& c){
         const bool on=c.alertKinds&(1u<<kind);
         row(breaking::kindName(kind),on?L"ON":L"OFF",on,[kind](Config& k){k.alertKinds^=1u<<kind;});
     }
-    row(L"OSINT wire (unverified)",c.osint?L"ON":L"OFF",c.osint,[](Config& k){k.osint=!k.osint;});
+    row(L"OSINTwire (unverified)",c.osint?L"ON":L"OFF",c.osint,[](Config& k){k.osint=!k.osint;});
     row(L"Mute all sound",c.mute?L"ON":L"OFF",c.mute,[](Config& k){k.mute=!k.mute;muteSounds(k.mute);});
     row(L"Play a sound",c.alertSound?L"ON":L"OFF",c.alertSound,[](Config& k){k.alertSound=!k.alertSound;});
     row(L"Quiet 10 PM to 7 AM",c.alertQuiet?L"ON":L"OFF",c.alertQuiet,[](Config& k){k.alertQuiet=!k.alertQuiet;});

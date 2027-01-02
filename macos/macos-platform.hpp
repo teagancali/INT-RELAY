@@ -72,6 +72,7 @@ std::vector<uint32_t> picture(const std::string&,int& width,int& height);
 void play(const void*,size_t);
 bool offline();
 std::string loopback(int port,const wchar_t* path);
+bool ollamaApp(bool open); // Whether Ollama is installed, opening it if asked.
 long ollama(const char* method,const char* path,const std::string& body,long seconds,
             const std::function<bool(const char*,size_t)>& chunk);
 }

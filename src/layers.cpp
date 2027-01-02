@@ -72,8 +72,7 @@ std::shared_ptr<const JamDay> worldJamming(Tick utc){
     }
     return held;
 }
-namespace {
-bool decode(const std::string& body,SkyPicture& out){
+bool decodePicture(const std::string& body,SkyPicture& out){
     if(body.size()<4 || (unsigned char)body[0]!=0xFF || (unsigned char)body[1]!=0xD8)return false; // A JPEG or nothing.
 #ifdef __APPLE__
     out.pixels=mac::picture(body,out.width,out.height);
@@ -95,6 +94,7 @@ bool decode(const std::string& body,SkyPicture& out){
 #endif
     return !out.pixels.empty();
 }
+namespace {
 // One picture and the request that will replace it.
 struct Held {
     std::shared_ptr<const SkyPicture> picture;
@@ -126,7 +126,7 @@ std::shared_ptr<const SkyPicture> follow(Held& held,Tick utc,int back,double wes
                 unsigned retry=0;
                 SkyPicture out;
                 out.west=west;out.south=south;out.east=east;out.north=north;out.day=date;
-                if(!decode(downloadLookup(L"gibs.earthdata.nasa.gov",path,retry),out))out.pixels.clear();
+                if(!decodePicture(downloadLookup(L"gibs.earthdata.nasa.gov",path,retry),out))out.pixels.clear();
                 return out;
             });
         }catch(...){}

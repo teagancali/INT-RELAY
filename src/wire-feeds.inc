@@ -59,10 +59,26 @@ vector<WirePost> readXList(const std::string& html){
         if(!post.utc || id.empty() || id.find_first_not_of(L"0123456789")!=wstring::npos || post.account.empty() ||
            post.account.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")!=wstring::npos)continue;
         post.link=L"https://x.com/"+post.account+L"/status/"+id;
+        const auto* shown=&arr(at(at(tweet,"extended_entities"),"media"));
+        if(shown->empty())shown=&arr(at(at(tweet,"entities"),"media"));
+        if(!shown->empty()){
+            post.media=str(shown->front(),"media_url_https");
+            if(post.media.compare(0,22,L"https://pbs.twimg.com/"))post.media.clear();
+            const auto kind=str(shown->front(),"type");
+            post.video=kind==L"video" || kind==L"animated_gif";
+        }
         // The short links at the end say nothing.
         for(auto link=post.text.find(L"https://t.co/");link!=wstring::npos;link=post.text.find(L"https://t.co/")){
             auto stop=link;while(stop<post.text.size() && post.text[stop]>32)++stop;
             post.text.erase(link,stop-link);
+        }
+        for(const auto& [code,mark]:{std::pair<const wchar_t*,const wchar_t*>{L"&lt;",L"<"},{L"&gt;",L">"},{L"&quot;",L"\""},{L"&#39;",L"'"},{L"&amp;",L"&"}})
+            for(auto at=post.text.find(code);at!=wstring::npos;at=post.text.find(code,at+1))post.text.replace(at,wcslen(code),mark);
+        // The fonts here have no emoji, and would draw an empty box for each.
+        for(size_t at=0;at<post.text.size();){
+            const auto c=uint32_t(post.text[at]);
+            const size_t n=c>=0xD83C && c<=0xD83E && at+1<post.text.size()?2:(c>=0x1F000 && c<=0x1FAFF) || c==0xFE0F || c==0x200D?1:0;
+            if(n)post.text.erase(at,n);else ++at;
         }
         post.text=clean(post.text,300);
         while(!post.text.empty() && post.text.back()<=L' ')post.text.pop_back();
@@ -189,8 +205,11 @@ OddsLine readOddsLine(const string& text){
 std::map<wstring,OddsLine> fetchOddsLines(vector<wstring> tokens){
     std::map<wstring,OddsLine> out;
     for(const auto& token:tokens){
-        auto line=readOddsLine(downloadFeed(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
-        if(line.price.size()>2)out[token]=std::move(line);
+        // One chart that cannot be had must not cost the others theirs.
+        try{
+            auto line=readOddsLine(downloadFeed(L"data-api.polymarket.com",L"/v2/prices-history?interval=1w&bucket_seconds=7200&token_id="+token));
+            if(line.price.size()>2)out[token]=std::move(line);
+        }catch(...){}
     }
     return out;
 }

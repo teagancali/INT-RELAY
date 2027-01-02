@@ -101,6 +101,17 @@ static int testBreaking(){
     CHECK(posts.size()==1 && posts[0].account==L"example_one" && posts[0].text==L"Explosions over Amman" &&
           posts[0].link==L"https://x.com/example_one/status/111" && posts[0].utc);
     CHECK(readXList("<html>Rate limit exceeded</html>").empty());
+    CHECK(breaking::subjects(L"Iranian navy closes the Strait of Hormuz") & breaking::subjects(L"Will Iran close Hormuz?"));
+    CHECK(!(breaking::subjects(L"Interceptions over Tel Aviv") & breaking::subjects(L"Will Russia take Kyiv?")));
+    CHECK(!breaking::subjects(L"Bitcoin above $200,000 this year?"));
+    // Pictures come from the picture server or not at all, and codes are read.
+    const auto shown=readXList(R"(<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"timeline":{"entries":[
+        {"content":{"tweet":{"id_str":"1","full_text":"Smoke &amp; fire \ud83d\udd25","created_at":"Sat Jan 02 01:24:00 +0000 2027","user":{"screen_name":"a"},
+          "extended_entities":{"media":[{"type":"video","media_url_https":"https://pbs.twimg.com/amplify_video_thumb/1/img/x.jpg"}]}}}},
+        {"content":{"tweet":{"id_str":"2","full_text":"Elsewhere","created_at":"Sat Jan 02 01:24:00 +0000 2027","user":{"screen_name":"b"},
+          "entities":{"media":[{"type":"photo","media_url_https":"https://example.com/x.jpg"}]}}}}
+    ]}}}}</script>)");
+    CHECK(shown.size()==2 && shown[0].text==L"Smoke & fire" && shown[0].video && !shown[0].media.empty() && shown[1].media.empty());
     // The settings come back as they were saved, and old files get the alerts.
     CHECK(!Config{}.mute && Config{}.alertKinds==defaultKinds && Config{}.osint && Config{}.xList.empty());
     return 0;

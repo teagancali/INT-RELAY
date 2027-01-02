@@ -288,6 +288,7 @@ private:
     bool wasAlarming=false;
     void tickStrips();
     void pages(HDC dc);
+    void pageTip(HDC dc); // What the tab under the pointer is for.
     bool analysisShown() const;
     void wireMenu();
     void startDrawing(bool area);

@@ -14,6 +14,7 @@ struct Status {
     double done=0,total=0; // Bytes, while downloading.
     double disk=0;         // Bytes the installed model takes.
     wstring error;
+    bool failing=false; // Installed, but the last question got no answer.
 };
 // The last known answer. Asks Ollama again when that is getting old.
 Status status();
@@ -22,6 +23,9 @@ void install();
 void cancel();
 void remove();
 void recheck();
+// Whether the Ollama app is on this computer, and a way to open it.
+bool ollamaHere();
+bool startOllama();
 // One reply to one question, or an empty string. Blocks: call from a worker.
 std::string ask(const std::string& system,const std::string& prompt,int words=160);
 // The same, on its own thread.

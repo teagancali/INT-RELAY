@@ -6,6 +6,7 @@
 #include <picojson.h>
 #ifndef __APPLE__
 #include <winhttp.h>
+#include <shellapi.h>
 #endif
 
 namespace hud::ai {
@@ -88,6 +89,28 @@ void recheck(){
     std::lock_guard<std::mutex> guard(s.lock);
     s.checked=0;
 }
+#ifndef __APPLE__
+namespace {
+std::wstring ollamaPath(){
+    wchar_t local[MAX_PATH]{};
+    const DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",local,MAX_PATH);
+    return n && n<MAX_PATH?std::wstring(local)+L"\\Programs\\Ollama\\ollama app.exe":std::wstring();
+}
+}
+bool ollamaHere(){
+    const auto path=ollamaPath();
+    return !path.empty() && GetFileAttributesW(path.c_str())!=INVALID_FILE_ATTRIBUTES;
+}
+bool startOllama(){
+    if(!ollamaHere())return false;
+    const bool started=reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr,L"open",ollamaPath().c_str(),nullptr,nullptr,SW_SHOWNORMAL))>32;
+    recheck();
+    return started;
+}
+#else
+bool ollamaHere(){return mac::ollamaApp(false);}
+bool startOllama(){const bool started=mac::ollamaApp(true);recheck();return started;}
+#endif
 void install(){
     auto& s=shared();
     {
@@ -145,7 +168,9 @@ std::string ask(const std::string& system,const std::string& prompt,int words){
         if(reply.size()+n>262144)return false;
         reply.append(data,n);return true;
     });
-    return code==200?readReply(reply):std::string();
+    auto said=code==200?readReply(reply):std::string();
+    {std::lock_guard<std::mutex> guard(s.lock);s.held.failing=said.empty();if(said.empty())s.checked=0;}
+    return said;
 }
 std::future<std::string> askLater(std::string system,std::string prompt,int words){
     return std::async(std::launch::async,[system=std::move(system),prompt=std::move(prompt),words]{return ask(system,prompt,words);});

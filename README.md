@@ -4,7 +4,7 @@
 
 ### The whole world on one screen
 
-Live aircraft, ships, satellites, weather, earthquakes, markets and breaking news,<br>
+Live aircraft, ships, satellites, weather, earthquakes, markets, breaking-news alerts and OSINTwire,<br>
 for Mac and Windows. **Free, open source, no account and no API key.**
 
 [![Latest release](https://img.shields.io/github/v/release/teagancali/INTMON?label=release&color=2ea3c7)](https://github.com/teagancali/INTMON/releases/latest)
@@ -12,13 +12,25 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2ea3c7)
 [![MIT License](https://img.shields.io/badge/license-MIT-2ea3c7)](LICENSE)
 
-## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v0.10.0/INTMON-0.10.0-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v0.10.0/INTMON-0.10.0.zip)
+## [⬇ Download for Mac](https://github.com/teagancali/INTMON/releases/download/v1.0.0/INTMON-1.0.0-mac.zip) &nbsp;·&nbsp; [⬇ Download for Windows](https://github.com/teagancali/INTMON/releases/download/v1.0.0/INTMON-1.0.0.zip)
 
 [Install](#install) · [What changed](docs/CHANGELOG.md) · [Guides](#guides) · [Credits](docs/sources.md)
 
 </div>
 
 ![INTMON dashboard with news, Deep Space Network, space stations, satellites, air traffic, day and night and flight restrictions](docs/images/mac-dashboard.png)
+
+## New in 1.0
+
+**OSINTwire** is a page of early, unverified reports as they are posted: photos and video, how fast posts are coming, related Polymarket odds, Risk watch and an optional AI analysis by a model on your own computer.
+
+<a href="docs/images/osintwire.png"><img src="docs/images/osintwire.png" alt="OSINTwire page with live posts, posting pace, prediction odds and risk watch, shown with sample posts"></a>
+
+<sub>Shown with sample posts. OSINTwire shows public live reports; add a public X list under Alerts &amp; OSINT to read its posts too.</sub>
+
+**Breaking-event alerts** for war, major national events and news near you. The pop-up appears whichever page you are on.
+
+<a href="docs/images/newswire-alert.png"><img src="docs/images/newswire-alert.png" alt="Newswire showing a war alert banner and the OSINTwire pane"></a>
 
 ## What it does
 

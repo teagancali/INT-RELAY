@@ -3,6 +3,7 @@
 #include "watch.hpp"
 #include "breaking.hpp"
 #include "alert-card.hpp"
+#include "layers.hpp"
 #include <array>
 #include <cmath>
 #include <functional>
@@ -84,7 +85,10 @@ WireReply fetchWire(const wstring& url,bool home,bool foreign=false);
 vector<WireGate> fetchGates();
 vector<WireCraft> fetchMilitary();
 // A post from a public X list. Nothing here has been checked by anyone.
-struct WirePost {Tick utc=0;wstring account,text,link;};
+struct WirePost {Tick utc=0;wstring account,text,link;
+    wstring media;      // Its photo, or a video's first frame.
+    bool video=false;
+};
 // The list's number, from its address or the number itself. Empty otherwise.
 wstring xListId(const wstring& typed);
 vector<WirePost> readXList(const std::string& html);
@@ -128,6 +132,37 @@ struct Wire {
     struct RiskRow {int score=0,day=0,recent=0,outlets=0,conflict=0;std::array<int,24> hours{};};
     vector<Source> sources;
     unsigned long long lastCame=0;
+    // The OSINT desk.
+    struct Picture {std::shared_ptr<const SkyPicture> picture;std::future<SkyPicture> task;bool tried=false;unsigned long long used=0;};
+    std::map<wstring,Picture> pictures; // By address on the picture server.
+    unsigned long long pictureClock=0;
+    std::shared_ptr<const SkyPicture> picture(const wstring& media,const wchar_t* size);
+    bool pictureStep();
+    bool pictureGone(const wstring& media,const wchar_t* size) const;
+    void drawPicture(const SkyPicture& p,const RECT& r,bool whole);
+    vector<WirePost> allPosts() const;
+    void osintView(const RECT& r,const Config& c);
+    bool briefStep(const Config& c,bool visible);
+    std::future<std::string> osintTask;
+    vector<wstring> osintLines;
+    wstring osintChange,osintWatch,jumpLink; // jumpLink: to open in the browser.
+    Tick osintBriefAt=0,osintBriefDue=0;
+    WirePost viewing;             // The picture open large, if it has a link.
+    bool osintPaused=false;
+    wstring postsTaskFor;        // The list the reading under way is of.
+    int osintTab=0;
+    bool onTab(const WirePost& p) const;
+    RECT paceRect{};             // The moving chart of how fast posts come.
+    vector<Tick> paceTimes;
+    void paceChart();
+    void oddsRow(const RECT& box,int index,bool roomy);
+    void deskOdds(const RECT& all,const vector<WirePost>& recent,const Config& c);
+    RECT dotRect{};              // The beating light on the desk's odds.
+    wstring deskCard;
+    vector<wstring> deskTokens;  // Charts the desk wants.
+    std::set<wstring> deskAsked;
+    int aiHelp(int x,int y,int w,int bottom,const wchar_t* what);
+    vector<WirePost> osintHeld;  // What was showing when paused.
     bool animate=true;           // As the settings have it, at the last drawing.
     // When each new post, report or alert came in, so that it deciphers into place.
     std::map<wstring,unsigned long long> appeared;
@@ -188,12 +223,12 @@ struct Wire {
     // A breaking event nobody has waved away yet.
     bool alarming(const Config& c)const{return urgent(c)!=nullptr;}
     // Three pages share this surface.
-    enum View {NewsView,WatchView,AnalysisView,GlobeView,BreakingView};
+    enum View {NewsView,WatchView,AnalysisView,GlobeView,BreakingView,OsintView};
     int view=NewsView;
-    void show(int next){if(next!=view){closeCard();view=next;hovered=-1;scrolls.fill(0);}}
+    void show(int next){if(next!=view){closeCard();view=next;hovered=-1;viewing={};scrolls.fill(0);}}
     // Left by a click for the window to carry out.
     std::function<void(Config&)> change;
-    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch,AskList,AskWords};
+    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch,AskList,AskWords,AskSettings};
     // The card over the page, for the helpers that answer back.
     void question(const wstring& asked);
     void watchSentence(const wstring& said,const Config& c);
