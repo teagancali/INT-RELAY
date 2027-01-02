@@ -1654,7 +1654,8 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     featureRect={};plot={};plotPoints=0;
     // The odds keep room for their chart, whatever shares the column.
     auto chart=[&](int weight,int others){
-        const int need=std::min(px(360),H*7/10);
+        // Less for it in a short window, so the headlines above still show.
+        const int need=std::min(px(360),H*(H<px(760)?55:70)/100);
         return H>need?std::max(weight,(others*need+H-need-1)/(H-need)):weight;
     };
     if(view==GlobeView)globeView({0,y0,w,y1},c);
@@ -1679,7 +1680,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
     }else if(wide>=1050){
         const int a=(w-2*gap)*42/100,b=(w-2*gap)*30/100,d=w-2*gap-a-b;
         if(!aiHere)column(0,a,{{24,everything},{chart(76,24),bets}});
-        else if(H<px(760))column(0,a,{{17,everything},{23,now},{chart(60,40),bets}});
+        else if(H<px(760))column(0,a,{{23,everything},{19,now},{chart(58,42),bets}});
         else column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
         column(a+gap,b,{{26,leading},{21,worldPart},{19,nation},{17,local},{17,trends}});
         if(!c.osint)column(a+b+2*gap,d,{{25,risks},{26,military},{18,passages},{18,official},{13,arrived}});
@@ -1692,7 +1693,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         else column(0,w,{{24,everything},{22,list},{17,leading},{chart(37,63),bets}});
     }else{
         const int a=(w-gap)*52/100;
-        if(aiHere)column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
+        if(aiHere && H>=px(600))column(0,a,{{21,everything},{22,now},{chart(57,43),bets}});
         else column(0,a,{{32,everything},{chart(68,32),bets}});
         if(!c.osint)column(a+gap,w-gap-a,{{30,leading},{26,risks},{17,military},{14,trends},{13,arrived}});
         else column(a+gap,w-gap-a,{{32,list},{26,leading},{25,risks},{17,military}});
