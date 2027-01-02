@@ -26,6 +26,14 @@ How the numbers work: the last number goes up for fixes (0.5.1) and the middle o
 - A headline about a strike on a country now pins the country struck on the map
 - New posts, reports and alerts decipher into place, as new headlines do
 
+**Fixed**
+
+- OSINTwire, alert settings and the AI setup steps now fit on laptop screens, including the pace chart, odds, Risk watch and the Mute and quiet hours buttons
+- Small windows: the Newswire panels, the alert banner and the footer no longer overlap or collapse, and the Watch cards show their whole text
+- Dismiss on the alert pop-up also takes the banner down
+- The local model's replies are no longer cut off or run together
+- Mac: the OSINTwire sidebar icon shows, and text that has to be cut short ends in "…"
+
 ## 0.9.2 (2026-12-31)
 
 **Changed**

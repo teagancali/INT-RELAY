@@ -26,6 +26,14 @@
 - A headline about a strike on a country now pins the country struck on the map
 - New posts, reports and alerts decipher into place, as new headlines do
 
+## Fixed in 1.0.0
+
+- OSINTwire, alert settings and the AI setup steps now fit on laptop screens, including the pace chart, odds, Risk watch and the Mute and quiet hours buttons
+- Small windows: the Newswire panels, the alert banner and the footer no longer overlap or collapse, and the Watch cards show their whole text
+- Dismiss on the alert pop-up also takes the banner down
+- The local model's replies are no longer cut off or run together
+- Mac: the OSINTwire sidebar icon shows, and text that has to be cut short ends in "…"
+
 ## New in 0.9.2
 
 - A tidier top bar: AI on the left, Night and Full view at the far right on every page, and less empty space under the logo
