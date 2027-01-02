@@ -1600,6 +1600,7 @@ struct Settings {
     void open(HWND parent,Config& settings,bool show=true,HWND dialogOwner=nullptr);
     void about(HWND parent,Config& settings);
     void ai(HWND parent,Config& settings); // Opens at the AI section.
+    void sources(HWND parent,Config& settings); // Opens at the OSINTwire's sources.
     void updateStatus(wstring text);
     void found(Report result,bool worldwide=true);
 };

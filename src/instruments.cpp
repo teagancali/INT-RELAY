@@ -1067,7 +1067,7 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
     }
     // The screen saver borrows the second network slot. A desktop radar
     // card alone never requests the regional cloud grid or incident polygons.
-    if(wall && c.fullMap && !hidden && !layerTask.valid() && !tasks.back().work.valid() && c.place.valid()){
+    if(wall && c.fullMap && !hidden && !layerTask.valid() && !tasks[1].work.valid() && c.place.valid()){
         bool clouds=c.on(Radar) && !c.alertsOnly && utc>=nextClouds;
         vector<wstring> ids;
         auto fires=views.find(Wildfires);
@@ -1087,9 +1087,43 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             });
         }
     }
-    // Two bounded workers. Always serve a manual selection before a background refresh.
+    // Draw what was here last time while the first requests are on their way.
+    if(!restored && !c.browsingMap && c.place.valid()){
+        restored=true;
+        vector<Metric> wanted;
+        for(auto& spec:channels)
+            if(c.on(spec.id) && network(spec.feed) && spec.feed==spec.id && spec.id!=Alerts && spec.id!=Lightning &&
+               spec.id!=AirEmergency && spec.id!=RoadCameras)wanted.push_back(spec.id);
+        kept=std::async(std::launch::async,[wanted=std::move(wanted),c,utc]{
+            dropOldFeeds();
+            Series out;
+            for(auto id:wanted){
+                keptAt=0;
+                try{
+                    auto found=getViews(id,c,utc,lastFeed);
+                    if(keptAt)for(auto& [key,view]:found)if(!view.offline && !view.empty()){
+                        view.stamp=keptAt;out[key]=std::move(view);
+                    }
+                }catch(...){}
+            }
+            return out;
+        });
+    }
+    if(ready(kept)){
+        Series found;
+        try{found=kept.get();}catch(...){}
+        for(auto& [id,view]:found){
+            // A fresh answer may already be here.
+            if(c.browsingMap || !c.on(id) || received[id] || (views.count(id) && !views.at(id).offline))continue;
+            received[id]=view.stamp;expires[id]=utc+120;
+            notices[id]=c.timeLabel(view.stamp)+L"  "+channel(id).source;
+            views[id]=std::move(view);
+        }
+    }
+    // Two bounded workers, and spares for first requests. Always serve a manual selection before a background refresh.
     for(auto& task:tasks)if(!task.work.valid()){
-        if(&task==&tasks.back() && layerTask.valid())continue;
+        if(&task==&tasks[1] && layerTask.valid())continue;
+        const bool spare=&task>&tasks[1];
         Metric target=Count;int best=-1;
         for(auto& spec:channels){
             Metric feed=spec.feed;
@@ -1100,7 +1134,8 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             // them. Local calculations and bundled data incur no network calls.
             if(!demand[spec.id] && feed!=Moon && feed!=StarChart && feed!=Repeater &&
                feed!=RadioWx && feed!=Plants && feed!=Iss)continue;
-            if((tasks[0].work.valid() && tasks[0].feed==feed)||(tasks[1].work.valid() && tasks[1].feed==feed))continue;
+            if((spare && due[feed]) ||
+               std::any_of(tasks.begin(),tasks.end(),[&](const Task& t){return t.work.valid() && t.feed==feed;}))continue;
             bool firstLocal=c.browsingMap && areaNews(feed) && (!lastRequest[feed] || waitingForArea[feed]);
             int rank=manualChecks[feed]?13:spec.id==requested?12:firstLocal?11:waitingForArea[feed]?10:alertSource(spec.id)?9:
                      m.layout.shows(spec.id)?8:demand[spec.id]?7:feed==Moon?6:!due[feed]?4:1;
@@ -1165,6 +1200,11 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             request.sparseNews=current.size()<newsGoal;
         }
         task.work=std::async(std::launch::async,[target,home=c.place,c=std::move(request),utc,path]{
+            // Warnings and live positions are never shown from an old copy.
+            struct Keeping {
+                Keeping(bool on){keepDownloads=on;}
+                ~Keeping(){keepDownloads=false;}
+            } keeping(target!=Alerts && target!=Lightning && target!=AirEmergency);
             if(target==Iss)return predictFromDisk(c.place,path,utc);
             if(target==StarChart)return Series{{StarChart,starChart(c.place,utc)}};
             if(target==Moon){Series out;ephemeris(out,c.place,utc);return out;}

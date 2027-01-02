@@ -1444,6 +1444,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         case MapSettings:a.settings.open(hwnd,a.config);break;
         case MapAbout:a.settings.about(hwnd,a.config);break;
         case MapAiSettings:a.settings.ai(hwnd,a.config);break;
+        case MapSourceSettings:a.settings.sources(hwnd,a.config);break;
         case MapOddsWidget:a.showOdds(!a.config.oddsWidget);break;
         case MapTour:showWelcome(a.monitor.window,a.config,false);break;
         case SaveWindow:a.rememberMapSize();break;

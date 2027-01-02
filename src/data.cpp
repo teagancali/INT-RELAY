@@ -1,3 +1,5 @@
+#include <fstream>
+#include <filesystem>
 #include "map-search.hpp"
 #ifndef __APPLE__
 #include <shlobj.h>
@@ -899,6 +901,7 @@ bool WeatherCache::load(const wstring& path,const Place& place,Tick utc){
 
 // Fixed HTTPS endpoints only. Never block the tray thread or allow a redirect
 // to send a location to a different service.
+static string keep(const wchar_t* host,const wstring& path,string data);
 static string download(const wchar_t* host,const wstring& path,bool schedule=false,unsigned* retrySeconds=nullptr,size_t cap=0,bool quick=false,[[maybe_unused]] bool follow=false){
     const bool orbit=!wcscmp(host,L"celestrak.org");
     const bool marine=!wcscmp(host,L"ais.openwaters.io");
@@ -998,7 +1001,7 @@ string wikiData(const wstring& path,unsigned& retry){
     return download(L"www.wikidata.org",path,false,&retry,3*1024*1024,true);
 }
 string downloadLookup(const wchar_t* host,const wstring& path,unsigned& retry){
-    return download(host,path,false,&retry,1024*1024);
+    return keep(host,path,download(host,path,false,&retry,1024*1024));
 }
 // TileJSON points at a versioned path. Accept only the version, keeping
 // every request on the same HTTPS host.
@@ -1026,11 +1029,54 @@ string terrainData(int z,int x,int y,unsigned& retry){
 string streetData(const wstring& path,unsigned& retry){
     return download(L"tiles.openfreemap.org",path,false,&retry,3*1024*1024,true);
 }
+thread_local bool keepDownloads=false;
+thread_local unsigned long long keptAt=0;
+static std::filesystem::path keptFile(const wchar_t* host,const wstring& path){
+    // The name says nothing of what was asked, which can include the place.
+    const auto name=std::to_wstring(std::hash<wstring>{}(wstring(host)+path));
+    const auto whole=telemetryPath()+L"panels";
+#ifdef __APPLE__
+    return std::filesystem::path(mac::path(whole))/std::filesystem::path(mac::path(name));
+#else
+    return std::filesystem::path(whole)/name;
+#endif
+}
+static string keep(const wchar_t* host,const wstring& path,string data){
+    if(!keepDownloads || data.empty() || data.size()>3*1024*1024)return data;
+    std::error_code error;
+    const auto file=keptFile(host,path);
+    std::filesystem::create_directories(file.parent_path(),error);
+    auto next=file;next+=".new";
+    {
+        std::ofstream out(next,std::ios::binary);
+        out<<utcSeconds()<<'\n';
+        out.write(data.data(),std::streamsize(data.size()));
+        if(!out)return data;
+    }
+    std::filesystem::rename(next,file,error);
+    return data;
+}
+string lastFeed(const wchar_t* host,const wstring& path){
+    std::ifstream in(keptFile(host,path),std::ios::binary);
+    unsigned long long at=0;
+    if(!(in>>at) || in.get()!='\n' || at+6*3600<utcSeconds())return {};
+    string data{std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>()};
+    if(!data.empty() && (!keptAt || at<keptAt))keptAt=at;
+    return data;
+}
+// Some addresses carry the date, so a copy may never be asked for again.
+void dropOldFeeds(){
+    std::error_code error;
+    const auto folder=keptFile(L"",L"").parent_path();
+    const auto limit=std::filesystem::file_time_type::clock::now()-std::chrono::hours(24);
+    for(std::filesystem::directory_iterator at(folder,error),end;!error && at!=end;at.increment(error))
+        if(std::filesystem::last_write_time(at->path(),error)<limit)std::filesystem::remove(at->path(),error);
+}
 // Only for news feed addresses the user typed into Settings.
 string downloadUserFeed(const wstring& host,const wstring& path){
-    return download(host.c_str(),path,false,nullptr,4*1024*1024,false,true);
+    return keep(host.c_str(),path,download(host.c_str(),path,false,nullptr,4*1024*1024,false,true));
 }
-string downloadFeed(const wchar_t* host,const wstring& path){
+static string fetchFeed(const wchar_t* host,const wstring& path){
     // Fixed provider allowlist at call sites. Never follow externally supplied URLs.
     if(!wcscmp(host,L"news.google.com"))return download(host,path,false,nullptr,1024*1024,true);
     if(path==L"/feed/" || path==L"/news/local-news/feed/" || path==L"/local/rss2.0.xml" ||
@@ -1040,6 +1086,7 @@ string downloadFeed(const wchar_t* host,const wstring& path){
     const bool odds=!wcscmp(host,L"gamma-api.polymarket.com");
     return download(host,path,false,nullptr,(odds?8u:(fire || !wcscmp(host,L"api.weather.gov"))?16u:4u)*1024*1024);
 }
+string downloadFeed(const wchar_t* host,const wstring& path){return keep(host,path,fetchFeed(host,path));}
 wstring fetchAddress(bool ipv6){
     return parseAddress(download(ipv6?L"api6.ipify.org":L"api.ipify.org",L"/"),ipv6);
 }

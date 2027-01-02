@@ -249,7 +249,7 @@ struct Wire {
     void show(int next){if(next!=view){closeCard();view=next;hovered=-1;viewing={};scrolls.fill(0);}}
     // Left by a click for the window to carry out.
     std::function<void(Config&)> change;
-    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch,AskList,AskWords,AskSettings};
+    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch,AskList,AskWords,AskSettings,AskSources};
     // The card over the page, for the helpers that answer back.
     void question(const wstring& asked);
     void watchSentence(const wstring& said,const Config& c);

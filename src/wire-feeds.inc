@@ -20,6 +20,8 @@ WireReply fetchWire(const wstring& url,bool home,bool foreign){
                     stamp=iso(format(L"%04d-%02d-%02dT%02d:%02d:00Z",year,int(i/3)+1,day,h,m));
             }
         }
+        // Some feeds still give plain addresses. A story opens over the safe one.
+        if(foreign && item.link.rfind(L"http://",0)==0)item.link.insert(4,L"s");
         if(!stamp || stamp>utc+900 || stamp+(home?7*86400:36*3600)<utc || item.title.empty() || !reportUrl(item.link) ||
            (!home && !foreign && !newsLanguage::english(item.title)))continue;
         out.push_back({std::min(stamp,utc),clean(item.title,220),clean(item.description,520),item.link});

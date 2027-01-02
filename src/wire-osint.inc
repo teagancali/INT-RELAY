@@ -305,7 +305,7 @@ void Wire::osintView(const RECT& all,const Config& c){
         if(tx+size.cx+px(18)>r.right-px(6)){tx=r.left+px(9);y+=px(26);}
         tx=button(tx,y,osintTabs[i],osintTab==i,amber,[this,i]{osintTab=i;scrolls[Posts]=0;})+px(6);
     }
-    // Two switches: a sound for each new post, and the second source.
+    // A sound for each new post, and the way to what feeds the page.
     {
         auto toggle=[&](const wchar_t* word,bool on,std::function<void()> act){
             SIZE size{};SelectObject(page,strong);GetTextExtentPoint32W(page,word,int(wcslen(word)),&size);
@@ -314,8 +314,8 @@ void Wire::osintView(const RECT& all,const Config& c){
         };
         toggle(c.postSound?L"POST SOUND: ON":L"POST SOUND: OFF",c.postSound,[this]{
             change=[](Config& k){k.postSound=!k.postSound;if(k.postSound)sound(10);};});
-        toggle(c.situation?L"MONITOR THE SITUATION: ON":L"MONITOR THE SITUATION: OFF",c.situation,[this]{
-            change=[](Config& k){k.situation=!k.situation;};});
+        // Every feed into this page, each with its switch.
+        toggle(L"CHOOSE SOURCES",false,[this]{ask=AskSources;});
     }
     y+=px(30);
     r.top=y;

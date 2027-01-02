@@ -398,6 +398,12 @@ void Settings::ai(HWND parent,Config& settings){
     tab=AiPage;build();
     SetFocus(GetDlgItem(window,AiTab));
 }
+void Settings::sources(HWND parent,Config& settings){
+    open(parent,settings);
+    if(!window)return;
+    tab=SourcesPage;build();
+    SetFocus(GetDlgItem(window,SourcesTab));
+}
 void Settings::scrollReadings(int position){
     if(!readingList || categoryOffsets.empty())return;
     SCROLLINFO range{};range.cbSize=sizeof(range);range.fMask=SIF_POS;range.nPos=position;

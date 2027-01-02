@@ -16,7 +16,8 @@
 - Add source puts your own X lists and RSS feeds beside it. Turn them on or off, or remove them, in Settings, Sources
 - Settings, Sources also has switches for The War Zone, USNI News, Breaking Defense, Naval News, The Aviationist, Bellingcat, War Department news and State Department travel advisories, all off to start
 - The last posts are saved, so they show as soon as the app opens and stay up if X stops answering for a while
-- Monitor the Situation's automated reports are now a switch, on the OSINTwire and under Alerts & OSINT, and start off
+- Monitor the Situation's automated reports are now a switch, in Settings, Sources and under Alerts & OSINT, and start off
+- Choose sources on the OSINTwire opens the switches for everything that feeds it
 - OSINTwire can make a small sound for each new post. It is off until you turn it on, and follows Mute all sound and quiet hours
 - AI analysis on the OSINTwire: shorter points that name the account they came from, points with no source left out, opinions skipped, and no rewrite while the posts are unchanged
 - The sidebar now reads Map, OSINTwire, Newswire, Watch and Analysis, then Dashboard
@@ -24,6 +25,8 @@
 
 ## Fixed in 1.0.1
 - Fixed a crash that could close the app while it checked for breaking news
+- The Dashboard fills at once when the app opens: panels show their last readings, marked with their time, while new ones load
+- Zooming the map no longer stalls or blurs when zooming in from far out
 - Alerts keep arriving promptly on a Mac with the window closed: macOS no longer puts the app to sleep
 - Snooze and Dismiss on the alert banner also close the pop-up
 - The time on the Air Traffic panel is no longer cut off

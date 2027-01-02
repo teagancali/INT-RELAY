@@ -2583,6 +2583,7 @@ LRESULT MapWindow::message(UINT msg,WPARAM wp,LPARAM lp){
             if(asked==Wire::AskWatch)beginNaming(NewWatch,{},L"e.g. tankers near Taiwan, then Enter");
             if(asked==Wire::AskList)beginNaming(NewList,{},L"X list or RSS link, then Enter");
             if(asked==Wire::AskSettings)PostMessageW(host,mapEvent,MapAiSettings,0);
+            if(asked==Wire::AskSources)PostMessageW(host,mapEvent,MapSourceSettings,0);
             if(asked==Wire::AskWords)beginNaming(NewWords,prefs->alertWords,L"Words, comma separated, then Enter");
             if(!address.empty())openReport(window,address);
             return 0;
