@@ -74,6 +74,30 @@ std::string readReply(const std::string& json){
     return text.is<std::string>()?text.get<std::string>():std::string();
 }
 std::string quoted(const std::string& text){return J(text).serialize();}
+std::wstring replyText(const std::string& utf8){
+    // Not fromBytes: that is for short single lines and keeps only 320 bytes.
+    const int bytes=int(std::min<size_t>(utf8.size(),8192));
+    std::wstring out(size_t(bytes),L'\0');
+    out.resize(size_t(MultiByteToWideChar(CP_UTF8,0,utf8.data(),bytes,out.data(),bytes)));
+    return out;
+}
+Brief readBrief(const std::wstring& said){
+    Brief out;
+    for(size_t at=0,end;at<said.size();at=end+1){
+        end=said.find(L'\n',at);if(end==std::wstring::npos)end=said.size();
+        std::wstring line=said.substr(at,end-at);
+        while(!line.empty() && (line.front()<=L' ' || line.front()==L'*' || line.front()==L'#'))line.erase(line.begin());
+        while(!line.empty() && (line.back()<=L' ' || line.back()==L'*'))line.pop_back();
+        if(line.size()>260)line.resize(260);
+        if(!line.compare(0,2,L"- "))line.erase(0,2);
+        if(line.empty())continue;
+        auto after=[&](size_t n){while(n<line.size() && (line[n]==L' ' || line[n]==L'*'))++n;return line.substr(n);};
+        if(!line.compare(0,7,L"CHANGE:"))out.change=after(7);
+        else if(!line.compare(0,6,L"WATCH:"))out.watch=after(6);
+        else if(out.lines.size()<5)out.lines.push_back(line);
+    }
+    return out;
+}
 Status status(){
     auto& s=shared();
     std::lock_guard<std::mutex> guard(s.lock);

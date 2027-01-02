@@ -25,7 +25,7 @@ constexpr Tick briefWindow=900,briefEvery=300;
 }
 // One plain line from a reply, with any made-up report numbers taken out.
 wstring tidyReply(const std::string& reply,int reports){
-    const wstring in=fromBytes(reply);
+    const wstring in=ai::replyText(reply);
     wstring out;
     for(size_t i=0;i<in.size();++i){
         wchar_t c=in[i];

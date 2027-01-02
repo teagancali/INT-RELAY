@@ -2,6 +2,7 @@
 #include "hud.hpp"
 #include <functional>
 #include <future>
+#include <vector>
 
 // Custom build: the optional AI model. It runs on this computer under Ollama,
 // which people install themselves. Nothing here talks to anything but
@@ -35,7 +36,14 @@ void unload();
 // Readers, kept apart so they can be tested without Ollama.
 double readInstalled(const std::string& tags);                       // Bytes, or -1.
 bool readProgress(const std::string& line,double& done,double& total,std::string& error);
+// The whole of a reply as text, line breaks kept.
+std::wstring replyText(const std::string& utf8);
 std::string readReply(const std::string& json);
+// A whole reply as text, line breaks kept.
+std::wstring replyText(const std::string& utf8);
+// The OSINTwire briefing, read from a reply: up to five points and two labelled lines.
+struct Brief {std::vector<std::wstring> lines;std::wstring change,watch;};
+Brief readBrief(const std::wstring& reply);
 // Text safe to place in a request.
 std::string quoted(const std::string& text);
 

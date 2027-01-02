@@ -8,6 +8,7 @@ namespace mac {
 enum class Command {About,Settings,Map,Quit,Close,Full,Saver,Options};
 extern void (*onCommand)(Command);
 extern UINT frameMessage;  // Held back while its window is covered.
+bool knownSymbol(wchar_t code); // Whether the Mac has a picture for a Windows symbol.
 extern bool alwaysShown;   // For test pictures: draw even behind other windows.
 extern bool background;    // For tests: no Dock icon, never in front, never takes the keyboard.
 void startApplication(); // once, before the first window

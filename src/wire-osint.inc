@@ -101,22 +101,9 @@ bool Wire::briefStep(const Config& c,bool visible){
     if(osintTask.valid() && osintTask.wait_for(std::chrono::seconds(0))==std::future_status::ready){
         std::string reply;
         try{reply=osintTask.get();}catch(...){}
-        const wstring said=fromBytes(reply);
-        vector<wstring> lines;wstring turned,next;
-        for(size_t at=0,end;at<said.size();at=end+1){
-            end=said.find(L'\n',at);if(end==wstring::npos)end=said.size();
-            wstring line=said.substr(at,end-at);
-            while(!line.empty() && (line.front()<=L' ' || line.front()==L'*' || line.front()==L'#'))line.erase(line.begin());
-            while(!line.empty() && (line.back()<=L' ' || line.back()==L'*'))line.pop_back();
-            if(line.size()>260)line.resize(260);
-            if(!line.compare(0,2,L"- "))line.erase(0,2);
-            if(line.empty())continue;
-            if(!line.compare(0,7,L"CHANGE:"))turned=line.substr(7);
-            else if(!line.compare(0,6,L"WATCH:"))next=line.substr(6);
-            else if(lines.size()<5)lines.push_back(line);
-        }
-        if(!lines.empty()){
-            osintLines=std::move(lines);osintChange=std::move(turned);osintWatch=std::move(next);osintBriefAt=utcSeconds();
+        auto said=ai::readBrief(ai::replyText(reply));
+        if(!said.lines.empty()){
+            osintLines=std::move(said.lines);osintChange=std::move(said.change);osintWatch=std::move(said.watch);osintBriefAt=utcSeconds();
             arrived(L"brief "+std::to_wstring(osintBriefAt));
         }
         changed=true;
@@ -229,6 +216,8 @@ void Wire::deskOdds(const RECT& all,const vector<WirePost>& recent,const Config&
         const auto t=c.displayTime(oddsAt);
         when+=(stale?L"  NOT UPDATING ":L"  UPDATED ")+(stale?clockText(t.wHour,t.wMinute):clockText(t.wHour,t.wMinute,t.wSecond));
     }
+    // A narrow column has room for the warning only.
+    if(all.right-all.left<px(460))when=stale?L"NOT UPDATING":L"NOT FACTS";
     auto r=frame(Odds,all,L"Prediction odds",when,amber);
     // Kept fresher while this page is open.
     if(utc>oddsAt+45 && oddsDue>utc+30)oddsDue=utc;
@@ -273,7 +262,11 @@ void Wire::deskOdds(const RECT& all,const vector<WirePost>& recent,const Config&
 void Wire::osintView(const RECT& all,const Config& c){
     const int gap=px(6);
     const bool narrow=MulDiv(all.right-all.left,96,scale)<900;
-    const int split=narrow?all.right:all.left+(all.right-all.left)*62/100;
+    // Too short to stack the odds and Risk watch under the analysis, as on a laptop:
+    // they get a column of their own.
+    const bool three=!narrow && all.bottom-all.top<=px(620) && MulDiv(all.right-all.left,96,scale)>=860;
+    const int split=narrow?all.right:all.left+(all.right-all.left)*(three?44:62)/100,
+              split2=three?all.left+(all.right-all.left)*69/100:all.right;
     const auto utc=utcSeconds();
     const auto every=osintPaused?osintHeld:allPosts();
     vector<WirePost> list;
@@ -347,11 +340,12 @@ void Wire::osintView(const RECT& all,const Config& c){
     // ---- the briefing and the pace
     if(!narrow){
         const int high=all.bottom-all.top,paceHigh=std::min(px(170),high*22/100);
-        const int riskHigh=high>px(700)?std::min(px(150),high*17/100):0;
-        const int oddsHigh=high>px(620)?std::min(px(272),high*31/100):0;
-        const int paceTop=all.top+std::max(px(200),high-paceHigh-riskHigh-oddsHigh-gap*(1+(riskHigh?1:0)+(oddsHigh?1:0)));
-        auto b=frame(Everything,{split+gap/2,all.top,all.right-gap,paceTop-gap},L"AI analysis  ·  last 10 minutes",
-                     !aiOn?L"AI IS OFF":osintBriefAt?L"AI, CAN BE WRONG  ·  "+upperCase(ago(osintBriefAt,utc))+L" AGO":wstring(L"AI, CAN BE WRONG"),amber);
+        const int riskHigh=!three && high>px(700)?std::min(px(150),high*17/100):0;
+        const int oddsHigh=!three && high>px(620)?std::min(px(272),high*31/100):0;
+        const int side=three?split2-gap/2:all.right-gap;
+        const int paceTop=all.top+(three?high-paceHigh:std::max(px(200),high-paceHigh-riskHigh-oddsHigh-gap*(1+(riskHigh?1:0)+(oddsHigh?1:0))));
+        auto b=frame(Everything,{split+gap/2,all.top,side,paceTop-gap},three?L"AI  ·  last 10 minutes":L"AI analysis  ·  last 10 minutes",
+                     !aiOn?L"AI IS OFF":three?wstring(L"CAN BE WRONG"):osintBriefAt?L"AI, CAN BE WRONG  ·  "+upperCase(ago(osintBriefAt,utc))+L" AGO":wstring(L"AI, CAN BE WRONG"),amber);
         const int x=b.left+px(12),w=b.right-b.left-px(24);
         int by=b.top+px(8);
         if(!aiOn || ai::status().failing){
@@ -360,22 +354,24 @@ void Wire::osintView(const RECT& all,const Config& c){
             text(mono,recent<3?L"TOO FEW POSTS TO SUM UP YET.":L"THE MODEL IS READING…",x,by,w,px(22),faint);
         }else{
             const float read=animate?deciphered(L"brief "+std::to_wstring(osintBriefAt)):1.f;
-            auto say=[&](const wstring& line,int indent,COLORREF ink){
+            auto say=[&](const wstring& line,int indent,COLORREF ink,int foot){
                 by=paragraph(body,read<1?blocks::scrambled(line,size_t(line.size()*read),GetTickCount64()/45):line,
-                             x+indent,by,w-indent,b.bottom,read<1?green:ink)+px(8);
+                             x+indent,by,w-indent,foot,read<1?green:ink)+px(8);
             };
+            // Room kept under the points for what changed and what comes next.
+            const int foot=b.bottom-px(72)*(int(!osintChange.empty())+int(!osintWatch.empty()));
             for(const auto& line:osintLines){
-                if(by+px(20)>b.bottom)break;
+                if(by+px(20)>foot)break;
                 text(strong,L">",x,by,px(12),px(18),amber);
-                say(line,px(18),bright);
+                say(line,px(18),bright,foot);
             }
             for(const auto& [label,words]:{std::pair<const wchar_t*,const wstring*>{L"WHAT CHANGED",&osintChange},{L"WATCH NEXT",&osintWatch}}){
                 if(words->empty() || by+px(40)>b.bottom)continue;
                 text(small,label,x,by,w,px(16),quiet);by+=px(18);
-                say(*words,0,normal);
+                say(*words,0,normal,b.bottom);
             }
         }
-        paceRect=frame(History,{split+gap/2,paceTop,all.right-gap,paceTop+paceHigh},L"Pace",L"POSTS EVERY 2 MINUTES",amber);
+        paceRect=frame(History,{split+gap/2,paceTop,side,paceTop+paceHigh},L"Pace",L"POSTS EVERY 2 MINUTES",amber);
         paceChart();
         int below=paceTop+paceHigh+gap;
         if(oddsHigh){
@@ -383,6 +379,11 @@ void Wire::osintView(const RECT& all,const Config& c){
             below+=oddsHigh+gap;
         }
         if(riskHigh)riskPane({split+gap/2,below,all.right-gap,all.bottom});
+        if(three){
+            const int middle=all.top+high*55/100;
+            deskOdds({split2+gap/2,all.top,all.right-gap,middle-gap/2},every,c);
+            riskPane({split2+gap/2,middle+gap/2,all.right-gap,all.bottom});
+        }
     }
     // ---- one picture, large
     if(viewing.link.empty())return;

@@ -1035,7 +1035,7 @@ void Wire::oddsCard(const RECT& r,const WireOdds& o,int at,int count,const Confi
     RECT box{x,r.top+px(8),x+w-number-px(10),r.top+px(62)};
     DrawTextW(page,o.question.c_str(),int(o.question.size()),&box,DT_WORDBREAK|DT_NOPREFIX|DT_END_ELLIPSIS|DT_EDITCONTROL);
     // A short card keeps the chart's own labels clear of the words above it.
-    const int top=r.top+px(r.bottom-r.top<px(200)?86:74),foot=r.bottom-px(24);
+    const int top=r.top+px(r.bottom-r.top<px(200) || w<px(360)?88:74),foot=r.bottom-px(24);
     // Every date or name sits under the chart, two across where there is room.
     // The chart keeps the full width, and gets the height first.
     const bool several=o.choices.size()>1;

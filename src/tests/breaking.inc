@@ -1,6 +1,13 @@
 // Custom build: breaking events. The headlines follow the night of 2 January 2027.
 static int testBreaking(){
     using namespace breaking;
+    // A reply longer than a headline keeps its end and its lines.
+    {
+        const std::string long_(300,'x');
+        const auto brief=ai::readBrief(ai::replyText("- "+long_+"\n- Second \xc3\xa9\n**CHANGE:** more\nWATCH: the strait\n"));
+        CHECK(brief.lines.size()==2 && brief.lines[0].size()==258 && brief.lines[1]==L"Second \u00e9");
+        CHECK(brief.change==L"more" && brief.watch==L"the strait");
+    }
     CHECK(tag(L"US and Israel launch new strikes on Iran").kinds&(1u<<breaking::Strike));
     CHECK(tag(L"US and Israel launch new strikes on Iran").theatre==0);
     CHECK(tag(L"Iran fires missiles at Israel").kinds&(1u<<breaking::Launch));
