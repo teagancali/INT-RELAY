@@ -3,11 +3,34 @@
 
 ## Install
 
-**Mac** (Apple silicon, macOS 13 or later): download `INTMON-1.0.0-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+**Mac** (Apple silicon, macOS 13 or later): download `INTMON-1.0.1-mac.zip` below, open it and drag INTMON to Applications. The first time, macOS blocks it because it has no paid Apple signature. Click Done, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-**Windows** (10 and 11): download `INTMON-1.0.0.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
+**Windows** (10 and 11): download `INTMON-1.0.1.zip` below, extract it and open `INTMON.exe`. If Windows warns you, click **More info**, then **Run anyway**.
 
 **Coming from INT RELAY?** Download the file above and use it in place of the old app. Its Update button cannot install this version. Your settings and layouts are kept.
+
+## New in 1.0.1
+
+- OSINTwire now reads a public X list out of the box
+- The list is read every 35 seconds, which stays safely inside X's limit. Closing and reopening the app does not use up the limit
+- Add source puts your own X lists and RSS feeds beside it. Turn them on or off, or remove them, in Settings, Sources
+- Settings, Sources also has switches for The War Zone, USNI News, Breaking Defense, Naval News, The Aviationist, Bellingcat, War Department news and State Department travel advisories, all off to start
+- The last posts are saved, so they show as soon as the app opens and stay up if X stops answering for a while
+- Monitor the Situation's automated reports are now a switch, in Settings, Sources and under Alerts & OSINT, and start off
+- Choose sources on the OSINTwire opens the switches for everything that feeds it
+- OSINTwire can make a small sound for each new post. It is off until you turn it on, and follows Mute all sound and quiet hours
+- AI analysis on the OSINTwire: shorter points that name the account they came from, points with no source left out, opinions skipped, and no rewrite while the posts are unchanged
+- The sidebar now reads Map, OSINTwire, Newswire, Watch and Analysis, then Dashboard
+- New sounds throughout: a wire machine typing, then dry tones. War alerts sound the tones twice
+
+## Fixed in 1.0.1
+- Fixed a crash that could close the app while it checked for breaking news
+- The Dashboard fills at once when the app opens: panels show their last readings, marked with their time, while new ones load
+- Zooming the map no longer stalls or blurs when zooming in from far out
+- Alerts keep arriving promptly on a Mac with the window closed: macOS no longer puts the app to sleep
+- Snooze and Dismiss on the alert banner also close the pop-up
+- The time on the Air Traffic panel is no longer cut off
+- Long satellite numbers no longer crowd the Satellites panel
 
 ## New in 1.0.0
 

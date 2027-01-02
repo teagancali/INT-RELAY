@@ -58,6 +58,12 @@ void CloseThreadpoolWork(PTP_WORK w){delete w;}
 // With --pictures and a folder, a USR1 signal runs the clicks and keys in its
 // script.txt and saves PNGs of the windows there. The app draws the pictures
 // itself, so tests need no screen recording permission.
+// With the window closed the news is still being watched, so macOS must not put
+// the app to sleep. The Mac itself may still sleep.
+static void stayAwake(){
+    static id<NSObject> watching;
+    watching=[NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"Watching for breaking news"];
+}
 static void watchForPictures(){
     auto args=NSProcessInfo.processInfo.arguments;
     const auto at=[args indexOfObject:@"--pictures"];
@@ -93,7 +99,7 @@ int main(int argc,char** argv){
         mac::startApplication();
         mac::onCommand=hud::macCommand;
         mac::frameMessage=hud::widgetMapReady;
-        watchForPictures();
+        watchForPictures();stayAwake();
         hud::observePlayers(); // Without this, "now playing" stays empty.
         return hud::macRun(args.c_str());
     }

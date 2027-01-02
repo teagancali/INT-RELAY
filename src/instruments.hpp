@@ -44,6 +44,14 @@ inline unsigned railId(const wstring& run){
     return run.empty()?0:value?value:1;
 }
 string downloadFeed(const wchar_t* host,const wstring& path);
+// The Dashboard's last downloads are kept, so that it can be drawn as soon as
+// the app opens. Only a thread that sets this saves what it fetches.
+extern thread_local bool keepDownloads;
+// A Load that answers with what was kept, if it is under six hours old.
+// `keptAt` is then the time of the oldest answer it gave.
+extern thread_local unsigned long long keptAt;
+string lastFeed(const wchar_t* host,const wstring& path);
+void dropOldFeeds(); // Copies over a day old.
 string terrainData(int z,int x,int y,unsigned& retry);
 vector<uint32_t> terrainTile(int z,int x,int y,unsigned& retry);
 wstring streetVersion(const string& json);
@@ -254,7 +262,11 @@ struct Instruments {
         unsigned revision=0;
         bool browsing=false;
     };
-    std::array<Task,2> tasks;
+    // Two for the usual round. The rest only fetch a reading for the first time,
+    // so that a Dashboard fills at once when the app opens.
+    std::array<Task,6> tasks;
+    std::future<Series> kept; // What was on the panels last time.
+    bool restored=false;
     std::future<RegionalLayers> layerTask;
     unsigned layerRevision=0;
     Tick nextClouds=0,nextBoundaries=0;

@@ -354,46 +354,71 @@ size_t Instrument::pick(Tick utc,int* firstLine) const{
     if(kind==Table && !points.empty() && !points.front().sources.empty())return size_t(elapsed/18)%count;
     return size_t(elapsed/4)%count;
 }
-// The longer calls, made from a few notes each, as whole WAV files in memory:
-// 4 an alert, 5 war, 6 a national emergency, 7 a local one, 8 dismiss, 9 snooze.
+static vector<uint8_t> wavFile(const vector<double>& mix,int rate){
+    vector<uint8_t> out(44+mix.size()*2);
+    auto put=[&](size_t at,uint32_t v,int bytes){for(int b=0;b<bytes;++b)out[at+b]=uint8_t(v>>(8*b));};
+    memcpy(out.data(),"RIFF",4);put(4,uint32_t(out.size()-8),4);memcpy(out.data()+8,"WAVEfmt ",8);
+    put(16,16,4);put(20,1,2);put(22,1,2);put(24,uint32_t(rate),4);put(28,uint32_t(rate*2),4);put(32,2,2);put(34,16,2);
+    memcpy(out.data()+36,"data",4);put(40,uint32_t(mix.size()*2),4);
+    for(size_t i=0;i<mix.size();++i)put(44+i*2,uint16_t(int16_t(std::max(-32767.,std::min(32767.,mix[i])))),2);
+    return out;
+}
+// Every sound the app makes, as whole WAV files in memory.
 static const vector<uint8_t>& callTone(int kind){
-    struct Note {double hz,start,length,loud;};
-    static const auto build=[](double seconds,std::initializer_list<Note> notes){
-        constexpr int rate=22050;
-        vector<double> mix(size_t(seconds*rate),0);
-        for(const auto& note:notes)for(int i=0;i<int(note.length*rate);++i){
-            const size_t at=size_t(note.start*rate)+i;
-            if(at>=mix.size())break;
-            const double t=double(i)/rate,w=t*360*deg*note.hz,
-                         shape=std::min(1.,t/.006)*std::min(1.,(note.length-t)/.03)*std::exp(-2.2*t/note.length);
-            mix[at]+=note.loud*shape*(std::sin(w)+.28*std::sin(2*w)+.14*std::sin(3*w));
+    // One voice for the whole app: a wire machine's keys, then dry tones.
+    struct Tone {double at,hz,loud;};
+    static const auto wire=[](int keys,double pace,double lead,std::initializer_list<Tone> tones,double peakAt){
+        constexpr int rate=44100;
+        constexpr double tau=6.283185307179586,held=.16;
+        const double turn=keys?(keys-1)*pace+lead:0;
+        double last=turn+keys*.01;
+        for(const auto& t:tones)last=std::max(last,turn+t.at+held);
+        vector<double> dry(size_t((last+.12)*rate),0);
+        auto add=[&](double start,double length,auto&& voice){
+            for(int i=0;i<int(length*rate);++i){
+                const size_t at=size_t(start*rate)+i;
+                if(at>=dry.size())break;
+                const double t=double(i)/rate;
+                dry[at]+=voice(t)*std::min(1.,t/.002)*std::min(1.,(length-t)/.015);
+            }
+        };
+        uint32_t seed=7;
+        for(int k=0;k<keys;++k){
+            double before=0;
+            add(k*pace,.03,[&](double t){
+                seed=seed*1664525u+1013904223u;
+                const double n=double(seed>>8)/8388608.-1,edge=n-before;before=n;
+                return .5*(edge*std::exp(-420*t)+.5*std::sin(tau*2100*t)*std::exp(-300*t));
+            });
         }
-        const size_t echo=size_t(.085*rate);
-        for(size_t i=echo;i<mix.size();++i)mix[i]+=.28*mix[i-echo];
-        vector<uint8_t> out(44+mix.size()*2);
-        auto put=[&](size_t at,uint32_t v,int bytes){for(int b=0;b<bytes;++b)out[at+b]=uint8_t(v>>(8*b));};
-        memcpy(out.data(),"RIFF",4);put(4,uint32_t(out.size()-8),4);memcpy(out.data()+8,"WAVEfmt ",8);
-        put(16,16,4);put(20,1,2);put(22,1,2);put(24,rate,4);put(28,rate*2,4);put(32,2,2);put(34,16,2);
-        memcpy(out.data()+36,"data",4);put(40,uint32_t(mix.size()*2),4);
-        for(size_t i=0;i<mix.size();++i)put(44+i*2,uint16_t(int16_t(std::max(-32767.,std::min(32767.,mix[i])))),2);
-        return out;
+        for(const auto& tone:tones)add(turn+tone.at,held,[&](double t){
+            const double w=tau*tone.hz*t;
+            return tone.loud*(std::sin(w)+.5*std::sin(1.5*w)+.15*std::sin(3*w))/3;
+        });
+        vector<double> mix=dry;
+        for(const auto& [delay,gain]:{std::pair<double,double>{.031,.12},{.061,.07}})
+            for(size_t i=size_t(delay*rate);i<mix.size();++i)mix[i]+=gain*dry[i-size_t(delay*rate)];
+        double top=0;
+        for(double v:mix)top=std::max(top,std::abs(v));
+        for(double& v:mix)v*=peakAt/std::max(top,1e-9);
+        return wavFile(mix,rate);
     };
-    static const auto chime=build(.95,{{880,0,.17,6500},{1174.7,.12,.17,6500},{1760,.24,.55,5600},{880,.24,.55,1800}});
-    static const auto alarm=build(2.15,{
-        {932.3,0,.19,7600},{466.2,0,.19,2600},{698.5,.2,.2,7600},{349.2,.2,.2,2600},
-        {932.3,.42,.19,7600},{466.2,.42,.19,2600},{698.5,.62,.2,7600},{349.2,.62,.2,2600},
-        {932.3,.84,.19,7600},{466.2,.84,.19,2600},{698.5,1.04,.2,7600},{349.2,1.04,.2,2600},
-        {932.3,1.3,.7,6800},{1397,1.3,.7,3000},{233.1,1.3,.7,3000}});
-    static const auto national=build(1.15,{{587.3,0,.18,7000},{880,.16,.24,7000},{587.3,.48,.18,6000},{880,.64,.4,6000},{293.7,.64,.4,2000}});
-    static const auto local=build(.75,{{659.3,0,.14,6500},{659.3,.17,.14,6500},{987.8,.34,.3,4800}});
-    static const auto dismiss=build(.25,{{1046.5,0,.07,3800},{698.5,.06,.12,3800}});
-    static const auto snooze=build(.6,{{880,0,.14,3800},{659.3,.13,.14,3400},{440,.26,.28,3000}});
+    static const auto heads=wire(2,.08,.1,{{0,620,1}},9000);                 // 0 a heads-up
+    static const auto tick=wire(2,.07,.1,{{0,465,1}},8000);                  // 1 something on a panel
+    static const auto key=wire(1,0,0,{},6000);                               // 2 the focus moved
+    static const auto chime=wire(6,.08,.14,{{0,620,1},{.24,620,1}},14700);   // 3, 4 an alert
+    static const auto alarm=wire(6,.08,.14,{{0,620,1},{.24,620,1},{.6,620,1},{.84,620,1}},14700); // 5 war
+    static const auto dismiss=wire(1,0,.08,{{0,415,.8}},7000);               // 8
+    static const auto snooze=wire(2,.08,.1,{{0,620,1},{.2,465,1}},9000);     // 9
+    static const auto post=wire(3,.06,.09,{{0,620,.5}},6000);                // 10 a new post
     switch(kind){
+    case 0:return heads;
+    case 1:return tick;
+    case 2:return key;
     case 5:return alarm;
-    case 6:return national;
-    case 7:return local;
     case 8:return dismiss;
     case 9:return snooze;
+    case 10:return post;
     default:return chime;
     }
 }
@@ -401,37 +426,13 @@ static std::atomic<bool> silent{false};
 void muteSounds(bool mute){silent=mute;}
 void sound(int kind){
     if(silent)return;
-    if(kind>=4){
-        const auto& tone=callTone(kind);
+    const auto& tone=callTone(kind);
 #ifdef __APPLE__
-        mac::play(tone.data(),tone.size());
+    mac::play(tone.data(),tone.size());
 #else
-        PlaySoundW(reinterpret_cast<LPCWSTR>(tone.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT);
-#endif
-        return;
-    }
-    // One tiny PCM buffer per tone. Never touch system volume or the microphone.
-    struct Wave {char riff[4];uint32_t length;char fmt[8];uint32_t size;uint16_t type,channels;
-        uint32_t rate,bytes;uint16_t align,bits;char data[4];uint32_t count;int16_t pcm[5292];};
-    static const auto tones=[]{
-        std::array<Wave,4> out{};
-        for(int i=0;i<4;i++){
-            auto& w=out[i];memcpy(w.riff,"RIFF",4);w.length=sizeof(w)-8;memcpy(w.fmt,"WAVEfmt ",8);
-            w.size=16;w.type=w.channels=1;w.rate=22050;w.bytes=44100;w.align=2;w.bits=16;
-            memcpy(w.data,"data",4);w.count=uint32_t((i==3?5292:1764)*sizeof(int16_t));
-            w.length=36+w.count;
-            for(int n=0;n<1764;n++){
-                double t=n/22050.,f=i==0?660:i==1 || i==3?1100:440;
-                w.pcm[n]=short((i==2?370:1050)*std::sin(t*360*deg*f)*std::sin(180*deg*n/1764));
-                if(i==3)w.pcm[n+3528]=w.pcm[n]; // The second pip of an alert.
-            }
-        }
-        return out;
-    }();
-#ifdef __APPLE__
-    mac::play(&tones[kind],sizeof(Wave));
-#else
-    PlaySoundW(reinterpret_cast<LPCWSTR>(&tones[kind]),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT|SND_NOSTOP);
+    // A small sound never cuts off a call.
+    const bool small=kind<3 || kind==10;
+    PlaySoundW(reinterpret_cast<LPCWSTR>(tone.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT|(small?SND_NOSTOP:0));
 #endif
 }
 #include "receipts.inc"
@@ -825,6 +826,13 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             if(found==result.end() || found->second.empty()){
                 if(sampled && views.count(id) && !views[id].offline && utc<expires[id])continue;
                 notices[id]=c.tr(id==Iss?L"No visible pass":id==TrainsSky?L"No group pass":L"No reports");
+                // No pass to show can last for days. The panel says so
+                // instead of leaving a hole in the Dashboard.
+                if(id==Iss && !c.browsingMap){
+                    auto& card=views[id];card={};
+                    card.offline=true;card.headline=notices[id];card.caption=spec.source;card.legend=L"\u2014";
+                    continue;
+                }
                 if(!views.count(id) || views[id].offline || id==Alerts || id==Lightning || id==Wildfires || id==Dsn || id==FlightRestrictions || id==Aprs || id==Parks || id==RoadCameras || id==AirEmergency)views.erase(id);
                 continue;
             }
@@ -1010,7 +1018,7 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
         bool refreshing=c.browsingMap && mapSource(id) && c.on(id) && expires[id] &&
             utc>=expires[id] && utc<expires[id]+30 && std::any_of(tasks.begin(),tasks.end(),
                 [&](const auto& task){return task.feed==channel(id).feed && task.work.valid();});
-        if((v.offline && id!=requested && !c.locks[id]) || (expires[id] && utc>=expires[id] && !v.offline && !refreshing && !keepLate(c,id,utc))){
+        if((v.offline && id!=requested && id!=Iss && !c.locks[id]) || (expires[id] && utc>=expires[id] && !v.offline && !refreshing && !keepLate(c,id,utc))){
             it=views.erase(it);continue;
         }
         if(v.alertUntil && utc>v.alertUntil)v.warning=false;
@@ -1059,7 +1067,7 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
     }
     // The screen saver borrows the second network slot. A desktop radar
     // card alone never requests the regional cloud grid or incident polygons.
-    if(wall && c.fullMap && !hidden && !layerTask.valid() && !tasks.back().work.valid() && c.place.valid()){
+    if(wall && c.fullMap && !hidden && !layerTask.valid() && !tasks[1].work.valid() && c.place.valid()){
         bool clouds=c.on(Radar) && !c.alertsOnly && utc>=nextClouds;
         vector<wstring> ids;
         auto fires=views.find(Wildfires);
@@ -1079,9 +1087,43 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             });
         }
     }
-    // Two bounded workers. Always serve a manual selection before a background refresh.
+    // Draw what was here last time while the first requests are on their way.
+    if(!restored && !c.browsingMap && c.place.valid()){
+        restored=true;
+        vector<Metric> wanted;
+        for(auto& spec:channels)
+            if(c.on(spec.id) && network(spec.feed) && spec.feed==spec.id && spec.id!=Alerts && spec.id!=Lightning &&
+               spec.id!=AirEmergency && spec.id!=RoadCameras)wanted.push_back(spec.id);
+        kept=std::async(std::launch::async,[wanted=std::move(wanted),c,utc]{
+            dropOldFeeds();
+            Series out;
+            for(auto id:wanted){
+                keptAt=0;
+                try{
+                    auto found=getViews(id,c,utc,lastFeed);
+                    if(keptAt)for(auto& [key,view]:found)if(!view.offline && !view.empty()){
+                        view.stamp=keptAt;out[key]=std::move(view);
+                    }
+                }catch(...){}
+            }
+            return out;
+        });
+    }
+    if(ready(kept)){
+        Series found;
+        try{found=kept.get();}catch(...){}
+        for(auto& [id,view]:found){
+            // A fresh answer may already be here.
+            if(c.browsingMap || !c.on(id) || received[id] || (views.count(id) && !views.at(id).offline))continue;
+            received[id]=view.stamp;expires[id]=utc+120;
+            notices[id]=c.timeLabel(view.stamp)+L"  "+channel(id).source;
+            views[id]=std::move(view);
+        }
+    }
+    // Two bounded workers, and spares for first requests. Always serve a manual selection before a background refresh.
     for(auto& task:tasks)if(!task.work.valid()){
-        if(&task==&tasks.back() && layerTask.valid())continue;
+        if(&task==&tasks[1] && layerTask.valid())continue;
+        const bool spare=&task>&tasks[1];
         Metric target=Count;int best=-1;
         for(auto& spec:channels){
             Metric feed=spec.feed;
@@ -1092,7 +1134,8 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             // them. Local calculations and bundled data incur no network calls.
             if(!demand[spec.id] && feed!=Moon && feed!=StarChart && feed!=Repeater &&
                feed!=RadioWx && feed!=Plants && feed!=Iss)continue;
-            if((tasks[0].work.valid() && tasks[0].feed==feed)||(tasks[1].work.valid() && tasks[1].feed==feed))continue;
+            if((spare && due[feed]) ||
+               std::any_of(tasks.begin(),tasks.end(),[&](const Task& t){return t.work.valid() && t.feed==feed;}))continue;
             bool firstLocal=c.browsingMap && areaNews(feed) && (!lastRequest[feed] || waitingForArea[feed]);
             int rank=manualChecks[feed]?13:spec.id==requested?12:firstLocal?11:waitingForArea[feed]?10:alertSource(spec.id)?9:
                      m.layout.shows(spec.id)?8:demand[spec.id]?7:feed==Moon?6:!due[feed]?4:1;
@@ -1157,6 +1200,11 @@ void Instruments::update(Model& m,const Config& c,Settings& s,Tick tick,const ws
             request.sparseNews=current.size()<newsGoal;
         }
         task.work=std::async(std::launch::async,[target,home=c.place,c=std::move(request),utc,path]{
+            // Warnings and live positions are never shown from an old copy.
+            struct Keeping {
+                Keeping(bool on){keepDownloads=on;}
+                ~Keeping(){keepDownloads=false;}
+            } keeping(target!=Alerts && target!=Lightning && target!=AirEmergency);
             if(target==Iss)return predictFromDisk(c.place,path,utc);
             if(target==StarChart)return Series{{StarChart,starChart(c.place,utc)}};
             if(target==Moon){Series out;ephemeris(out,c.place,utc);return out;}

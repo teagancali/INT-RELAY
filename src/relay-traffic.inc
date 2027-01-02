@@ -136,7 +136,7 @@
         if(!status && n){
             for(size_t i=0;i<n;++i)if(i!=selected)marker(i);
             marker(selected);
-            label(config.timeLabel(grid.stamp),137+moreX,119+moreY,41,10,mint,true,mono);
+            label(config.timeLabel(grid.stamp),118+moreX,119+moreY,60,10,mint,true,mono);
             if constexpr(!marine)if(moreY>45){
                 // What the colors mean.
                 const float x=11,h=std::min(46.f,moreY*.5f),y=118+moreY-h;
@@ -269,6 +269,6 @@
         const float text=gx-14;
         label(s.name.substr(0,s.name.find(L" [DTC]")),10,139+moreY,text-12,13,hot,false,mono,true,false,FontStyleBold);
         const auto type=s.purpose();
-        label(type?config.tr(type):format(L"NORAD %u",s.id),10,153+moreY,(text-10)*.5f,10.6f,ice,false,face,true);
+        label(type?config.tr(type):format(s.id<100000?L"NORAD %u":L"#%u",s.id),10,153+moreY,(text-10)*.5f,10.6f,ice,false,face,true);
         label(format(L"%.0f mi · %.0f° up",s.miles,s.elevation),10+(text-10)*.5f,153+moreY,(text-10)*.5f,10.6f,mint,true,face,true);
     }

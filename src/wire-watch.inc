@@ -128,7 +128,9 @@ void Wire::watchView(const RECT& all,const Config& c){
             {L"Fill in a sentence",L"Most control",L"Build your own rules: tell me when tankers within 300 miles of Havana reach 5, then play a sound. Up to eight rules, each with its own place and number."},
             {L"Watch a place",L"No numbers to pick",L"Choose a city or draw an area on the map. INTMON learns what a normal day there looks like, about a week, then tells you when it is busier than usual."}};
         // Narrow cards need to be taller to say the same thing.
-        const int tall=std::max(px(250),std::min<int>(px(wide<px(260)?390:250),all.bottom-all.top-px(90)));
+        // Never taller than the room there is, so the button stays in sight.
+        const int tall=std::min<int>(std::max(px(250),std::min<int>(px(wide<px(260)?390:250),all.bottom-all.top-px(90))),
+                                     all.bottom-all.top-2*gap);
         int x=all.left+gap;
         for(int i=0;i<3;++i){
             const RECT card{x,all.top+gap,x+wide,all.top+gap+tall};

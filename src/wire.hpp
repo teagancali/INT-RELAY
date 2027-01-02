@@ -93,6 +93,18 @@ struct WirePost {Tick utc=0;wstring account,text,link;
 wstring xListId(const wstring& typed);
 vector<WirePost> readXList(const std::string& html);
 vector<WirePost> fetchXList(wstring id);
+struct SourceReply {bool answered=false;vector<WirePost> posts;}; // A quiet feed still answers.
+SourceReply fetchSource(wstring address); // A list's number or a feed's address.
+// X answers 30 list reads in 15 minutes. One every 35 seconds stays under that.
+constexpr Tick xSpacing=35;
+// The source to read now, or empty when none is due. lastExtra says the last X
+// read was not the built-in list.
+wstring pickSource(const vector<wstring>& wanted,const std::map<wstring,Tick>& due,Tick xDue,bool lastExtra,Tick utc);
+// What was last read from each source, kept on disk for the next start.
+struct SourcePosts {Tick read=0;vector<WirePost> posts;};
+using SavedPosts=std::map<wstring,SourcePosts>;
+void savePosts(const wstring& path,const SavedPosts& all);
+SavedPosts loadPosts(const wstring& path); // Nothing older than a week.
 // Automated reports from monitor-the-situation.com's public feed. Unchecked too.
 vector<WirePost> fetchLiveReports();
 vector<WireQuote> fetchQuotes();
@@ -144,12 +156,21 @@ struct Wire {
     void osintView(const RECT& r,const Config& c);
     bool briefStep(const Config& c,bool visible);
     std::future<std::string> osintTask;
-    vector<wstring> osintLines;
+    vector<wstring> osintLines,osintSources; // Sources: who wrote each numbered post asked about.
+    std::string osintAsked,osintDone;        // The posts asked about, and those last answered.
     wstring osintChange,osintWatch,jumpLink; // jumpLink: to open in the browser.
     Tick osintBriefAt=0,osintBriefDue=0;
     WirePost viewing;             // The picture open large, if it has a link.
     bool osintPaused=false;
-    wstring postsTaskFor;        // The list the reading under way is of.
+    wstring postsTaskFor;        // The source the reading under way is of.
+    SavedPosts kept;                         // The last posts from each source.
+    std::map<wstring,int> misses;            // Readings in a row without an answer.
+    std::set<wstring> heard;                 // Sources read since the app opened.
+    wstring postsFile;bool postsLate=false;  // Where they are saved; one is behind.
+    std::map<wstring,Tick> sourceDue;        // When each is read next.
+    std::set<wstring> silent;                // Those that did not answer.
+    Tick xDue=0;                             // X allows few reads, so lists take turns.
+    bool xExtra=false;                       // The last X read was an added list.
     int osintTab=0;
     bool onTab(const WirePost& p) const;
     RECT paceRect{};             // The moving chart of how fast posts come.
@@ -228,7 +249,7 @@ struct Wire {
     void show(int next){if(next!=view){closeCard();view=next;hovered=-1;viewing={};scrolls.fill(0);}}
     // Left by a click for the window to carry out.
     std::function<void(Config&)> change;
-    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch,AskList,AskWords,AskSettings};
+    enum Ask {Nothing,DrawArea,CloseGlobe,AddSearchPlace,AskQuestion,AskWatch,AskList,AskWords,AskSettings,AskSources};
     // The card over the page, for the helpers that answer back.
     void question(const wstring& asked);
     void watchSentence(const wstring& said,const Config& c);
@@ -240,6 +261,7 @@ struct Wire {
     std::optional<Alarm> popup;  // A breaking event for the alert card.
     // Waved away, on the card or the banner, until it gets worse.
     void dismiss(int theatre,int level){dismissed[theatre]=level;}
+    bool isDismissed(int theatre,int level)const{const auto it=dismissed.find(theatre);return it!=dismissed.end() && it->second>=level;}
     void showSituation(int theatre){show(BreakingView);opened=theatre;scrolls.fill(0);}
     bool jumpWanted=false;WatchSpot jump;
 private:
@@ -331,7 +353,8 @@ private:
     std::map<int,int> dismissed; // Theatre to the level that was waved away.
     int opened=-1;               // The theatre the breaking page shows.
     vector<WirePost> posts,feed; // From the X list, and from the live reports feed.
-    std::future<vector<WirePost>> postsTask,liveTask;
+    std::future<SourceReply> postsTask;
+    std::future<vector<WirePost>> liveTask;
     Tick liveDue=0,liveAt=0;
     wstring postsFor;Tick postsAt=0,postsDue=0;bool postsFailed=false;
     bool breakingStep(const Config& c,bool visible);

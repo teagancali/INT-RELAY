@@ -412,6 +412,33 @@ struct WatchBox {WatchSpot spot;long samples=0;double mean=0,spread=0;Tick since
 struct DrawnArea {wstring name;vector<std::pair<float,float>> points;}; // Latitude, longitude.
 struct MapNote {float lat=0,lon=0;wstring text;};
 
+// Custom build: what the OSINTwire reads. One public X list comes with the app;
+// the number leads to whoever keeps the list.
+inline constexpr const wchar_t* houseList=L"2009217441419939863";
+struct PostSource {wstring address;bool on=true;}; // A list's number, or a feed's https address.
+inline constexpr size_t maxSources=8; // Of one's own, beside these.
+// Reporting on defence and open sources, each a switch that starts off.
+struct SuggestedSource {const wchar_t* name;const wchar_t* address;};
+inline constexpr SuggestedSource suggestedSources[]{
+    {L"The War Zone",L"https://www.twz.com/feed"},
+    {L"USNI News",L"https://news.usni.org/feed"},
+    {L"Breaking Defense",L"https://breakingdefense.com/feed/"},
+    {L"Naval News",L"https://www.navalnews.com/feed/"},
+    {L"The Aviationist",L"https://theaviationist.com/feed/"},
+    {L"Bellingcat.com",L"https://www.bellingcat.com/feed/"},
+    {L"War Department",L"https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=945&max=20"},
+    {L"State Dept. Travel",L"https://travel.state.gov/_res/rss/TAsTWs.xml"},
+};
+inline bool suggestedSource(const wstring& address){
+    for(const auto& s:suggestedSources)if(address==s.address)return true;
+    return false;
+}
+// The address for what was typed or pasted; empty, and why, for anything else.
+wstring sourceAddress(const wstring& typed,wstring* why=nullptr);
+wstring sourceName(const wstring& address);
+// Adds one, or turns it back on. False when there is no room.
+bool addSource(struct Config& c,const wstring& address);
+
 // Custom build: news feeds and map places the user can edit.
 struct NewsFeed {
     enum Topic {Local,Cyber,World,Conflict,TopicCount};
@@ -560,7 +587,10 @@ struct Config : DisplayOptions {
     Tick alertSnooze=0;
     wstring alertWords;  // The person's own words, comma separated.
     bool osint=true;     // The OSINT wire beside the news: unchecked early reports.
-    wstring xList;       // A public X list to read into it instead of the built-in one.
+    bool situation=false; // Monitor the Situation's automated reports, beside the list.
+    bool postSound=false; // A small sound as each new OSINTwire post comes in.
+    bool houseOn=true;   // The built-in list.
+    vector<PostSource> sources; // Added by whoever uses the app.
     Tick wireSeen=0; // When the Newswire was last looked at.
     bool checkUpdates=true; // Look for a newer release when the app opens.
     wstring updateAsked; // The version already offered at launch. Settings still has it.
@@ -1537,7 +1567,7 @@ struct Settings {
     wstring status,launchStatus,aircraftStatus,satelliteStatus,marineStatus;
     SYSTEMTIME forecastTime{};
     PlaceSearch lookup;
-    enum Page {GeneralPage, ReadingsPage, WidgetPage, SaverPage, AiPage, AboutPage, PageCount};
+    enum Page {GeneralPage, ReadingsPage, WidgetPage, SaverPage, AiPage, SourcesPage, AboutPage, PageCount};
     DisplayOptions& display() const {
         return tab==SaverPage?cfg->screenSaver:static_cast<DisplayOptions&>(*cfg);
     }
@@ -1546,6 +1576,7 @@ struct Settings {
     vector<int> categoryOffsets;
     int readingScroll=0,activeCategory=0,wheelDelta=0;
     void scrollReadings(int position);
+    wstring sourceNote; // What became of the last source added.
     void buildReadings(int top,int bottom);
     bool lockLimit=false;
     std::array<wstring,EndMetric> reports;
@@ -1569,6 +1600,7 @@ struct Settings {
     void open(HWND parent,Config& settings,bool show=true,HWND dialogOwner=nullptr);
     void about(HWND parent,Config& settings);
     void ai(HWND parent,Config& settings); // Opens at the AI section.
+    void sources(HWND parent,Config& settings); // Opens at the OSINTwire's sources.
     void updateStatus(wstring text);
     void found(Report result,bool worldwide=true);
 };

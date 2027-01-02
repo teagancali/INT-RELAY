@@ -1088,6 +1088,9 @@ class SaverRenderer {
     vector<uint32_t> previousWall;
     int fadeSteps=0;
     bool stopping=false,complete=false;
+    // Set when the window's camera moves, to cut short the pause between frames.
+    bool turned=false;
+    double askedMiles=0,askedLat=0,askedLon=0;
     std::thread worker;
 
     void run(){
@@ -1105,6 +1108,7 @@ class SaverRenderer {
             wake.wait(lock,[&]{return stopping || (!complete && (mapAnimating || pending));});
             if(stopping)return;
             auto request=std::move(pending);
+            turned=false;
             auto& output=static_cast<SaverImage&>(frame);
             output=std::move(slot);
             lock.unlock();
@@ -1159,7 +1163,12 @@ class SaverRenderer {
             if(ok && mapAnimating){
                 // Enter a zoom at its own cadence, even from a slow orbit.
                 due+=std::chrono::microseconds(frame.onBoard?33000:frame.survey.frameInterval());
-                timer.waitUntil(due);
+                if(windowed && !frame.onBoard){
+                    // A wide view draws once a second. Someone zooming should not wait for that.
+                    lock.lock();
+                    if(wake.wait_until(lock,due,[&]{return stopping || turned;}))due=FrameTimer::Clock::now();
+                    lock.unlock();
+                }else timer.waitUntil(due);
             }
             lock.lock();
             if(stopping)return;
@@ -1198,6 +1207,9 @@ public:
             if(data.sky)data.sky=std::make_shared<StarView>(*data.sky);
         }
         std::lock_guard<std::mutex> lock(mutex);
+        if(windowed && (manual.miles!=askedMiles || c.place.lat!=askedLat || c.place.lon!=askedLon)){
+            turned=true;askedMiles=manual.miles;askedLat=c.place.lat;askedLon=c.place.lon;
+        }
         pending.swap(next);
         wake.notify_one();
     }

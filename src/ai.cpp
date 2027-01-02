@@ -1,5 +1,6 @@
 // Custom build: the optional AI model, served by Ollama on this computer.
 #include "ai.hpp"
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -97,6 +98,88 @@ Brief readBrief(const std::wstring& said){
         else if(out.lines.size()<5)out.lines.push_back(line);
     }
     return out;
+}
+namespace {
+// Takes "[2]" or "[1,4]" out of a line, and says whose posts those were.
+std::wstring credit(std::wstring& line,const std::vector<std::wstring>& accounts){
+    std::vector<std::wstring> who;
+    for(size_t open=line.find(L'[');open!=std::wstring::npos;open=line.find(L'[',open)){
+        const size_t close=line.find(L']',open);
+        if(close==std::wstring::npos)break;
+        const auto inside=line.substr(open+1,close-open-1);
+        if(inside.empty() || inside.find_first_not_of(L"0123456789, ")!=std::wstring::npos){open=close;continue;}
+        for(size_t at=0,n=0;at<=inside.size();++at){
+            if(at<inside.size() && inside[at]>=L'0' && inside[at]<=L'9'){n=std::min<size_t>(n*10+size_t(inside[at]-L'0'),100000);continue;}
+            if(n && n<=accounts.size()){
+                const auto& a=accounts[n-1];
+                const auto name=a.find_first_of(L" .")==std::wstring::npos?L"@"+a:a;
+                if(std::find(who.begin(),who.end(),name)==who.end())who.push_back(name);
+            }
+            n=0;
+        }
+        line.erase(open,close-open+1);
+    }
+    const auto trim=[&]{while(!line.empty() && (line.back()<=L' ' || wcschr(L".;,:",line.back())))line.pop_back();};
+    trim();
+    // Small models sometimes write the word "number" where the number belonged.
+    for(const auto* left:{L"; number",L", number",L" (number)",L"; post number",L", post number"}){
+        const std::wstring tail=left;
+        if(line.size()>tail.size() && line.compare(line.size()-tail.size(),tail.size(),tail)==0){line.erase(line.size()-tail.size());trim();break;}
+    }
+    if(!line.empty())line[0]=wchar_t(towupper(line[0]));
+    for(auto at=line.find(L" .");at!=std::wstring::npos;at=line.find(L" .",at))line.erase(at,1);
+    for(const auto* space:{L" ;",L" ,"})for(auto at=line.find(space);at!=std::wstring::npos;at=line.find(space,at))line.erase(at,1);
+    std::wstring out;
+    for(size_t i=0;i<who.size() && i<2;++i)out+=(i?L", ":L"")+who[i];
+    return out;
+}
+// A line about the posts themselves, and not about anything that happened.
+bool aboutPosts(std::wstring words){
+    for(auto& c:words)c=wchar_t(towlower(c));
+    for(const auto* sign:{L"these posts",L"in the posts",L"posts contain",L"only opinions",L"no factual claim",L"no verified event"})
+        if(words.find(sign)!=std::wstring::npos)return true;
+    return false;
+}
+}
+void cite(Brief& brief,const std::vector<std::wstring>& accounts){
+    std::vector<std::wstring> backed,bare;
+    bool talk=false;
+    for(auto line:brief.lines){
+        const auto who=credit(line,accounts);
+        if(line.empty())continue;
+        if(aboutPosts(line)){talk=true;continue;}
+        if(who.empty())bare.push_back(line+L".");
+        else backed.push_back(line+L".  "+who);
+    }
+    brief.lines=backed.empty()?bare:backed;
+    // Said once, plainly, and credited to nobody.
+    if(brief.lines.empty() && talk)brief.lines.push_back(L"Nothing new reported: these posts are opinion and comment.");
+    for(auto* words:{&brief.change,&brief.watch})if(aboutPosts(*words))words->clear();
+    for(auto* words:{&brief.change,&brief.watch}){
+        // A small model can talk to itself here: keep what follows its last
+        // "WATCH:", and drop any part that only says there is nothing.
+        if(const auto at=words->rfind(L"WATCH:");at!=std::wstring::npos)words->erase(0,at+6);
+        std::wstring kept;
+        for(size_t from=0;from<words->size();){
+            size_t to=words->find(L';',from);
+            if(to==std::wstring::npos)to=words->size();
+            auto part=words->substr(from,to-from);
+            from=to+1;
+            if(part.find(L"none stated")!=std::wstring::npos || part.find(L"None stated")!=std::wstring::npos || part.find(L"no specific")!=std::wstring::npos)continue;
+            part.erase(0,std::min(part.find_first_not_of(L' '),part.size()));
+            while(!part.empty() && part.back()==L' ')part.pop_back();
+            // A "none" tacked on after something else says nothing.
+            if(!kept.empty() && (part==L"none" || part==L"None" || !part.rfind(L"none.",0) || !part.rfind(L"none [",0))){
+                if(const auto cited=part.find(L'[');cited!=std::wstring::npos)kept+=L" "+part.substr(cited);
+                continue;
+            }
+            if(!part.empty())kept+=(kept.empty()?L"":L"; ")+part;
+        }
+        *words=kept;
+        const auto who=credit(*words,accounts);
+        if(words->size()<6 && (words->rfind(L"one")!=std::wstring::npos || words->rfind(L"ONE")!=std::wstring::npos))words->clear();
+        if(!words->empty())*words+=who.empty()?std::wstring(L"."):L".  "+who;
+    }
 }
 Status status(){
     auto& s=shared();

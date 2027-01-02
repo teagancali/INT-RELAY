@@ -1373,7 +1373,7 @@ void Wire::header(const RECT& r,const Config& c){
     fill({x,r.top+px(6),x+px(4),r.bottom-px(6)},amber);
     // The OSINT desk is a page of its own, and says so.
     const bool desk=view==OsintView;
-    text(title,desk?L"OSINTWIRE":L"NEWSWIRE",x+px(12),r.top,px(desk?170:140),h,bright);
+    text(title,desk?L"OSINTWIRE":view==WatchView?L"WATCH":view==AnalysisView?L"ANALYSIS":L"NEWSWIRE",x+px(12),r.top,px(desk?170:140),h,bright);
     x+=px(desk?180:150);
     // Drawn here, and made clickable by the full drawing.
     askBox={x,r.top+px(6),x+px(52),r.bottom-px(6)};
@@ -1658,6 +1658,9 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         const int need=std::min(px(360),H*(H<px(760)?55:70)/100);
         return H>need?std::max(weight,(others*need+H-need-1)/(H-need)):weight;
     };
+    // Nothing of a page may spill under the ticker in a short window.
+    const int unclipped=SaveDC(page);
+    IntersectClipRect(page,0,y0,w,y1);
     if(view==GlobeView)globeView({0,y0,w,y1},c);
     else if(view==WatchView)watchView({0,y0,w,y1},c);
     else if(view==AnalysisView)analysisView({0,y0,w,y1},c);
@@ -1698,6 +1701,7 @@ void Wire::render(HDC like,int w,int h,int dpi,const Config& c,bool full){
         if(!c.osint)column(a+gap,w-gap-a,{{30,leading},{26,risks},{17,military},{14,trends},{13,arrived}});
         else column(a+gap,w-gap-a,{{32,list},{26,leading},{25,risks},{17,military}});
     }
+    RestoreDC(page,unclipped);
     drawing=-1;
     if(view==NewsView)storyCard(c);else cardLink.clear();
     footer();
