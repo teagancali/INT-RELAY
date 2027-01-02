@@ -53,6 +53,11 @@ bool MapWindow::watchAway(Config& c){
 std::optional<Alarm> MapWindow::takeAlarm(){
     return wire?std::exchange(wire->popup,std::nullopt):std::optional<Alarm>{};
 }
+void MapWindow::dismissAlarm(int theatre,int level){
+    if(!wire)return;
+    wire->dismiss(theatre,level);
+    if(window)InvalidateRect(window,nullptr,FALSE);
+}
 void MapWindow::showSituation(int theatre){
     if(!window || !wire)return;
     act(NewsPage);

@@ -913,7 +913,10 @@ struct App {
         const auto alarm=monitor.takeAlarm();
         if(!alarm)return;
         card.snooze=[this]{if(config.alertSound)sound(9);config.alertSnooze=utcSeconds()+3600;dirty=true;SetTimer(host,SaveSoon,400,nullptr);};
-        card.dismiss=[this]{if(config.alertSound)sound(8);};
+        card.dismiss=[this,theatre=alarm->theatre,level=alarm->level]{
+            if(config.alertSound)sound(8);
+            monitor.dismissAlarm(theatre,level);
+        };
         card.openApp=[this](int theatre){
             if(!monitor.window && !openMap())return;
             ShowWindow(monitor.window,SW_RESTORE);SetForegroundWindow(monitor.window);

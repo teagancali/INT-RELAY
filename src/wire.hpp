@@ -238,6 +238,8 @@ struct Wire {
     vector<wstring> menu;std::function<void(int)> picked; // A list to offer.
     bool signal=false;           // The icon or a pop-up needs attention.
     std::optional<Alarm> popup;  // A breaking event for the alert card.
+    // Waved away, on the card or the banner, until it gets worse.
+    void dismiss(int theatre,int level){dismissed[theatre]=level;}
     void showSituation(int theatre){show(BreakingView);opened=theatre;scrolls.fill(0);}
     bool jumpWanted=false;WatchSpot jump;
 private:

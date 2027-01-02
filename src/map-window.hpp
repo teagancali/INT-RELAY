@@ -284,6 +284,7 @@ public:
     bool watchAway(Config& c);
     std::optional<Alarm> takeAlarm();
     void showSituation(int theatre);
+    void dismissAlarm(int theatre,int level); // The card's Dismiss takes the banner with it.
 private:
     bool wasAlarming=false;
     void tickStrips();
