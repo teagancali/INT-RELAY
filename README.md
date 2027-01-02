@@ -4,8 +4,8 @@
 
 ### The whole world on one screen
 
-Live aircraft, ships, satellites, weather, earthquakes, markets, breaking-news alerts and OSINTwire,<br>
-for Mac and Windows. **Free, open source, no account and no API key.**
+Live aircraft, ships, satellites, weather, earthquakes, markets, breaking-war and emergency alerts,<br>
+and OSINTwire early reports, for Mac and Windows. **Free, open source, no account and no API key.**
 
 [![Latest release](https://img.shields.io/github/v/release/teagancali/INTMON?label=release&color=2ea3c7)](https://github.com/teagancali/INTMON/releases/latest)
 ![macOS 13 or later on Apple silicon](https://img.shields.io/badge/macOS-13%2B%20Apple%20silicon-2ea3c7)
@@ -24,11 +24,11 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 
 **OSINTwire** is a page of early, unverified reports as they are posted: photos and video, how fast posts are coming, related Polymarket odds, Risk watch and an optional AI analysis by a model on your own computer.
 
-<a href="docs/images/osintwire.png"><img src="docs/images/osintwire.png" alt="OSINTwire page with live posts, posting pace, prediction odds and risk watch, shown with sample posts"></a>
+<a href="docs/images/osintwire.png"><img src="docs/images/osintwire.png" alt="OSINTwire page with live posts, posting pace, prediction odds and risk watch"></a>
 
-<sub>Shown with sample posts. OSINTwire shows public live reports; add a public X list under Alerts &amp; OSINT to read its posts too.</sub>
+<sub>Shown with the built-in public reports and no list added. The reports are unverified; add a public X list under Alerts &amp; OSINT to read its posts too.</sub>
 
-**Breaking-event alerts** for war, major national events and news near you. The pop-up appears whichever page you are on.
+**Breaking-event alerts** for war, major national events and emergencies near you. The pop-up appears whichever page you are on, with Open, Snooze and Dismiss, and you can mute it or set quiet hours.
 
 <a href="docs/images/newswire-alert.png"><img src="docs/images/newswire-alert.png" alt="Newswire showing a war alert banner and the OSINTwire pane"></a>
 
@@ -47,7 +47,7 @@ for Mac and Windows. **Free, open source, no account and no API key.**
 </tr>
 <tr>
 <td width="50%" valign="top">
-<a href="docs/images/windows-dashboard.png"><img src="docs/images/windows-dashboard.png" alt="Dashboard filled with instrument panels"></a>
+<a href="docs/images/mac-dashboard-panels.png"><img src="docs/images/mac-dashboard-panels.png" alt="Dashboard filled with instrument panels"></a>
 <br><b>🎛️ Dashboard</b><br>Drag and resize 100+ readings and layers into your own layout. Its source list is separate from the Map's.
 </td>
 <td width="50%" valign="top">
